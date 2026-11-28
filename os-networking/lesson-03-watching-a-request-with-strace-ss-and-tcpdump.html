@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Build 03 — Watching a Request with strace, ss &amp; tcpdump (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 0</div>
+<div class="brandtitle">Build: Watching a Request with strace, ss &amp; tcpdump</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>Three questions</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>Where each tool attaches</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>strace: the process's side ▸</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>ss: sockets and queues</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>tcpdump: the packets ▸</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>One story, three views</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>Build: the full lab</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">03</span><span>Build &middot; Phase 0 &middot; OS &amp; Networking</span></div>
+<h1>Build: Watching a Request with <code>strace</code>, <code>ss</code> &amp; <code>tcpdump</code></h1><p class="lede">When a request is slow or fails, you need to know which side of which boundary the problem is on. This lab runs a twenty-line server, sends it one request, and watches that request three ways: as system calls, as socket state and as packets. It then stalls the server and watches connections pile up in a queue the application never sees. Every later lesson uses these three tools.</p><div class="disclaimer"><strong>Original study chapter &middot; Build.</strong> Targets <strong>Linux 7.3.6 stable</strong> and <strong>6.18 LTS</strong> (6.18.65), checked against kernel.org, the man pages and the 6.18 <code>tcp_diag.c</code> source on 28 November 2026. The lab uses Debian 13 user space: strace 6.13, iproute2 6.15.0 (<code>ss</code>), tcpdump 4.99.5 with libpcap 1.10.5, Python 3.13.5 and curl 8.14.1. Every trace, socket listing and packet line shown was captured from one run of the &sect;06 script on loopback, in Docker Desktop's <code>6.10.14-linuxkit</code> kernel. Your timestamps, ports and sequence numbers will differ. Contains <strong>five original SVG figures, two interactive</strong>. L22 covers the TCP state machine and its queues in depth, L24 TCP tuning, and L33 <code>perf</code> and eBPF tools.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>&ldquo;It hangs for three seconds&rdquo; is three different questions</h2>
+<p>A client reports that one endpoint sometimes hangs for three seconds. The application log shows the handler finishing in two milliseconds. The load balancer says the backend is healthy. Each of those statements is true at the boundary where it was measured, and none of them says where the three seconds went.</p>
+<p>Three questions narrow it down, and each has its own tool. <strong>What did the process ask the kernel to do, and how long did each request take?</strong> That is <code>strace</code>, which watches the system-call boundary of one process. <strong>What sockets exist right now, in what state, with how much data queued?</strong> That is <code>ss</code>, which reads the kernel's socket tables. <strong>What actually crossed the network interface, and when?</strong> That is <code>tcpdump</code>, which copies packets at the device.</p>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>A fact is only established at the boundary where you observed it.</strong> &ldquo;The server sent the response&rdquo; can mean that <code>sendto</code> returned (strace), that the send queue is empty (ss), that the segment left the interface (tcpdump), or that the peer acknowledged it (tcpdump again). These are four different events, and an incident often lives in the gap between two of them.</p></div>
+<p>This chapter is a lab. You will run all three tools against one request and line their outputs up. L22 and L24 later explain the TCP behaviour you see here in depth; this chapter is about reading the tools.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The map</div><h2>Where each tool attaches</h2>
+<p>The tools disagree at times because they look at different layers. Knowing where each one attaches tells you what it can see and what it cannot.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 326" role="img" aria-label="Static map of where the three tools attach: strace at the system-call boundary between user space and the kernel, ss at the kernel's socket and TCP state tables, and tcpdump at the network device below them">
+<rect class="node-o" x="20" y="20" width="460" height="70" rx="9"/><text class="lbl-xs t-olive" x="34" y="38">USER SPACE</text><text class="lbl" x="250" y="66" text-anchor="middle">server.py · curl · the language runtime</text>
+<path class="flow-r" d="M20 104 H480"/><text class="lbl-xs t-rust" x="34" y="100">system-call boundary</text>
+<rect class="node-b" x="20" y="114" width="460" height="120" rx="9"/><text class="lbl-xs t-blue" x="34" y="132">KERNEL</text>
+<rect x="40" y="142" width="420" height="80" rx="8" fill="#FDFBF6" stroke="#4A7BA6" stroke-width="1.4"/>
+<text class="lbl" x="250" y="166" text-anchor="middle">sockets &amp; TCP state</text>
+<text class="lbl-xs" x="250" y="188" text-anchor="middle">LISTEN · ESTAB · TIME-WAIT · Recv-Q · Send-Q · rtt · cwnd</text>
+<text class="lbl-xs" x="250" y="208" text-anchor="middle">handshakes, ACKs and retransmissions happen here with no syscall</text>
+<rect class="node-r" x="20" y="246" width="460" height="42" rx="9"/><text class="lbl" x="250" y="272" text-anchor="middle">NETWORK DEVICE · lo or eth0</text>
+<path class="flow-d" d="M250 290 V316"/><text class="lbl-xs" x="262" y="314">the wire (none on loopback)</text>
+<rect class="node-v" x="500" y="72" width="160" height="64" rx="9"/><text class="lbl" x="580" y="96" text-anchor="middle">strace</text><text class="lbl-xs" x="580" y="114" text-anchor="middle">ptrace: stops the</text><text class="lbl-xs" x="580" y="128" text-anchor="middle">process at each call</text>
+<path class="flow" d="M500 104 H486" marker-end="url(#arrow)"/>
+<rect class="node-g" x="500" y="152" width="160" height="64" rx="9"/><text class="lbl" x="580" y="176" text-anchor="middle">ss</text><text class="lbl-xs" x="580" y="194" text-anchor="middle">netlink sock_diag:</text><text class="lbl-xs" x="580" y="208" text-anchor="middle">a snapshot of state</text>
+<path class="flow" d="M500 182 H466" marker-end="url(#arrow)"/>
+<rect class="node-a" x="500" y="234" width="160" height="64" rx="9"/><text class="lbl" x="580" y="258" text-anchor="middle">tcpdump</text><text class="lbl-xs" x="580" y="276" text-anchor="middle">packet socket: copies</text><text class="lbl-xs" x="580" y="290" text-anchor="middle">frames at the device</text>
+<path class="flow" d="M500 267 H486" marker-end="url(#arrow)"/>
+</svg></div><figcaption>FIG. 1 — three tools, three layers. None of them sees everything, and each sees something the others cannot.</figcaption></figure>
+<div class="vs three"><div class="col"><h4>strace</h4><ul><li>Uses <code>ptrace(2)</code> to stop one process at every syscall entry and exit.</li><li>Sees arguments, return values, errors and the time between entry and return.</li><li>Cannot see kernel work that no syscall triggers, such as a handshake or a retransmission.</li></ul></div><div class="col"><h4>ss</h4><ul><li>Asks the kernel for its socket tables over a netlink <code>sock_diag</code> socket.</li><li>Sees state, addresses, queue sizes, timers and TCP internals right now.</li><li>Cannot see history: it is a snapshot, not a recording.</li></ul></div><div class="col"><h4>tcpdump</h4><ul><li>Opens a packet socket on an interface and copies matching frames.</li><li>Sees flags, sequence numbers, sizes, timing and plaintext payloads.</li><li>Cannot see which process or syscall produced a packet, or what an encrypted payload says.</li></ul></div></div>
+<p>One consequence of where tcpdump attaches is worth stating early. It copies packets at the device, so a received packet in your capture proves it reached the host, not that the firewall let it through or that a socket accepted it. On busy NICs a captured &ldquo;packet&rdquo; can also be far larger than the MTU, because segmentation and receive offloads let the kernel handle 64&nbsp;KB chunks that the hardware splits or merges at the edge.</p></section>
+
+<section id="s2"><div class="steptag"><b>02</b> strace</div><h2>The process's side of the story ▸</h2>
+<p>The lab server, <code>server.py</code> in &sect;06, is a blocking loop: create a socket, bind it to 127.0.0.1:8080, listen, then accept a connection, read until the blank line that ends the request headers, send a fixed JSON reply and close. It was started under strace with <code>-f -tt -T -yy -e trace=%net,close</code>. Those flags follow threads and children, print wall-clock times, print how long each call took, annotate each descriptor with its socket endpoints, and keep only network calls and <code>close</code>. Step through the ten lines that matter.</p>
+<figure><div class="blueprint stepper" id="fig-strace"><svg viewBox="0 0 680 392" role="img" aria-label="Interactive walk through ten lines of a real strace of the lab server: socket, setsockopt, bind, listen, an accept4 that blocked for 0.96 seconds, getsockname issued by the runtime, recvfrom returning 87 bytes, sendto returning 121 bytes, close, and a final accept4 interrupted by SIGTERM; each step explains what the process asked for and what strace cannot see">
+<rect x="20" y="16" width="640" height="226" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text class="lbl-xs" x="34" y="34">server.trace · strace 6.13 · lines shortened with … · timestamps are 16:07:SS.µs</text>
+<rect id="st-hl" x="26" y="42" width="628" height="19" rx="4" fill="#E9EFF5" stroke="#4A7BA6" stroke-width="1.2"/>
+<text class="wire-mono" x="34" y="56">22.898857 socket(AF_INET, SOCK_STREAM|SOCK_CLOEXEC, IPPROTO_IP) = 3&lt;TCP:[6052622]&gt;</text>
+<text class="wire-mono" x="34" y="75">22.900349 setsockopt(3&lt;TCP:[6052622]&gt;, SOL_SOCKET, SO_REUSEADDR, [1], 4) = 0</text>
+<text class="wire-mono" x="34" y="94">22.901157 bind(3&lt;…&gt;, {…htons(8080), inet_addr("127.0.0.1")}, 16) = 0</text>
+<text class="wire-mono" x="34" y="113">22.902259 listen(3&lt;TCP:[127.0.0.1:8080]&gt;, 16) = 0</text>
+<text class="wire-mono" x="34" y="132">22.903321 accept4(3&lt;…&gt;, {…htons(55980)…}, [16], SOCK_CLOEXEC) = 4&lt;…&gt; &lt;0.962405&gt;</text>
+<text class="wire-mono" x="34" y="151">23.867242 getsockname(4&lt;TCP:[127.0.0.1:8080-&gt;127.0.0.1:55980]&gt;, …) = 0</text>
+<text class="wire-mono" x="34" y="170">23.867505 recvfrom(4&lt;…&gt;, "GET /orders/42 HTTP/1.1\r\nHost: 1"..., 4096, …) = 87</text>
+<text class="wire-mono" x="34" y="189">23.868534 sendto(4&lt;…&gt;, "HTTP/1.1 200 OK\r\nContent-Type: a"..., 121, …) = 121</text>
+<text class="wire-mono" x="34" y="208">23.868814 close(4&lt;TCP:[127.0.0.1:8080-&gt;127.0.0.1:55980]&gt;) = 0</text>
+<text class="wire-mono" x="34" y="227">23.869489 accept4(3&lt;…&gt;, …) = ? ERESTARTSYS &lt;0.517917&gt; … SIGTERM</text>
+<rect x="20" y="256" width="640" height="122" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="st-k1" class="lbl" x="36" y="282">socket() returns fd 3</text>
+<text id="st-k2" class="lbl-sm" x="36" y="308"></text>
+<text id="st-k3" class="lbl-sm" x="36" y="330"></text>
+<text id="st-k4" class="lbl-xs t-rust" x="36" y="358"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 2 — interactive: ten real trace lines. The rust note on each step is what strace could not show you.</figcaption></figure>
+<p>Two lines deserve a second look. The first <code>accept4</code> took 0.96&nbsp;s, and none of that was work: the process was asleep in the kernel waiting for a connection, and <code>-T</code> measures entry to return, waiting included (L01). And <code>getsockname</code> appears even though <code>server.py</code> never calls it. strace shows every syscall the process makes, including the ones your runtime makes for you.</p>
+<div class="tradeoff"><table><thead><tr><th>Flag</th><th>What it does</th><th>When you reach for it</th></tr></thead><tbody>
+<tr><td><code>-p PID</code></td><td>Attach to a running process; Ctrl-C detaches and leaves it running.</td><td>A live process is stuck and you need to know what it is waiting in.</td></tr>
+<tr><td><code>-f</code></td><td>Follow threads and child processes.</td><td>Almost always for servers: the interesting call is often on another thread.</td></tr>
+<tr><td><code>-e trace=%net</code></td><td>Keep only network syscalls; other classes include <code>%file</code>, <code>%process</code> and <code>%memory</code>.</td><td>Startup noise hides the calls you care about.</td></tr>
+<tr><td><code>-tt</code> / <code>-T</code></td><td>Wall-clock timestamps / time from entry to return.</td><td>Finding which call the time went into.</td></tr>
+<tr><td><code>-yy</code></td><td>Annotate descriptors: file paths, socket endpoints.</td><td>Knowing that fd 4 is 127.0.0.1:8080&rarr;55980 without a lookup.</td></tr>
+<tr><td><code>-s 256</code></td><td>Print up to 256 characters of each string argument (default 32).</td><td>Reading a whole request line or error message.</td></tr>
+<tr><td><code>-c</code> (and <code>-w</code>)</td><td>Count calls, errors and kernel time per syscall instead of printing them; <code>-w</code> sums wall-clock time instead.</td><td>A first look at an unfamiliar workload: which calls dominate?</td></tr>
+</tbody></table></div>
+<p>The <code>-c</code> summary also shows how much a filter matters. In a side run against the lab server, a Python client that fetched one URL made 318 <code>newfstatat</code>, 205 <code>read</code> and 108 <code>openat</code> calls in this lab, mostly while importing modules, and only five network calls: <code>socket</code>, <code>setsockopt</code>, <code>connect</code>, <code>sendto</code> and <code>recvfrom</code>.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Is strace safe on a production process?&rdquo; Not casually. Every traced syscall stops the process twice while strace handles it, and the strace manual itself warns that traced programs run more slowly. Attach briefly with <code>-p</code>, filter hard with <code>-e</code>, and prefer <code>-c</code> for counts. <code>--seccomp-bpf</code> (with <code>-f</code>) cuts the overhead when you filter. For long or high-volume tracing, use the eBPF tools in L33.</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> ss</div><h2>The socket table and its queues</h2>
+<p><code>ss</code> asks the kernel for a list of sockets that match a filter. Three snapshots from the lab show most of what you need. Before the request, the listening socket:</p>
+<pre class="code"><code>$ ss -ltnp 'sport = :8080'
+State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+LISTEN 0      16         127.0.0.1:8080      0.0.0.0:*    users:(("python3",pid=14,fd=3))</code></pre>
+<p>Half a second after the request, the server's connection socket is gone. The client's socket is still there, in TIME-WAIT with 59 seconds left on its timer:</p>
+<pre class="code"><code>$ ss -tano '( sport = :8080 or dport = :8080 )'
+State     Recv-Q Send-Q Local Address:Port  Peer Address:Port
+LISTEN    0      16         127.0.0.1:8080       0.0.0.0:*
+TIME-WAIT 0      0          127.0.0.1:55980    127.0.0.1:8080 timer:(timewait,59sec,0)</code></pre>
+<p>TIME-WAIT sits on whichever side closed first. The response carried <code>Content-Length: 31</code>, so curl knew it had everything and sent its FIN before the server called <code>close</code>. That made curl the active closer, and it holds the 60-second TIME-WAIT, not the server. L22 explains why the state exists and when it becomes a problem.</p>
+<p>The third snapshot is the interesting one. The lab restarts the server with a three-second stall per request, then fires four curls at once:</p>
+<pre class="code"><code>$ ss -ltn 'sport = :8080'
+State  Recv-Q Send-Q Local Address:Port Peer Address:Port
+LISTEN 3      16         127.0.0.1:8080      0.0.0.0:*
+$ ss -tn '( sport = :8080 or dport = :8080 )'     <span class="cm"># trimmed to the server-side rows</span>
+State Recv-Q Send-Q Local Address:Port  Peer Address:Port
+ESTAB 78     0          127.0.0.1:8080     127.0.0.1:56004
+ESTAB 0      0          127.0.0.1:8080     127.0.0.1:55986
+ESTAB 78     0          127.0.0.1:8080     127.0.0.1:55988
+ESTAB 78     0          127.0.0.1:8080     127.0.0.1:55992</code></pre>
+<figure><div class="blueprint"><svg viewBox="0 0 680 272" role="img" aria-label="Static figure of the accept queue during the stalled run: four curl clients completed their handshakes with the kernel; one connection was accepted by the sleeping server and its request read; three wait in the listening socket's accept queue, shown by ss as LISTEN Recv-Q 3 against a backlog of 16, each queued socket already holding its unread 78-byte request">
+<rect class="node-o" x="20" y="48" width="100" height="32" rx="7"/><text class="lbl-sm" x="70" y="69" text-anchor="middle">curl #1</text>
+<rect class="node-o" x="20" y="96" width="100" height="32" rx="7"/><text class="lbl-sm" x="70" y="117" text-anchor="middle">curl #2</text>
+<rect class="node-o" x="20" y="144" width="100" height="32" rx="7"/><text class="lbl-sm" x="70" y="165" text-anchor="middle">curl #3</text>
+<rect class="node-o" x="20" y="192" width="100" height="32" rx="7"/><text class="lbl-sm" x="70" y="213" text-anchor="middle">curl #4</text>
+<rect class="node-b" x="170" y="44" width="300" height="190" rx="9"/>
+<text class="lbl" x="320" y="68" text-anchor="middle">LISTEN 127.0.0.1:8080</text>
+<text class="lbl-sm" x="320" y="90" text-anchor="middle">ss -ltn:  Recv-Q 3   Send-Q 16</text>
+<text class="lbl-xs" x="320" y="108" text-anchor="middle">Recv-Q = waiting · Send-Q = backlog limit</text>
+<g><rect x="190" y="124" width="14" height="22" rx="3" fill="#ECE7F4" stroke="#6E59A5" stroke-width="1.6"/><rect x="207" y="124" width="14" height="22" rx="3" fill="#ECE7F4" stroke="#6E59A5" stroke-width="1.6"/><rect x="224" y="124" width="14" height="22" rx="3" fill="#ECE7F4" stroke="#6E59A5" stroke-width="1.6"/><rect x="241" y="124" width="14" height="22" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="258" y="124" width="14" height="22" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="275" y="124" width="14" height="22" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="292" y="124" width="14" height="22" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="309" y="124" width="14" height="22" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="326" y="124" width="14" height="22" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="343" y="124" width="14" height="22" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="360" y="124" width="14" height="22" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="377" y="124" width="14" height="22" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="394" y="124" width="14" height="22" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="411" y="124" width="14" height="22" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="428" y="124" width="14" height="22" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="445" y="124" width="14" height="22" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/></g>
+<text class="lbl-xs" x="320" y="166" text-anchor="middle">accept queue: 3 of 16 slots used</text>
+<text class="lbl-xs" x="320" y="186" text-anchor="middle">each is ESTAB, Recv-Q 78 = its unread request</text>
+<text class="lbl-xs" x="320" y="212" text-anchor="middle">limit = min(backlog 16, somaxconn 4096)</text>
+<rect class="node-o" x="510" y="44" width="150" height="190" rx="9"/>
+<text class="lbl" x="585" y="68" text-anchor="middle">python3</text><text class="lbl-sm" x="585" y="88" text-anchor="middle">server.py 3</text>
+<text class="lbl-xs" x="585" y="122" text-anchor="middle">fd 4 = curl #1</text><text class="lbl-xs" x="585" y="140" text-anchor="middle">read 78 B · Recv-Q 0</text>
+<text class="lbl-xs" x="585" y="176" text-anchor="middle">asleep in</text><text class="lbl-xs t-rust" x="585" y="194" text-anchor="middle">clock_nanosleep</text>
+<path class="flow-g" d="M120 60 C 260 14, 420 14, 506 56" marker-end="url(#arrow-g)"/><text class="lbl-xs t-green" x="320" y="30" text-anchor="middle">accepted</text>
+<path class="flow" d="M120 112 L186 130" marker-end="url(#arrow)"/>
+<path class="flow" d="M120 160 L186 136" marker-end="url(#arrow)"/>
+<path class="flow" d="M120 208 L186 142" marker-end="url(#arrow)"/>
+<text class="lbl-xs" x="20" y="260">The kernel completed all four handshakes. Only accept() takes a connection out of the queue.</text>
+</svg></div><figcaption>FIG. 3 — a stalled server: connections are established, and requests have arrived, before the application has seen any of them.</figcaption></figure>
+<p>The meaning of the two queue columns depends on the socket's state, and the man page for <code>ss</code> does not spell it out. The kernel's TCP diag code (and <code>sock_diag(7)</code>) does:</p>
+<div class="tradeoff"><table><thead><tr><th>Column</th><th>On a LISTEN socket</th><th>On a connected TCP socket</th></tr></thead><tbody>
+<tr><td><code>Recv-Q</code></td><td>Connections that finished the handshake and are waiting for <code>accept()</code>.</td><td>Bytes the kernel has received that the application has not read yet.</td></tr>
+<tr><td><code>Send-Q</code></td><td>The accept-queue limit: the <code>listen()</code> backlog, silently capped by <code>net.core.somaxconn</code> (4096 by default since Linux 5.4).</td><td>Bytes the application has written that the peer has not acknowledged yet.</td></tr>
+</tbody></table></div>
+<p>So the stalled snapshot reads plainly. Three clients are waiting for an <code>accept()</code> that will not come for up to nine seconds. Each of them has already sent its 78-byte request, which sits unread in the kernel. From the clients' side, everything has worked: they connected and sent. They are waiting on an application that is asleep. Attaching strace to the server for two seconds confirms it:</p>
+<pre class="code"><code>$ timeout 2 strace -tt -p "$(pgrep -f 'server.py 3')"
+strace: Process 26 attached
+16:07:27.499383 clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, {tv_sec=444584, tv_nsec=854802965}, NULL) = 0
+16:07:29.478451 sendto(4, "HTTP/1.1 200 OK\r\nContent-Type: a"..., 121, 0, NULL, 0) = 121
+16:07:29.482008 close(4)                = 0
+16:07:29.484375 accept4(3, {sa_family=AF_INET, sin_port=htons(55988), ...}, [16], SOCK_CLOEXEC) = 4</code></pre>
+<p>Add <code>-i</code> and ss prints TCP internals for each connection. These fields come from an earlier run of the same stalled lab, trimmed:</p>
+<pre class="code"><code>$ ss -tni 'dport = :8080'
+ESTAB 0      0          127.0.0.1:57008    127.0.0.1:8080
+	 cubic wscale:7,7 rto:201 rtt:0.15/0.085 ... cwnd:10 bytes_sent:78 ... lastsnd:1018 ... snd_wnd:65408 rcv_wnd:65536</code></pre>
+<p>Reading left to right: the congestion-control algorithm (CUBIC, the default), window-scale shifts in each direction, a retransmission timeout of 201&nbsp;ms (Linux never lets it drop below 200&nbsp;ms), a smoothed RTT of 0.15&nbsp;ms with its variation, a congestion window of 10 segments, 78 bytes sent, and 1,018&nbsp;ms since the last send. L23 explains what these numbers drive.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;What happens when the accept queue is full?&rdquo; By default Linux drops handshake packets it cannot queue, so clients see slow, retried connects rather than an immediate error. Setting <code>tcp_abort_on_overflow</code> makes it send resets instead. Watch LISTEN <code>Recv-Q</code> approach <code>Send-Q</code>. The fix is a faster accept loop or more workers, not a bigger backlog alone. L22 and L24 go further.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> tcpdump</div><h2>What crossed the interface ▸</h2>
+<p>The capture ran on the loopback interface with <code>-i lo -p -nn -S</code>. Those flags pick the interface, skip promiscuous mode, skip name and port lookups, and print absolute rather than relative sequence numbers. The filter <code>'tcp port 8080'</code> is pcap-filter syntax. libpcap compiles it into a BPF program that runs in the kernel, so packets that do not match are never copied to tcpdump. The whole conversation is ten packets.</p>
+<figure><div class="blueprint stepper" id="fig-tcpdump"><svg viewBox="0 0 680 440" role="img" aria-label="Interactive packet ladder of the ten real packets captured for one request: SYN, SYN-ACK and ACK; the 87-byte request and its ACK; the 121-byte response and its ACK; the client's FIN, the server's FIN and the final ACK. Each step shows the tcpdump line, what the fields mean, the matching strace event and the TCP state of each side">
+<text class="lbl" x="110" y="26" text-anchor="middle">curl · :55980</text><text class="lbl" x="570" y="26" text-anchor="middle">python3 · :8080</text>
+<line x1="110" y1="36" x2="110" y2="322" stroke="#5A574E" stroke-width="1.4"/><line x1="570" y1="36" x2="570" y2="322" stroke="#5A574E" stroke-width="1.4"/>
+<g id="pk-g0"><path id="pk-0" class="flow" d="M112 46 L566 62" marker-end="url(#arrow)"/><text class="lbl-xs" x="340" y="48" text-anchor="middle">SYN</text></g>
+<g id="pk-g1"><path id="pk-1" class="flow" d="M568 74 L114 90" marker-end="url(#arrow)"/><text class="lbl-xs" x="340" y="76" text-anchor="middle">SYN-ACK</text></g>
+<g id="pk-g2"><path id="pk-2" class="flow" d="M112 102 L566 118" marker-end="url(#arrow)"/><text class="lbl-xs" x="340" y="104" text-anchor="middle">ACK</text></g>
+<g id="pk-g3"><path id="pk-3" class="flow" d="M112 130 L566 146" marker-end="url(#arrow)"/><text class="lbl-xs" x="340" y="132" text-anchor="middle">GET /orders/42 · 87 B</text></g>
+<g id="pk-g4"><path id="pk-4" class="flow" d="M568 158 L114 174" marker-end="url(#arrow)"/><text class="lbl-xs" x="340" y="160" text-anchor="middle">ACK</text></g>
+<g id="pk-g5"><path id="pk-5" class="flow" d="M568 186 L114 202" marker-end="url(#arrow)"/><text class="lbl-xs" x="340" y="188" text-anchor="middle">200 OK · 121 B</text></g>
+<g id="pk-g6"><path id="pk-6" class="flow" d="M112 214 L566 230" marker-end="url(#arrow)"/><text class="lbl-xs" x="340" y="216" text-anchor="middle">ACK</text></g>
+<g id="pk-g7"><path id="pk-7" class="flow-r" d="M112 242 L566 258" marker-end="url(#arrow-r)"/><text class="lbl-xs t-rust" x="340" y="244" text-anchor="middle">FIN</text></g>
+<g id="pk-g8"><path id="pk-8" class="flow-r" d="M568 270 L114 286" marker-end="url(#arrow-r)"/><text class="lbl-xs t-rust" x="340" y="272" text-anchor="middle">FIN</text></g>
+<g id="pk-g9"><path id="pk-9" class="flow" d="M112 298 L566 314" marker-end="url(#arrow)"/><text class="lbl-xs" x="340" y="300" text-anchor="middle">ACK</text></g>
+<text id="pk-cst" class="lbl-xs t-olive" x="110" y="336" text-anchor="middle">SYN-SENT</text><text id="pk-sst" class="lbl-xs t-blue" x="570" y="336" text-anchor="middle">LISTEN only</text>
+<rect x="20" y="346" width="640" height="84" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="pk-line" class="wire-mono" x="34" y="368"></text>
+<text id="pk-why" class="lbl-sm" x="34" y="392"></text>
+<text id="pk-sys" class="lbl-xs t-blue" x="34" y="416"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 4 — interactive: ten packets for one request; five come straight from a syscall on one side, five are sent by a kernel on its own.</figcaption></figure>
+<p>Three reading skills cover most captures. <strong>Flags:</strong> <code>S</code> is SYN, <code>F</code> FIN, <code>P</code> push, <code>R</code> reset, and <code>.</code> means the ACK bit is set; <code>[S.]</code> is a SYN-ACK. <strong>Sequence arithmetic:</strong> <code>seq A:B</code> covers bytes A up to but not including B, so the length is B&minus;A. An <code>ack N</code> means &ldquo;I have everything before N&rdquo;. A SYN and a FIN each use up one sequence number, which is why the ACKs after them are one higher than you might expect. <strong>Window:</strong> tcpdump prints the raw 16-bit window field. After the handshake, multiply it by 2<sup>wscale</sup> from the SYN, so <code>win 512</code> with <code>wscale 7</code> is 65,536 bytes; ss showed the same <code>rcv_wnd:65536</code>. The window in a SYN is never scaled.</p>
+<p>The SYN offers an MSS of 65,495 because loopback's MTU is 65,536 and an IPv4 packet cannot exceed 65,535 bytes; 40 bytes of IP and TCP headers come off that. On Ethernet you would see 1,460, and L18 explains why. To see payloads, add <code>-A</code> (ASCII) or <code>-X</code> (hex and ASCII). The lab prints both HTTP messages with <code>-A</code> and the filter <code>'tcp[tcpflags] &amp; tcp-push != 0'</code>.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Your capture shows the request arriving, but the app never logs it. Now what?&rdquo; The packet reached the interface; that is all tcpdump proves. Check whether the server's kernel ACKed it (it did here, 6&nbsp;&micro;s later). If it did, look at ss for a growing <code>Recv-Q</code> or accept queue, then at what the process is doing (strace <code>-p</code>). If it did not, suspect a firewall, a wrong address or port, or a full queue dropping it.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> Correlate</div><h2>One request, three views, one order of events</h2>
+<p>Put the three records on one line and the request becomes a single story. The packet ACKs come first. The application's syscalls follow, sometimes milliseconds later. Socket state changes in the kernel whether or not a syscall is running.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 310" role="img" aria-label="Static timeline correlating the three views of one request in time order: ten packets from tcpdump, four server syscalls from strace, and the server connection's TCP state from SYN-RECV through the accept queue, ESTABLISHED, CLOSE-WAIT and LAST-ACK, with microsecond offsets from the SYN">
+<text class="lbl-xs t-rust" x="20" y="22">WIRE · tcpdump</text><text class="lbl-xs t-blue" x="20" y="112">SYSCALLS · strace (tracer clock, approximate)</text><text class="lbl-xs t-olive" x="20" y="196">SERVER CONNECTION · state seen by ss</text>
+<g stroke="#D2C7B0" stroke-width="1" stroke-dasharray="2 4"><line x1="52" y1="40" x2="52" y2="236"/><line x1="96" y1="40" x2="96" y2="236"/><line x1="140" y1="40" x2="140" y2="236"/><line x1="184" y1="40" x2="184" y2="236"/><line x1="228" y1="40" x2="228" y2="236"/><line x1="272" y1="40" x2="272" y2="236"/><line x1="316" y1="40" x2="316" y2="236"/><line x1="360" y1="40" x2="360" y2="236"/><line x1="404" y1="40" x2="404" y2="236"/><line x1="448" y1="40" x2="448" y2="236"/><line x1="492" y1="40" x2="492" y2="236"/><line x1="536" y1="40" x2="536" y2="236"/><line x1="580" y1="40" x2="580" y2="236"/><line x1="624" y1="40" x2="624" y2="236"/></g>
+<line x1="40" y1="62" x2="640" y2="62" stroke="#B0532F" stroke-width="1.4"/>
+<g fill="#B0532F"><circle cx="52" cy="62" r="4.5"/><circle cx="96" cy="62" r="4.5"/><circle cx="140" cy="62" r="4.5"/><circle cx="228" cy="62" r="4.5"/><circle cx="272" cy="62" r="4.5"/><circle cx="404" cy="62" r="4.5"/><circle cx="448" cy="62" r="4.5"/><circle cx="492" cy="62" r="4.5"/><circle cx="580" cy="62" r="4.5"/><circle cx="624" cy="62" r="4.5"/></g>
+<text class="lbl-xs" x="52" y="50" text-anchor="middle">SYN</text><text class="lbl-xs" x="96" y="50" text-anchor="middle">SYN-ACK</text><text class="lbl-xs" x="140" y="50" text-anchor="middle">ACK</text><text class="lbl-xs" x="228" y="50" text-anchor="middle">GET 87</text><text class="lbl-xs" x="272" y="50" text-anchor="middle">ACK</text><text class="lbl-xs" x="404" y="50" text-anchor="middle">200 121</text><text class="lbl-xs" x="448" y="50" text-anchor="middle">ACK</text><text class="lbl-xs" x="492" y="50" text-anchor="middle">FIN</text><text class="lbl-xs" x="580" y="50" text-anchor="middle">FIN</text><text class="lbl-xs" x="624" y="50" text-anchor="middle">ACK</text>
+<text class="lbl-xs" x="52" y="80" text-anchor="middle">0</text><text class="lbl-xs" x="96" y="80" text-anchor="middle">40</text><text class="lbl-xs" x="140" y="80" text-anchor="middle">63</text><text class="lbl-xs" x="228" y="80" text-anchor="middle">157</text><text class="lbl-xs" x="272" y="80" text-anchor="middle">163</text><text class="lbl-xs" x="404" y="80" text-anchor="middle">3051</text><text class="lbl-xs" x="448" y="80" text-anchor="middle">3060</text><text class="lbl-xs" x="492" y="80" text-anchor="middle">3130</text><text class="lbl-xs" x="580" y="80" text-anchor="middle">3554</text><text class="lbl-xs" x="624" y="80" text-anchor="middle">3619</text>
+<line x1="40" y1="148" x2="640" y2="148" stroke="#1F4E79" stroke-width="1.4"/>
+<g fill="#1F4E79"><rect x="179" y="143" width="10" height="10" rx="2"/><rect x="311" y="143" width="10" height="10" rx="2"/><rect x="355" y="143" width="10" height="10" rx="2"/><rect x="531" y="143" width="10" height="10" rx="2"/></g>
+<text class="lbl-xs t-blue" x="184" y="136" text-anchor="middle">accept4 → 4</text><text class="lbl-xs t-blue" x="306" y="136" text-anchor="middle">recvfrom = 87</text><text class="lbl-xs t-blue" x="370" y="168">sendto = 121</text><text class="lbl-xs t-blue" x="536" y="136" text-anchor="middle">close(4)</text>
+<text class="lbl-xs" x="184" y="168" text-anchor="middle">129</text><text class="lbl-xs" x="316" y="168" text-anchor="middle">1908</text><text class="lbl-xs" x="536" y="168" text-anchor="middle">3217</text><text class="lbl-xs" x="360" y="184" text-anchor="middle">2937</text>
+<rect x="52" y="214" width="88" height="18" fill="#C98A2B"/><rect x="140" y="214" width="44" height="18" fill="#6E59A5"/><rect x="184" y="214" width="308" height="18" fill="#69B34C"/><rect x="492" y="214" width="44" height="18" fill="#C98A2B"/><rect x="536" y="214" width="88" height="18" fill="#B0532F"/>
+<text class="lbl-xs" x="52" y="250">SYN-RECV, then in the accept queue</text><text class="lbl-xs t-green" x="338" y="266" text-anchor="middle">ESTABLISHED · owned by fd 4</text><text class="lbl-xs" x="640" y="250" text-anchor="end">CLOSE-WAIT, then LAST-ACK</text>
+<text class="lbl-xs" x="20" y="284">Columns are in time order, not to scale · numbers are µs after the SYN</text>
+<text class="lbl-xs" x="20" y="300">After the last ACK the server connection is gone; curl's socket sits in TIME-WAIT for 60 s.</text>
+</svg></div><figcaption>FIG. 5 — the handshake and the request's ACK finish before the application reads a byte; the client's FIN arrives before the server's close().</figcaption></figure>
+<p>The strace marks are approximate. strace records a timestamp when it handles each ptrace stop, and the kernel does the call's work only after strace lets the process continue. On this VM the FIN left about 340&nbsp;&micro;s after strace's <code>close</code> timestamp, and the response packet appeared after strace's computed return from <code>sendto</code>. Trust the two clocks for order, not for microseconds.</p>
+<div class="tradeoff"><table><thead><tr><th>Tool</th><th>Question it answers</th><th>Blind spot</th><th>Cost and care in production</th></tr></thead><tbody>
+<tr><td><code>strace</code></td><td>What did this process ask for, with what arguments, and how long did each call take?</td><td>Kernel work no syscall triggers; other processes; whatever happens after a call returns.</td><td>Heavy: stops the process at every traced call. Attach briefly, filter, prefer <code>-c</code>.</td></tr>
+<tr><td><code>ss</code></td><td>Which sockets exist, in what state, with what queues and TCP internals, right now?</td><td>History: a snapshot, not a recording; nothing about payloads.</td><td>Light: one netlink dump. Safe to poll in a loop.</td></tr>
+<tr><td><code>tcpdump</code></td><td>What crossed this interface, when, with which flags, sequence numbers and sizes?</td><td>Which process caused a packet; encrypted payloads; whether an inbound packet was accepted.</td><td>Moderate: filter tightly, cap with <code>-c</code> or a snap length, and protect capture files, because they contain user data.</td></tr>
+</tbody></table></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> Build</div><h2>Run the whole lab yourself</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Debian 13 · strace 6.13 · ss · tcpdump 4.99.5</span></div><div class="wbody">
+<div class="wname">One server, one request, three views, then a stalled queue</div><p class="wprompt">Run as root on a Linux host, or in a container started with the capabilities below. A container uses its host's kernel, so record <code>uname -r</code>. All traffic stays on loopback, so the capture never contains anything beyond the lab's own requests.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running it, write down how many packets one request will take, which side will end in TIME-WAIT, and what LISTEN <code>Recv-Q</code> will show while the server stalls.</p></div><div class="ws"><span class="wsk">2 · Run</span><p>The script starts the capture, runs the server under strace, sends one request and snapshots the sockets, then stalls a second server and inspects its queue.</p></div><div class="ws"><span class="wsk">3 · Check</span><p>Line every packet up with a syscall or with &ldquo;kernel only&rdquo;, as in FIG.&nbsp;5. Then confirm the four checks under the code.</p></div></div>
+<p class="codetag">shell · a disposable Debian 13 container with the tools installed</p>
+<pre class="code"><code>docker run --rm -it --cap-add SYS_PTRACE --cap-add NET_ADMIN --cap-add NET_RAW \
+  -v "$PWD":/lab -w /lab debian:trixie-slim bash
+apt-get update &amp;&amp; apt-get install -y --no-install-recommends \
+  strace iproute2 tcpdump python3 curl procps
+uname -r; strace -V | head -1; ip -V; tcpdump --version | head -1
+sh watch-request.sh</code></pre>
+<p class="codetag">python 3.13 · server.py · standard library only</p>
+<pre class="code"><code>"""A deliberately tiny blocking HTTP server for watching one request."""
+import socket
+import sys
+import time
+
+DELAY = float(sys.argv[1]) if len(sys.argv) &gt; 1 else 0.0   # seconds to stall per request
+BODY = b'{"order_id":42,"status":"paid"}'
+
+srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+srv.bind(("127.0.0.1", 8080))
+srv.listen(16)
+print("listening on 127.0.0.1:8080", flush=True)
+
+while True:
+    conn, peer = srv.accept()
+    with conn:
+        request = b""
+        while b"\r\n\r\n" not in request:          # a read returns what has arrived so far
+            chunk = conn.recv(4096)
+            if not chunk:
+                break
+            request += chunk
+        time.sleep(DELAY)
+        head = ("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                f"Content-Length: {len(BODY)}\r\nConnection: close\r\n\r\n").encode()
+        conn.sendall(head + BODY)</code></pre>
+<p class="codetag">shell · watch-request.sh</p>
+<pre class="code"><code>#!/bin/sh
+# Watch one request from three sides: syscalls, sockets, packets.
+# Run as root, or with CAP_SYS_PTRACE, CAP_NET_RAW and CAP_NET_ADMIN.
+set -u
+cd "$(dirname "$0")"
+
+# 1 · start the capture on loopback, then the server under strace
+tcpdump -i lo -p -nn -S -w one.pcap 'tcp port 8080' 2&gt;/dev/null &amp;
+sleep 1
+strace -f -tt -T -yy -e trace=%net,close -o server.trace python3 server.py 0 &amp;
+sleep 1
+
+# 2 · the listening socket, one request, and what is left afterwards
+ss -ltnp 'sport = :8080'
+curl -s http://127.0.0.1:8080/orders/42; echo
+sleep 0.5
+ss -tano '( sport = :8080 or dport = :8080 )'
+
+# 3 · stop the server and the capture, then read both records
+pkill -f 'server.py 0'; sleep 0.5
+pkill tcpdump; sleep 0.5
+grep -A12 'listen(' server.trace
+tcpdump -nn -S -r one.pcap
+tcpdump -nn -A -r one.pcap 'tcp[tcpflags] &amp; tcp-push != 0'
+
+# 4 · stall the server and look at its accept queue
+python3 server.py 3 &gt;/dev/null &amp;
+sleep 1
+for i in 1 2 3 4; do curl -s -o /dev/null http://127.0.0.1:8080/ &amp; done
+sleep 1
+ss -ltn 'sport = :8080'
+ss -tn '( sport = :8080 or dport = :8080 )'
+timeout 2 strace -tt -p "$(pgrep -f 'server.py 3')"
+sleep 12                      # let the four stalled requests finish
+pkill -f 'server.py 3'</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li><code>accept4</code> returns only after the third handshake packet, and <code>recvfrom</code> returns exactly the request packet's <code>length</code> (87 here).</li>
+<li><code>sendto</code> returns 121, and a later client packet carries an <code>ack</code> exactly 121 above the response's starting sequence number. That ACK, not the return value, shows delivery to the peer's kernel.</li>
+<li>TIME-WAIT appears on the port of whichever side sent the first FIN.</li>
+<li>During the stall, LISTEN <code>Recv-Q</code> equals the number of waiting clients, and each waiting connection shows its request's size in <code>Recv-Q</code>.</li>
+</ul>
+<p><strong>Local verification:</strong> the script above was run unchanged in Debian 13.8 user space on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64) on 28 November 2026, and every listing in this chapter comes from that run, apart from the trimmed <code>ss -tni</code> line in &sect;03, which came from an earlier run of the same stalled lab. The tools and the kernel interfaces they rely on (<code>ptrace</code>, <code>sock_diag</code>, packet sockets) work the same way on 6.18 LTS and 7.3.6. This run was not a test boot of either kernel.</p>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;I use three tools because there are three boundaries. strace shows what one process asked the kernel and how long each call took, at a real cost to that process. ss shows the kernel's socket table right now: states, queues, timers and TCP internals. tcpdump shows what crossed an interface. A handshake and ACKs happen in the kernel with no syscall, so when I see a stall I check whether the packets arrived, whether they are sitting in Recv-Q or the accept queue, and what the process is blocked in, in that order.&rdquo;</p><p class="plain">Follow-ups: Recv-Q on a listening socket, why <code>sendto</code>'s return is not delivery, who ends up in TIME-WAIT, strace overhead, and why captures can show packets larger than the MTU.</p></div></div></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b>Run <code>watch-request.sh</code>. Label each of the ten packets with the syscall that caused it, or &ldquo;kernel only&rdquo;. Find the ACK that proves the response reached the client's kernel and compute its number from the response's <code>seq</code> and <code>length</code>. Then change the server to close before curl does (drop <code>Content-Length</code> and read until EOF on the client) and predict where TIME-WAIT moves.</div>
+<div class="rung"><b>Diagnose · 15 minutes</b>Two snapshots from different incidents. (a) LISTEN shows <code>Recv-Q 16 Send-Q 16</code>, and <code>strace -p</code> on the server shows it blocked in <code>futex</code>. (b) ss shows hundreds of server-side sockets in CLOSE-WAIT with <code>Recv-Q 0</code>. For each one, name the layer at fault, what the clients experience, and the next command you would run.</div>
+<div class="rung"><b>Design · 20 minutes</b>Write the first five minutes of a runbook for &ldquo;requests to service X are slow&rdquo;. Give each tool's exact command and filter, what result would implicate the network, the kernel queues or the process, and the safety limits you will respect: duration, <code>-c</code> or <code>-p</code>, snap length, and where capture files may be stored.</div>
+</div><div class="callout tip"><span class="k">Practise reading, not memorising flags</span><p>Take any capture and say each line aloud as a sentence: who sent it, which flags, which bytes, what it acknowledges. Do the same for a strace line: call, descriptor, result, time. Fluency with the output matters more than remembering every option.</p></div></section>
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>Three boundaries, three tools</b><span>strace for syscalls, ss for socket state, tcpdump for packets. A fact holds only where you observed it.</span></div>
+<div class="tk"><span class="num">02</span><b>A return value means queued</b><span><code>sendto</code> = 121 is a copy into the send queue. The peer's ACK shows delivery to its kernel.</span></div>
+<div class="tk"><span class="num">03</span><b>The kernel works without you</b><span>Handshakes, ACKs and the end of a close happen with no syscall from the application.</span></div>
+<div class="tk"><span class="num">04</span><b>Read the queues by state</b><span>On LISTEN, Recv-Q counts waiting connections; on a connection, unread bytes.</span></div>
+<div class="tk"><span class="num">05</span><b>TIME-WAIT follows the first FIN</b><span>Whichever side closes first holds the 60-second TIME-WAIT.</span></div>
+<div class="tk"><span class="num">06</span><b>Observe gently</b><span>strace slows its target. Filter, attach briefly, and treat capture files as user data.</span></div>
+</div></section>
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. strace shows sendto(4, ..., 121) = 121. What has happened, and how would you show the client received the bytes?</summary><p>The kernel copied 121 bytes into fd 4's send queue. In a capture, look for the response segment and then a packet from the client whose <code>ack</code> is the response's starting sequence number plus 121. That proves the bytes reached the client's kernel. Only an application-level reply proves the client processed them.</p></details>
+<details class="self-test-question"><summary>2. A listening socket shows Recv-Q 3 and Send-Q 16. What do the numbers mean, and what happens when Recv-Q reaches the limit?</summary><p>Three connections have completed the handshake and are waiting for <code>accept()</code>. The queue limit is 16: the backlog passed to <code>listen</code>, capped by <code>somaxconn</code>. When it is full, Linux by default drops handshake packets it cannot queue, so clients see slow, retried connects rather than an immediate error.</p></details>
+<details class="self-test-question"><summary>3. Why did TIME-WAIT appear on the client's port and not the server's?</summary><p>curl sent the first FIN. The response's Content-Length told it the body was complete, so it closed before the server's <code>close()</code> ran. The side that closes first goes through TIME-WAIT. The server's socket went CLOSE-WAIT, then LAST-ACK, then disappeared.</p></details>
+<details class="self-test-question"><summary>4. Why did accept4 return only after the third handshake packet, and what did its 0.96-second -T value measure?</summary><p>The kernel completes the handshake by itself and only then queues the connection; <code>accept4</code> takes a finished connection off the queue. The 0.96&nbsp;s was the time the call spent blocked waiting for a connection, not CPU work.</p></details>
+<details class="self-test-question"><summary>5. Why might tcpdump show a single TCP packet of 30,000 bytes or more on an interface whose MTU is 1,500?</summary><p>tcpdump copies at the device level, inside the kernel. With segmentation and receive offloads, the stack hands the driver large chunks that the NIC splits on transmit, and merges received segments before the stack sees them. The capture shows the large unit, not the frames on the wire.</p></details>
+<details class="self-test-question"><summary>6. A production service is slow. Why start with ss and a narrow tcpdump rather than strace, and when is strace the right tool?</summary><p>ss is a cheap snapshot and a filtered capture only copies matching packets, so neither changes the service's behaviour much. strace stops the process at every traced call and can make it much slower. Use strace when you need to know what a stuck process is waiting in: attach with <code>-p</code> for a few seconds with a filter, or use <code>-c</code>. For sustained tracing, use eBPF tools (L33).</p></details>
+</section>
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li><a href="https://man7.org/linux/man-pages/man1/strace.1.html">strace(1)</a> — <code>-f</code>, <code>-p</code>, <code>-T</code>, <code>-yy</code>, <code>-c</code> versus <code>-w</code>, trace classes and the slowdown warning; <a href="https://man7.org/linux/man-pages/man2/ptrace.2.html">ptrace(2)</a></li>
+<li><a href="https://man7.org/linux/man-pages/man8/ss.8.html">ss(8)</a> — filters, state names, <code>-i</code> fields and the <code>-o</code> timer format</li>
+<li><a href="https://man7.org/linux/man-pages/man7/sock_diag.7.html">sock_diag(7)</a> — the netlink interface ss uses, and the queue fields for listening and other sockets</li>
+<li><a href="https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/net/ipv4/tcp_diag.c?h=linux-6.18.y">Linux 6.18 <code>net/ipv4/tcp_diag.c</code></a> — exactly what Recv-Q and Send-Q report for LISTEN and connected TCP sockets</li>
+<li><a href="https://man7.org/linux/man-pages/man2/listen.2.html">listen(2)</a> and <a href="https://man7.org/linux/man-pages/man2/accept.2.html">accept(2)</a> — the backlog, <code>somaxconn</code> and its 4096 default since Linux 5.4; <a href="https://man7.org/linux/man-pages/man7/tcp.7.html">tcp(7)</a> — <code>tcp_abort_on_overflow</code></li>
+<li><a href="https://www.tcpdump.org/manpages/tcpdump.1.html">tcpdump(1)</a> — flags notation, <code>-S</code>, <code>-p</code>, <code>-A</code>, <code>-w</code>/<code>-r</code>; <a href="https://www.tcpdump.org/manpages/pcap-filter.7.html">pcap-filter(7)</a> — filter expressions</li>
+<li><a href="https://man7.org/linux/man-pages/man7/packet.7.html">packet(7)</a> — packet sockets at the device-driver level</li>
+<li><a href="https://docs.kernel.org/networking/segmentation-offloads.html">Linux kernel documentation — segmentation offloads (TSO, GSO, GRO)</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9293">RFC 9293 — TCP: header flags, sequence numbers, the handshake, closing and TIME-WAIT</a>; <a href="https://www.rfc-editor.org/rfc/rfc7323">RFC 7323 — window scaling (never applied to SYN segments) and timestamps</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9112">RFC 9112 — HTTP/1.1 message syntax, Content-Length and Connection: close</a></li>
+<li><a href="https://www.kernel.org/">Linux Kernel Archives — stable 7.3.6 and longterm 6.18.65 on 28 November 2026</a></li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-02-the-latency-ladder.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="index.html">Next: course index &rarr;</a></nav>
+<footer>LESSON 03 &middot; BUILD: WATCHING A REQUEST WITH STRACE, SS &amp; TCPDUMP &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+
+  /* FIG 2 — ten real strace lines; the highlight bar moves to line i */
+  makeStepper(_g('fig-strace'), [
+    {text:'The server asks for a TCP socket. The kernel creates it and returns the lowest free descriptor, 3.', line:0,
+     k1:'socket() → fd 3: a TCP endpoint with no address yet', k2:'SOCK_CLOEXEC: the descriptor will not leak into programs this one runs.', k3:'-yy shows only the socket inode, 6052622, because nothing is bound yet.', k4:'Not visible anywhere else yet: no address, no state worth listing, no packets.'},
+    {text:'SO_REUSEADDR lets the server bind port 8080 again while old connections on it are still in TIME-WAIT.', line:1,
+     k1:'setsockopt(SO_REUSEADDR) = 0', k2:'Without it, a quick restart can fail with EADDRINUSE because of TIME-WAIT.', k3:'It does not let two live listeners share the port; that is SO_REUSEPORT (L24).', k4:'strace shows the request and its result, not why the runtime chose it.'},
+    {text:'bind claims the local address 127.0.0.1:8080. From here on, -yy prints the address instead of the inode.', line:2,
+     k1:'bind(3, 127.0.0.1:8080) = 0', k2:'If another socket held the address, this is where EADDRINUSE would appear.', k3:'The kernel records the claim; still no packets and no peer.', k4:'A bound socket that is not listening yet accepts no connections.'},
+    {text:'listen turns the socket into a listener. From now on the kernel completes handshakes by itself and queues up to 16.', line:3,
+     k1:'listen(3, 16) = 0: state LISTEN, backlog 16', k2:'ss -ltn now shows the socket with Send-Q 16, the queue limit.', k3:'The limit is the smaller of 16 and net.core.somaxconn (4096 by default).', k4:'Handshakes from here on involve no syscall from this process.'},
+    {text:'accept4 blocks for 0.96 s until a connection is ready, then returns a new descriptor, 4, for 127.0.0.1:55980.', line:4,
+     k1:'accept4 → fd 4 after <0.962405> s', k2:'The handshake had already finished in the kernel; accept4 only took it off the queue.', k3:'-T timed the wait, not work: the process slept almost all of that time (L01).', k4:'Not visible: the SYN, SYN-ACK and ACK that completed the connection.'},
+    {text:'The Python runtime asks for fd 4\'s local address while wrapping it in a socket object. server.py never calls this.', line:5,
+     k1:'getsockname(4) = 0, issued by the runtime', k2:'strace shows every syscall the process makes, including your runtime\'s.', k3:'A filter that is too narrow hides calls like this; one too wide drowns you.', k4:'Not visible: which line of your code, if any, caused the call.'},
+    {text:'recvfrom copies the 87 bytes of the request out of the kernel\'s receive queue. They had arrived about 1.75 ms earlier.', line:6,
+     k1:'recvfrom(4, ..., 4096) = 87', k2:'87 bytes: the whole request this time; a loop must still handle partial reads.', k3:'The kernel ACKed these bytes before this call ran (see FIG. 4).', k4:'Not visible: how long the bytes waited in Recv-Q before the read.'},
+    {text:'sendto copies 121 bytes into the send queue and returns 121. That means queued, not delivered.', line:7,
+     k1:'sendto(4, ..., 121) = 121', k2:'121 = 90 bytes of status line and headers plus the 31-byte JSON body.', k3:'Delivery to the client\'s kernel is shown by its ACK, which only tcpdump sees.', k4:'Not visible: whether the bytes have left the host or been acknowledged.'},
+    {text:'close releases descriptor 4. The kernel sends the FIN and finishes the TCP close on its own.', line:8,
+     k1:'close(4) = 0', k2:'The client\'s FIN had already arrived, so the socket was in CLOSE-WAIT.', k3:'After close the kernel sends its FIN and waits in LAST-ACK for the final ACK.', k4:'Not visible: LAST-ACK and the final ACK. No syscall is involved.'},
+    {text:'Back in accept4, waiting for the next connection, until a SIGTERM interrupts the call and ends the process.', line:9,
+     k1:'accept4 → ? ERESTARTSYS, then SIGTERM', k2:'ERESTARTSYS is the kernel\'s internal code for a call interrupted by a signal.', k3:'SIGTERM\'s default action ends the process here; L06 covers handling it.', k4:'strace saw the signal arrive because it intercepts signals too.'}
+  ], function(index, s){
+    _g('st-hl').setAttribute('y', 42 + 19*s.line);
+    _g('st-k1').textContent=s.k1; _g('st-k2').textContent=s.k2;
+    _g('st-k3').textContent=s.k3; _g('st-k4').textContent=s.k4;
+  });
+
+  /* FIG 4 — ten real packets on a ladder diagram */
+  makeStepper(_g('fig-tcpdump'), [
+    {text:'curl\'s connect() sends a SYN with a random initial sequence number and its options: MSS, SACK, timestamps, window scale 7.', k:0,
+     line:'23.865597 55980 > 8080: Flags [S], seq 198037327, win 65495, [mss 65495,…,wscale 7]',
+     why:'SYN: "my numbering starts at 198037327". The window in a SYN is never scaled.', sys:'server: still blocked in accept4, nothing to accept yet', cst:'SYN-SENT', sst:'LISTEN (request arriving)'},
+    {text:'The server\'s kernel answers for the listening socket. ack = client ISN + 1, because a SYN uses up one sequence number.', k:1,
+     line:'23.865637 8080 > 55980: Flags [S.], seq 148273608, ack 198037328, win 65483, …',
+     why:'SYN-ACK: the server picks its own initial sequence number and acknowledges the SYN.', sys:'no syscall: the kernel handles the handshake for the LISTEN socket', cst:'SYN-SENT', sst:'SYN-RECV'},
+    {text:'The client\'s ACK completes the handshake. The new connection goes into the accept queue, still unseen by the server.', k:2,
+     line:'23.865660 55980 > 8080: Flags [.], ack 148273609, win 512, …',
+     why:'win 512 is the raw field. Scaled by 2^7 it is 65,536 bytes, matching ss rcv_wnd.', sys:'strace: accept4 returns fd 4 at about .865726, after this packet', cst:'ESTABLISHED', sst:'ESTABLISHED, in accept queue'},
+    {text:'The request: 87 bytes, sequence numbers 198037328 up to (not including) 198037415.', k:3,
+     line:'23.865754 55980 > 8080: Flags [P.], seq 198037328:198037415, ack 148273609, length 87',
+     why:'P = push: hand the data to the application now. 198037415 − 198037328 = 87.', sys:'strace: recvfrom(4) = 87 reads these bytes about 1.75 ms later', cst:'ESTABLISHED', sst:'ESTABLISHED, fd 4'},
+    {text:'The server\'s kernel acknowledges the 87 bytes 6 µs later, long before the application reads them.', k:4,
+     line:'23.865760 8080 > 55980: Flags [.], ack 198037415, win 511, …',
+     why:'ack 198037415: "I have every byte before 198037415". The bytes now sit in Recv-Q.', sys:'no syscall: this ACK is kernel work; recvfrom has not run yet', cst:'ESTABLISHED', sst:'ESTABLISHED, fd 4'},
+    {text:'The response leaves: 121 bytes, the status line and headers plus the 31-byte JSON body.', k:5,
+     line:'23.868648 8080 > 55980: Flags [P.], seq 148273609:148273730, ack 198037415, length 121',
+     why:'148273730 − 148273609 = 121, the same count sendto returned.', sys:'strace: sendto(4, ..., 121) = 121, logged from .868534', cst:'ESTABLISHED', sst:'ESTABLISHED, fd 4'},
+    {text:'The client\'s kernel acknowledges all 121 bytes. This packet, not sendto\'s return, shows that the response arrived.', k:6,
+     line:'23.868657 55980 > 8080: Flags [.], ack 148273730, win 512, …',
+     why:'ack = response seq + 121: delivered to the client\'s kernel. Processing is still curl\'s job.', sys:'sendto had already returned; its 121 meant "queued"', cst:'ESTABLISHED', sst:'ESTABLISHED, fd 4'},
+    {text:'curl has the whole body (Content-Length: 31), so it closes first. The client becomes the active closer.', k:7,
+     line:'23.868727 55980 > 8080: Flags [F.], seq 198037415, ack 148273730, …',
+     why:'FIN: "I will send no more". It uses up one sequence number, like a SYN.', sys:'server has not called close yet; its socket moves to CLOSE-WAIT', cst:'FIN-WAIT-1', sst:'CLOSE-WAIT'},
+    {text:'The server\'s close(4) sends its own FIN, which also acknowledges the client\'s FIN (198037415 + 1).', k:8,
+     line:'23.869151 8080 > 55980: Flags [F.], seq 148273730, ack 198037416, …',
+     why:'ack 198037416 = client FIN seq + 1. The server now waits for the last ACK.', sys:'strace: close(4) = 0, logged at .868814, about 340 µs earlier', cst:'TIME-WAIT', sst:'LAST-ACK'},
+    {text:'The final ACK. The server connection disappears; curl\'s socket stays in TIME-WAIT for 60 seconds.', k:9,
+     line:'23.869216 55980 > 8080: Flags [.], ack 148273731, …',
+     why:'ack 148273731 = server FIN seq + 1. Ten packets in total, 3.6 ms on loopback.', sys:'server: back in accept4; ss shows TIME-WAIT with timer 59 s on port 55980', cst:'TIME-WAIT (60 s)', sst:'closed'}
+  ].map(function(s){s.path='pk-'+s.k;s.reject=(s.k===7||s.k===8);return s;}), function(index, s){
+    for(var k=0;k<10;k++){var g=_g('pk-g'+k);g.style.opacity=k<index?'.55':(k===index?'1':'.12');}
+    _g('pk-line').textContent=s.line; _g('pk-why').textContent=s.why; _g('pk-sys').textContent=s.sys;
+    _g('pk-cst').textContent=s.cst; _g('pk-sst').textContent=s.sst;
+  });
+</script></body></html>
