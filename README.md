@@ -78,12 +78,13 @@ prep, hosted as static HTML on GitHub Pages.
   concurrency & synchronization, virtual memory, files, the page cache & `epoll`/`io_uring`,
   network foundations (layers, IP & CIDR, routing & NAT), TCP and congestion control, DNS,
   HTTP/2, TLS 1.3, QUIC & HTTP/3, load balancers & CDNs, WebSockets & gRPC streaming,
-  containers & Kubernetes networking, production debugging, and an interview capstone. Five
-  lessons are live and interactive (5 of 37): all four Phase 0 lessons — why OS & networking
+  containers & Kubernetes networking, production debugging, and an interview capstone. Six
+  lessons are live and interactive (6 of 37): all four Phase 0 lessons — why OS & networking
   matter to a backend engineer, the kernel boundary (user space, kernel space & system calls),
   the latency ladder (what every operation costs), and a hands-on lab watching one request
-  with `strace`, `ss` & `tcpdump` — plus the first networking lesson, layers & encapsulation
-  (Ethernet frames, MAC addresses & ARP, the MTU). The rest are mapped.
+  with `strace`, `ss` & `tcpdump` — plus the first two networking lessons: layers &
+  encapsulation (Ethernet frames, MAC addresses & ARP, the MTU) and IP addressing, subnets &
+  CIDR (subnet math, private ranges, IPv6 and sizing a VPC). The rest are mapped.
 
 ## How to use
 
