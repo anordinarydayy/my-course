@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept 05 — Threads, Context Switches &amp; Concurrency Models (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 1</div>
+<div class="brandtitle">Threads, Context Switches &amp; Concurrency Models</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>Two opposite outages</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>Threads share a process</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>One context switch ▸</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>What a switch costs</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>Concurrency models</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>Who pays when a task blocks ▸</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>Build: measure it</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">05</span><span>Concept &middot; Core &middot; Phase 1 &middot; OS &amp; Networking</span></div>
+<h1>Threads, Context Switches &amp; Concurrency Models</h1><p class="lede">A server handling ten thousand connections is doing ten thousand things at once on a handful of CPU cores. Somewhere, something takes turns. This chapter shows what a thread is to the Linux kernel, what happens when a core switches from one thread to another, and what that costs, measured. It then compares the ways languages organise concurrent work: one kernel thread per task, a single event loop, and runtimes such as Go, the JVM's virtual threads, Erlang's BEAM and Tokio that run many tasks on a few threads.</p><div class="disclaimer"><strong>Original study chapter &middot; Concept &middot; Core.</strong> Kernel behaviour targets <strong>Linux 7.3.6 stable</strong> and <strong>6.18 LTS</strong> (6.18.65), checked against kernel.org and the Linux man pages on 29 November 2026. Runtime behaviour follows the official documentation for Go 1.25&ndash;1.27, OpenJDK JEP&nbsp;444 and JEP&nbsp;491, Erlang/OTP, libuv, Tokio and Python 3.13&ndash;3.14. The lab uses Debian 13 user space (GCC 14.2, glibc 2.41, strace 6.13, Python 3.13.5) and Go 1.27.4 from the official <code>golang:1.27-trixie</code> image. Every listing and timing comes from one run of the &sect;06 script in Docker Desktop's <code>6.10.14-linuxkit</code> kernel on 8 virtual CPUs (aarch64). Timings from a virtual machine show ratios and orders of magnitude, not numbers for your hardware. Contains <strong>five original SVG figures, two interactive</strong>. L04 covers processes, L07 how the scheduler chooses, L08 races and locks, and L17 <code>epoll</code> and event loops.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>Two services, two opposite outages</h2>
+<p><strong>Service one</strong> gives every client connection its own thread. It runs well until a partner starts holding thousands of slow connections open. Every connection now has a thread, and most of them are asleep, but the busy ones are woken and put to sleep thousands of times a second. CPU time goes up while useful work stays flat, and finally thread creation fails. The JVM reports <code>unable to create native thread</code>, because the container's task limit counts threads too.</p>
+<p><strong>Service two</strong> was built to avoid that. One Node.js event loop handles every connection, with a few kilobytes per connection. It runs well until one request uploads a large JSON document and the handler parses it synchronously. For the two hundred milliseconds the parse takes, no other request on that process makes progress, health checks included. The orchestrator decides the pod is unhealthy and restarts it, taking every other in-flight request with it.</p>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>The kernel schedules threads, not your tasks. A task that blocks in a system call or computes without yielding occupies a kernel thread for that whole time. Your concurrency model decides what else is stuck with it.</strong> With one thread per task, only that task waits, but threads cost memory and every handoff costs a context switch. With one thread for many tasks, tasks are cheap, but one blocking task can stop all of them.</p></div>
+<p>This chapter makes both costs concrete. It shows what a thread is, steps through one context switch and measures it, then compares the models on the four events that matter: waiting for the network, a blocking call, a long computation, and a very large number of idle tasks. How the scheduler picks the next thread is L07's subject, and what goes wrong when threads share data is L08's.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The unit of execution</div><h2>Threads are tasks that share one process</h2>
+<p>A <strong>thread</strong> is one flow of execution: a program counter, a set of registers and a stack. A process (L04) starts with one. More threads in the same process share its address space and nearly all its resources, so they can read and write the same variables directly. To Linux, every thread is a separate task with its own ID, which the scheduler runs on a CPU independently of the others.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 312" role="img" aria-label="Static figure of the lab process PID 731 with three worker threads: shared across all threads are the code, globals such as the shared counter at one address, the heap, the descriptor table, current directory, signal handlers and the PID; each thread has its own thread ID, registers, stack about 10 MiB apart in the address space, signal mask, thread-local storage and errno, and scheduling state">
+<rect x="20" y="18" width="640" height="118" rx="11" fill="#E9EFF5" stroke="#1F4E79" stroke-width="1.8"/>
+<text class="lbl t-blue" x="36" y="42">SHARED BY EVERY THREAD OF PID 731</text>
+<g class="lbl-sm"><text x="36" y="68">code and read-only data</text><text x="36" y="90">globals: &amp;shared = 0xaaaad4c70120</text><text x="36" y="112">heap: malloc'd objects</text>
+<text x="360" y="68">descriptor table: sockets, files</text><text x="360" y="90">cwd, credentials, signal handlers</text><text x="360" y="112">the PID (thread-group ID) 731</text></g>
+<g><rect class="node-a" x="20" y="158" width="150" height="122" rx="9"/><text class="lbl" x="95" y="180" text-anchor="middle">main · tid 731</text>
+<text class="lbl-xs" x="95" y="202" text-anchor="middle">own registers + PC</text><text class="lbl-xs" x="95" y="220" text-anchor="middle">own stack</text><text class="lbl-xs" x="95" y="238" text-anchor="middle">own signal mask</text><text class="lbl-xs" x="95" y="256" text-anchor="middle">own TLS, errno</text></g>
+<g><rect class="node-a" x="183" y="158" width="150" height="122" rx="9"/><text class="lbl" x="258" y="180" text-anchor="middle">thread · tid 732</text>
+<text class="lbl-xs" x="258" y="202" text-anchor="middle">&amp;local 0xffff9f80e8ec</text><text class="lbl-xs" x="258" y="220" text-anchor="middle">8 MiB stack reserved</text><text class="lbl-xs" x="258" y="238" text-anchor="middle">own signal mask</text><text class="lbl-xs" x="258" y="256" text-anchor="middle">own TLS, errno</text></g>
+<g><rect class="node-a" x="346" y="158" width="150" height="122" rx="9"/><text class="lbl" x="421" y="180" text-anchor="middle">thread · tid 733</text>
+<text class="lbl-xs" x="421" y="202" text-anchor="middle">&amp;local 0xffff9ee0e8ec</text><text class="lbl-xs" x="421" y="220" text-anchor="middle">10 MiB below 732's</text><text class="lbl-xs" x="421" y="238" text-anchor="middle">own signal mask</text><text class="lbl-xs" x="421" y="256" text-anchor="middle">own TLS, errno</text></g>
+<g><rect class="node-a" x="509" y="158" width="151" height="122" rx="9"/><text class="lbl" x="584" y="180" text-anchor="middle">thread · tid 734</text>
+<text class="lbl-xs" x="584" y="202" text-anchor="middle">&amp;local 0xffff9e40e8ec</text><text class="lbl-xs" x="584" y="220" text-anchor="middle">scheduled on its own</text><text class="lbl-xs" x="584" y="238" text-anchor="middle">own signal mask</text><text class="lbl-xs" x="584" y="256" text-anchor="middle">own TLS, errno</text></g>
+<path class="flow-d" d="M95 158 V140"/><path class="flow-d" d="M258 158 V140"/><path class="flow-d" d="M421 158 V140"/><path class="flow-d" d="M584 158 V140"/>
+<text class="lbl-xs" x="20" y="302">ps -L shows four LWPs (light-weight processes) under one PID, STAT "Sl": sleeping, multithreaded.</text>
+</svg></div><figcaption>FIG. 1 — one address space, four schedulable tasks: the lab's threads print the same &amp;shared and different &amp;local.</figcaption></figure>
+<p>The lab shows the sharing directly. Three threads each incremented one global counter and printed its address and the address of a local variable. Every thread printed the same <code>&amp;shared</code> and ended with <code>shared = 3</code>. Each printed a different <code>&amp;local</code>, on its own stack. All four tasks report PID 731. <code>gettid()</code> returns 731, 732, 733 and 734, and the same four numbers appear in <code>/proc/self/task</code>.</p>
+<p>The difference between a thread and a process is decided in one system call. L04's <code>fork</code> was <code>clone</code> with only <code>SIGCHLD</code>: share nothing, copy everything. <code>pthread_create</code> in glibc 2.41 asks for the opposite (strace from the lab, trimmed):</p>
+<pre class="code"><code>clone(child_stack=0xffffb7c0ea60, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|
+      CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, ...) = 1741</code></pre>
+<div class="tradeoff"><table><thead><tr><th>Flag</th><th>What the new task shares with its creator</th></tr></thead><tbody>
+<tr><td><code>CLONE_VM</code></td><td>The whole address space: a write by one thread is immediately visible to all</td></tr>
+<tr><td><code>CLONE_FILES</code> / <code>CLONE_FS</code></td><td>The descriptor table / the current directory, root and umask</td></tr>
+<tr><td><code>CLONE_SIGHAND</code></td><td>Signal handlers. The signal mask stays per thread</td></tr>
+<tr><td><code>CLONE_THREAD</code></td><td>Same thread group, so the same PID; no exit signal to a parent (<code>exit_signal=0</code> in the trace)</td></tr>
+<tr><td><code>CLONE_SETTLS</code>, <code>…SETTID</code></td><td>Its own thread-local storage area, and its TID written where the threading library expects it</td></tr>
+</tbody></table></div>
+<p>A thread needs its own stack. glibc reserves one the size of the <code>RLIMIT_STACK</code> soft limit, which is 8&nbsp;MiB by default, so each thread maps 8&nbsp;MiB of address space plus a guard page. Only the pages a thread actually touches use memory. In the lab, 1,000 idle threads raised the process's virtual size from 27,040&nbsp;kB to 8,258,536&nbsp;kB, but resident memory only from 1,452&nbsp;kB to 9,644&nbsp;kB: about 8&nbsp;KiB per thread. Each thread also has a kernel stack and a <code>task_struct</code>, which do not appear in RSS. The limit you usually reach first is a count, not memory: the cgroup's <code>pids.max</code>, <code>RLIMIT_NPROC</code> and <code>kernel.threads-max</code> all count threads as tasks.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Threads or processes for parallel workers?&rdquo; Threads share memory, so passing data between them is a pointer, but a stray write or a crash in one brings down all of them, and every shared variable needs synchronisation (L08). Processes cost more to create and to communicate between, but they are isolated: one can crash, leak memory or be restarted while the others keep running. That is why PostgreSQL uses a process per connection, and Chrome a process per site.</p></div></section>
+
+<section id="s2"><div class="steptag"><b>02</b> Mechanism</div><h2>One context switch, step by step ▸</h2>
+<p>A CPU core runs one thread at a time. A <strong>context switch</strong> is the kernel taking the current thread off a core and putting another on it. It saves everything the old thread needs to resume, restores everything the new one had saved, and switches address spaces if the two belong to different processes. It happens for two reasons. A <strong>voluntary</strong> switch happens when the thread blocks: it asks to sleep until data arrives, a lock frees or a timer fires. An <strong>involuntary</strong> switch happens when the scheduler preempts a thread that could have kept running, because its turn is over or a more urgent thread woke up. Step through one round of the lab's ping-pong: thread A sends a byte through a pipe to thread B, both pinned to CPU&nbsp;0, and B sends it back.</p>
+<figure><div class="blueprint stepper" id="fig-switch"><svg viewBox="0 0 680 430" role="img" aria-label="Interactive context switch on one CPU: thread A writes a byte into a pipe in kernel mode, which wakes thread B onto the run queue; A then blocks on an empty read and calls the scheduler; the scheduler keeps the address space because both threads share one process, saves A's registers and kernel stack pointer, restores B's, and B resumes inside its read; B sends the byte back and the same switch happens in reverse; the last step gives the measured costs">
+<rect id="cs-cpubox" class="node-b" x="20" y="18" width="640" height="56" rx="9"/>
+<text class="lbl t-blue" x="36" y="42">CPU 0</text><text id="cs-cpu" class="lbl" x="110" y="42"></text>
+<text id="cs-mode" class="lbl-xs" x="110" y="62"></text>
+<rect id="cs-abox" class="node-o" x="20" y="96" width="200" height="122" rx="9"/>
+<text class="lbl" x="120" y="120" text-anchor="middle">thread A · ping</text>
+<text id="cs-ast" class="lbl-sm" x="120" y="146" text-anchor="middle"></text>
+<text id="cs-actx" class="lbl-xs" x="120" y="172" text-anchor="middle"></text>
+<text id="cs-actx2" class="lbl-xs" x="120" y="190" text-anchor="middle"></text>
+<rect class="node-v" x="250" y="112" width="180" height="90" rx="9"/>
+<text class="lbl-sm" x="340" y="134" text-anchor="middle">two pipes</text>
+<text id="cs-pab" class="lbl-xs" x="340" y="160" text-anchor="middle"></text>
+<text id="cs-pba" class="lbl-xs" x="340" y="182" text-anchor="middle"></text>
+<rect id="cs-bbox" class="node-o" x="460" y="96" width="200" height="122" rx="9"/>
+<text class="lbl" x="560" y="120" text-anchor="middle">thread B · echo</text>
+<text id="cs-bst" class="lbl-sm" x="560" y="146" text-anchor="middle"></text>
+<text id="cs-bctx" class="lbl-xs" x="560" y="172" text-anchor="middle"></text>
+<text id="cs-bctx2" class="lbl-xs" x="560" y="190" text-anchor="middle"></text>
+<path id="cs-ab" class="flow" d="M220 150 H456" marker-end="url(#arrow)" style="opacity:.2"/>
+<path id="cs-ba" class="flow-r" d="M460 196 H224" marker-end="url(#arrow-r)" style="opacity:.2"/>
+<rect x="20" y="232" width="640" height="30" rx="7" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="cs-rq" class="lbl-xs" x="36" y="252"></text>
+<rect x="20" y="276" width="640" height="144" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="cs-t" class="lbl" x="36" y="300"></text>
+<text id="cs-1" class="lbl-sm" x="36" y="326"></text>
+<text id="cs-2" class="lbl-sm" x="36" y="348"></text>
+<text id="cs-3" class="lbl-sm" x="36" y="370"></text>
+<text id="cs-n" class="lbl-xs t-rust" x="36" y="402"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 2 — interactive: a syscall is a mode switch; blocking makes it a context switch; a different process adds an address-space switch.</figcaption></figure>
+<p>Keep three events apart, as L01 did. Entering the kernel for <code>write</code> is a <em>mode switch</em>: the same thread keeps running, now in kernel mode. Waking B only changes B's state and puts it on a run queue. The <em>context switch</em> happens at step&nbsp;4, when A blocks and the scheduler hands the CPU to B. Each round trip in the lab therefore involved four system calls, two wakeups and exactly two context switches. The kernel's own counters, read with <code>getrusage</code>, reported 2.00 switches per round trip.</p>
+<div class="tradeoff"><table><thead><tr><th>Saved and restored</th><th>When</th><th>Why it matters</th></tr></thead><tbody>
+<tr><td>User registers, program counter, user stack pointer</td><td>On every kernel entry, not only on switches (L01)</td><td>Already on the thread's kernel stack when the scheduler runs</td></tr>
+<tr><td>Callee-saved registers and the kernel stack pointer</td><td>In the switch itself (<code>switch_to</code>)</td><td>The new thread returns from its own earlier call into the scheduler</td></tr>
+<tr><td>Floating-point and SIMD registers</td><td>On switch, or deferred until the thread next returns to user mode, depending on the architecture</td><td>Hundreds to thousands of bytes on CPUs with wide vector registers</td></tr>
+<tr><td>Address space: the page-table base (CR3 on x86-64, TTBR0 on Arm)</td><td>Only when the next thread is in a different process</td><td>Tagged TLB entries (PCID, ASID) avoid a full flush, but the new process starts with fewer of its translations cached</td></tr>
+</tbody></table></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> Cost</div><h2>What a switch costs, measured</h2>
+<p>The lab measures switching three ways. A <code>sched_yield</code> loop between two tasks pinned to one CPU is the closest thing to a bare switch, because both tasks stay runnable and each yield hands over the CPU. The pipe ping-pong adds the real work of waking a sleeping thread. Running the same ping-pong across two CPUs replaces the switch with a cross-CPU wakeup. Each line is the median of three runs.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 300" role="img" aria-label="Static bar chart of the lab's measured costs, medians of three runs: a sched_yield switch between two threads 488 nanoseconds and between two processes 544; a pipe round trip on one CPU 2,291 nanoseconds between threads and 2,398 between processes; the same round trip between threads on two CPUs 31,165 nanoseconds, off the scale">
+<text class="lbl-xs" x="20" y="20">MEASURED IN THE LAB · median of 3 runs · 8-vCPU VM · scale 0–2,500 ns</text>
+<line x1="250" y1="30" x2="250" y2="236" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="250" y="250" text-anchor="middle">0</text><text x="410" y="250" text-anchor="middle">1,000</text><text x="570" y="250" text-anchor="middle">2,000 ns</text></g>
+<line x1="410" y1="30" x2="410" y2="236" stroke="#E3DBCB" stroke-dasharray="2 4"/><line x1="570" y1="30" x2="570" y2="236" stroke="#E3DBCB" stroke-dasharray="2 4"/>
+<text class="lbl-sm" x="20" y="54">switch · 2 threads</text><rect x="250" y="40" width="78" height="20" fill="#69B34C"/><text class="lbl-xs" x="334" y="54">488 ns</text>
+<text class="lbl-sm" x="20" y="90">switch · 2 processes</text><rect x="250" y="76" width="87" height="20" fill="#86A05A"/><text class="lbl-xs" x="343" y="90">544 ns</text>
+<text class="lbl-sm" x="20" y="134">round trip · threads</text><rect x="250" y="120" width="367" height="20" fill="#4A7BA6"/><text class="lbl-xs" x="623" y="134">2,291</text>
+<text class="lbl-sm" x="20" y="170">round trip · processes</text><rect x="250" y="156" width="384" height="20" fill="#1F4E79"/><text class="lbl-xs" x="640" y="170">2,398</text>
+<text class="lbl-sm" x="20" y="214">round trip · 2 CPUs</text><rect x="250" y="200" width="380" height="20" fill="#B0532F"/><path d="M600 196 l8 28 M610 196 l8 28" stroke="#FDFBF6" stroke-width="4"/><text class="lbl-xs t-rust" x="636" y="214">31,165</text>
+<text class="lbl-xs" x="20" y="270">One CPU: a round trip is 2 switches + 4 syscalls + 2 wakeups. Two CPUs: no switch, but each byte</text>
+<text class="lbl-xs" x="20" y="286">must wake a CPU that went idle; on this VM that costs ~15 µs each way. Measure your own hardware.</text>
+</svg></div><figcaption>FIG. 3 — on one CPU a switch is hundreds of nanoseconds; waking another CPU from idle can cost far more.</figcaption></figure>
+<p>Three conclusions hold beyond this machine. First, a switch between threads of one process is a little cheaper than between processes: 479&ndash;493&nbsp;ns against 541&ndash;546&nbsp;ns here, because there is no address-space change. The difference is small, and the pipe round trips (2,167&ndash;2,398&nbsp;ns against 2,363&ndash;2,423&nbsp;ns) barely show it. Second, these are <strong>direct</strong> costs on a warm cache. The <strong>indirect</strong> cost is that the next thread's data and translations are not in the caches and TLB that the previous thread just filled, and for threads with large working sets that can exceed the switch itself. Third, handing work to an idle CPU is not free. The cross-CPU round trip took 30.6&ndash;32.2&nbsp;&micro;s, mostly the cost of waking an idle virtual CPU. On bare metal it is usually smaller, but it is rarely as cheap as the same-CPU case. L02 put these numbers on its ladder; this chapter explains them.</p>
+<p>Switches you did not ask for are the scheduler sharing a CPU. In the lab, two threads that never block were pinned to one CPU for two seconds. Each got 1.00&nbsp;s of CPU and was switched out involuntarily 268 and 265 times: turns of about 3.7&nbsp;ms. L07 explains how the scheduler decides their length.</p>
+<div class="tradeoff"><table><thead><tr><th>You see</th><th>It usually means</th><th>Check with</th></tr></thead><tbody>
+<tr><td>Many <strong>voluntary</strong> switches per request</td><td>Threads block and wake often: lock contention, many small reads or writes, work passed between thread pools</td><td><code>grep ctxt /proc/PID/status</code>, <code>pidstat -w</code>, then strace or off-CPU profiling (L33)</td></tr>
+<tr><td>Many <strong>involuntary</strong> switches</td><td>More runnable threads than CPUs: CPU saturation, or a cgroup CPU limit throttling the container (L31)</td><td>Run-queue length in <code>vmstat</code>'s <code>r</code> column; <code>cpu.stat</code> throttling counters</td></tr>
+<tr><td>High system CPU with flat throughput</td><td>The switching and wakeup work itself is the load: thousands of threads taking turns</td><td><code>perf</code> and flame graphs (L33); reduce thread count or batch work</td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Why is a thread switch cheaper than a process switch?&rdquo; Both save and restore registers and swap kernel stacks. A process switch also loads a new page-table base. On older CPUs without TLB tags that flushed the TLB; today PCID and ASID tags avoid the flush. So the measured gap is small, about 10% here. The bigger practical difference is indirect: threads of one process often share hot data, so less of the cache goes cold. Quote a measured number and say what it excludes.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> Models</div><h2>Three ways to map tasks onto threads</h2>
+<p>Your program has <em>tasks</em>: requests, connections, jobs. The kernel has threads. A <strong>concurrency model</strong> is the rule that maps one onto the other, and every language runtime picks one. There are three basic shapes.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 330" role="img" aria-label="Static comparison of three concurrency models: one-to-one, where each task is its own kernel thread; an event loop, where many tasks share one thread with a small helper pool for blocking calls; and M to N, where a runtime scheduler multiplexes many tasks onto about one kernel thread per core. In every case the kernel schedules only the kernel threads onto CPUs">
+<text class="lbl t-blue" x="120" y="24" text-anchor="middle">1:1 · kernel threads</text>
+<text class="lbl t-rust" x="340" y="24" text-anchor="middle">event loop · many : 1</text>
+<text class="lbl t-violet" x="560" y="24" text-anchor="middle">M : N · runtime scheduler</text>
+<g><rect class="node-o" x="30" y="48" width="36" height="24" rx="5"/><rect class="node-o" x="72" y="48" width="36" height="24" rx="5"/><rect class="node-o" x="114" y="48" width="36" height="24" rx="5"/><rect class="node-o" x="156" y="48" width="36" height="24" rx="5"/></g>
+<g><rect class="node-o" x="256" y="50" width="20" height="20" rx="4"/><rect class="node-o" x="280" y="50" width="20" height="20" rx="4"/><rect class="node-o" x="304" y="50" width="20" height="20" rx="4"/><rect class="node-o" x="328" y="50" width="20" height="20" rx="4"/><rect class="node-o" x="352" y="50" width="20" height="20" rx="4"/><rect class="node-o" x="376" y="50" width="20" height="20" rx="4"/><rect class="node-o" x="400" y="50" width="20" height="20" rx="4"/></g>
+<g><rect class="node-o" x="470" y="50" width="16" height="20" rx="4"/><rect class="node-o" x="490" y="50" width="16" height="20" rx="4"/><rect class="node-o" x="510" y="50" width="16" height="20" rx="4"/><rect class="node-o" x="530" y="50" width="16" height="20" rx="4"/><rect class="node-o" x="550" y="50" width="16" height="20" rx="4"/><rect class="node-o" x="570" y="50" width="16" height="20" rx="4"/><rect class="node-o" x="590" y="50" width="16" height="20" rx="4"/><rect class="node-o" x="610" y="50" width="16" height="20" rx="4"/><rect class="node-o" x="630" y="50" width="16" height="20" rx="4"/></g>
+<path class="flow" d="M48 72 V122" marker-end="url(#arrow)"/><path class="flow" d="M90 72 V122" marker-end="url(#arrow)"/><path class="flow" d="M132 72 V122" marker-end="url(#arrow)"/><path class="flow" d="M174 72 V122" marker-end="url(#arrow)"/>
+<path class="flow" d="M300 72 L330 122" marker-end="url(#arrow)"/><path class="flow" d="M386 72 L350 122" marker-end="url(#arrow)"/>
+<rect class="node-v" x="466" y="86" width="184" height="26" rx="6"/><text class="lbl-xs" x="558" y="103" text-anchor="middle">runtime scheduler · run queues</text>
+<path class="flow" d="M558 72 V82" marker-end="url(#arrow)"/>
+<path class="flow" d="M510 112 V122" marker-end="url(#arrow)"/><path class="flow" d="M558 112 V122" marker-end="url(#arrow)"/><path class="flow" d="M606 112 V122" marker-end="url(#arrow)"/>
+<g><rect class="node-a" x="30" y="126" width="36" height="34" rx="5"/><rect class="node-a" x="72" y="126" width="36" height="34" rx="5"/><rect class="node-a" x="114" y="126" width="36" height="34" rx="5"/><rect class="node-a" x="156" y="126" width="36" height="34" rx="5"/></g>
+<rect class="node-a" x="300" y="126" width="80" height="34" rx="5"/><text class="lbl-xs" x="340" y="147" text-anchor="middle">loop thread</text>
+<rect class="node-dash" x="394" y="126" width="56" height="34" rx="5"/><text class="lbl-xs" x="422" y="141" text-anchor="middle">helper</text><text class="lbl-xs" x="422" y="153" text-anchor="middle">pool</text>
+<g><rect class="node-a" x="490" y="126" width="40" height="34" rx="5"/><rect class="node-a" x="538" y="126" width="40" height="34" rx="5"/><rect class="node-a" x="586" y="126" width="40" height="34" rx="5"/></g>
+<line x1="20" y1="180" x2="660" y2="180" stroke="#B0532F" stroke-width="1.2" stroke-dasharray="5 4"/><text class="lbl-xs t-rust" x="660" y="196" text-anchor="end">the kernel schedules only this row onto CPUs (L07)</text>
+<g class="lbl-xs"><text x="120" y="222" text-anchor="middle">pthreads · Java platform</text><text x="120" y="236" text-anchor="middle">threads · Rust std::thread</text><text x="120" y="250" text-anchor="middle">thread-per-request servers</text>
+<text x="340" y="222" text-anchor="middle">Node.js · Python asyncio</text><text x="340" y="236" text-anchor="middle">Redis's command thread</text><text x="340" y="250" text-anchor="middle">each nginx worker</text>
+<text x="560" y="222" text-anchor="middle">Go goroutines · Java virtual</text><text x="560" y="236" text-anchor="middle">threads · Erlang/Elixir BEAM</text><text x="560" y="250" text-anchor="middle">Tokio multi-thread runtime</text></g>
+<g class="lbl-xs"><text x="120" y="280" text-anchor="middle" class="t-blue">the kernel preempts tasks</text><text x="120" y="294" text-anchor="middle">a task = 8 MiB reserved stack</text>
+<text x="340" y="280" text-anchor="middle" class="t-rust">tasks yield only at await</text><text x="340" y="294" text-anchor="middle">a task = a small object</text>
+<text x="560" y="280" text-anchor="middle" class="t-violet">runtime switches in user space</text><text x="560" y="294" text-anchor="middle">a task = KiB-sized stack or frame</text></g>
+<text class="lbl-xs" x="340" y="322" text-anchor="middle">Many real systems combine them: an event loop per core, or a 1:1 pool behind an async front end.</text>
+</svg></div><figcaption>FIG. 4 — three mappings from your tasks to the kernel's threads; the kernel never sees the tasks themselves.</figcaption></figure>
+<div class="tradeoff"><table><thead><tr><th>Runtime</th><th>Model</th><th>What it does that matters in production</th></tr></thead><tbody>
+<tr><td>Go goroutines</td><td>M:N</td><td>Goroutines start with a small stack that grows on demand: about 2&nbsp;KiB each in the lab. Network waits park on the runtime's netpoller (epoll on Linux, L17). Since Go 1.14 a goroutine in a tight loop can be preempted asynchronously. Since Go 1.25 <code>GOMAXPROCS</code> defaults to the container's CPU limit: the lab printed <code>GOMAXPROCS 2 NumCPU 8</code> under <code>--cpus=2</code>.</td></tr>
+<tr><td>Java virtual threads (JDK 21+)</td><td>M:N</td><td>Run on a small pool of carrier threads and unmount when they block on I/O. The scheduler does not time-slice, so a CPU-bound virtual thread keeps its carrier until it blocks. Since JDK 24, blocking inside <code>synchronized</code> no longer pins the carrier; native and foreign calls still do.</td></tr>
+<tr><td>Erlang / Elixir (BEAM)</td><td>M:N</td><td>One scheduler thread per core by default. Each process has its own small heap (327 words when spawned) and its own garbage collection, and the runtime switches processes after a budget of work (reductions), so a busy process cannot starve the rest. Messages are copied between processes.</td></tr>
+<tr><td>Tokio (Rust)</td><td>M:N</td><td>One worker thread per core with work stealing. Tasks are cooperative and yield at <code>.await</code>, so blocking or long computation goes to <code>spawn_blocking</code>, a separate pool.</td></tr>
+<tr><td>Node.js</td><td>Event loop</td><td>One JavaScript thread per process. File system calls and <code>dns.lookup</code> run on libuv's thread pool, which has <strong>4 threads by default</strong> (<code>UV_THREADPOOL_SIZE</code>). Five slow disk reads therefore queue behind four.</td></tr>
+<tr><td>Python asyncio</td><td>Event loop</td><td>One loop per thread. In the default build the GIL lets only one thread run Python bytecode at a time, handing over about every 5&nbsp;ms. The free-threaded build has been officially supported since 3.14, but it is not the default.</td></tr>
+</tbody></table></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> Compare</div><h2>Who pays when a task blocks or computes ▸</h2>
+<p>The models differ in what happens when a task does not cooperate. Step through the same five events under each model, with lab evidence where the lab measured it.</p>
+<figure><div class="blueprint stepper" id="fig-models"><svg viewBox="0 0 680 430" role="img" aria-label="Interactive comparison of the three concurrency models under five events: a task waits for the network, a task makes a blocking system call, a task computes for 200 milliseconds, the work is offloaded, and the server holds 100,000 idle connections; each column shows what happens and a verdict, with lab measurements such as 195 milliseconds of event-loop stall and 103 OS threads for 100 goroutines blocked in read">
+<g id="mc1"><rect x="20" y="16" width="200" height="232" rx="10" fill="#FDFBF6" stroke="#1F4E79" stroke-width="1.6"/><text class="lbl t-blue" x="120" y="40" text-anchor="middle">1:1 threads</text><text class="lbl-xs" x="120" y="58" text-anchor="middle">a thread per connection</text></g>
+<g id="mc2"><rect x="240" y="16" width="200" height="232" rx="10" fill="#FDFBF6" stroke="#B0532F" stroke-width="1.6"/><text class="lbl t-rust" x="340" y="40" text-anchor="middle">event loop</text><text class="lbl-xs" x="340" y="58" text-anchor="middle">Node.js, asyncio</text></g>
+<g id="mc3"><rect x="460" y="16" width="200" height="232" rx="10" fill="#FDFBF6" stroke="#6E59A5" stroke-width="1.6"/><text class="lbl t-violet" x="560" y="40" text-anchor="middle">M:N runtime</text><text class="lbl-xs" x="560" y="58" text-anchor="middle">Go, virtual threads, BEAM</text></g>
+<g class="lbl-xs"><text id="m1-a" x="32" y="88"></text><text id="m1-b" x="32" y="106"></text><text id="m1-c" x="32" y="124"></text><text id="m1-d" x="32" y="142"></text><text id="m1-e" x="32" y="160"></text>
+<text id="m2-a" x="252" y="88"></text><text id="m2-b" x="252" y="106"></text><text id="m2-c" x="252" y="124"></text><text id="m2-d" x="252" y="142"></text><text id="m2-e" x="252" y="160"></text>
+<text id="m3-a" x="472" y="88"></text><text id="m3-b" x="472" y="106"></text><text id="m3-c" x="472" y="124"></text><text id="m3-d" x="472" y="142"></text><text id="m3-e" x="472" y="160"></text></g>
+<rect id="m1-badge" class="node-g" x="32" y="196" width="176" height="36" rx="8"/><text id="m1-v" class="lbl-sm" x="120" y="219" text-anchor="middle"></text>
+<rect id="m2-badge" class="node-g" x="252" y="196" width="176" height="36" rx="8"/><text id="m2-v" class="lbl-sm" x="340" y="219" text-anchor="middle"></text>
+<rect id="m3-badge" class="node-g" x="472" y="196" width="176" height="36" rx="8"/><text id="m3-v" class="lbl-sm" x="560" y="219" text-anchor="middle"></text>
+<rect x="20" y="262" width="640" height="158" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="m-t" class="lbl" x="36" y="288"></text>
+<text id="m-1" class="lbl-sm" x="36" y="314"></text>
+<text id="m-2" class="lbl-sm" x="36" y="336"></text>
+<text class="lbl-xs" x="36" y="366">LAB EVIDENCE</text>
+<text id="m-lab" class="wire-mono t-blue" x="36" y="386"></text>
+<text id="m-lab2" class="wire-mono t-blue" x="36" y="406"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 5 — interactive: every model handles the network well; they differ on blocking calls, long computations and scale.</figcaption></figure>
+<p>The Python numbers in that figure show a subtlety. Moving the 200&nbsp;ms computation to a thread with <code>asyncio.to_thread</code> cut the loop's worst stall from 195&nbsp;ms to 14.7&nbsp;ms, not to zero. The worker thread held the GIL, and the loop got it back only at the interpreter's 5&nbsp;ms switch interval. Hashing 300&nbsp;MB in a thread caused no stall beyond the baseline, because <code>hashlib</code> releases the GIL while it hashes large inputs. Offloading helps only if the offloaded code stops competing for whatever the loop needs.</p>
+<div class="vs"><div class="col"><h4>Pick 1:1 threads when</h4><ul><li>Tasks are few (hundreds, not hundreds of thousands) or mostly CPU-bound.</li><li>You call blocking libraries you cannot change, such as JDBC drivers or C libraries.</li><li>You want the kernel's preemption and simple stack traces, and can bound the pool size.</li></ul></div><div class="col"><h4>Pick an event loop or M:N when</h4><ul><li>Tasks are many and mostly wait on the network: proxies, gateways, chat and streaming servers.</li><li>Your runtime makes I/O non-blocking for you (Go, BEAM, virtual threads), or your team will keep blocking calls and CPU work off the loop.</li><li>You will measure loop lag or scheduler latency in production, because that is how these models fail.</li></ul></div></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Why are goroutines cheaper than threads?&rdquo; Three reasons. Their stacks start at a few kilobytes and grow, instead of reserving 8&nbsp;MiB. Switching between them happens in user space, without entering the kernel. And a goroutine waiting on a socket holds no kernel thread at all. Then give the limit: a goroutine stuck in a real blocking system call or a C call does hold a thread, and the lab's 100 goroutines blocked in <code>read</code> needed 103 OS threads.</p></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> Build</div><h2>Measure threads, switches and models yourself</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Debian 13 · GCC 14.2 · glibc 2.41 · Python 3.13 · Go 1.27</span></div><div class="wbody">
+<div class="wname">Four probes: what a thread is, what a switch costs, and how two runtimes behave</div><p class="wprompt"><code>threads.c</code> shows what threads share and measures 1,000 idle threads. <code>switch.c</code> measures bare switches, pipe round trips and forced time-slicing. <code>loop_lag.py</code> measures how late a 5&nbsp;ms ticker runs while another task computes. <code>goroutines.go</code> counts OS threads under 100,000 parked goroutines and under 100 blocked in <code>read</code>. <code>l05-lab.sh</code> runs them all in disposable containers.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running: how many switches per pipe round trip, whether threads or processes switch faster and by how much, the ticker's worst delay in each Python case, and the OS thread count in both Go cases.</p></div><div class="ws"><span class="wsk">2 · Run</span><p>From a folder holding the five files, run <code>sh l05-lab.sh</code>. It needs Docker and pulls <code>debian:trixie-slim</code> and <code>golang:1.27-trixie</code>.</p></div><div class="ws"><span class="wsk">3 · Compare</span><p>Your absolute numbers will differ, especially on bare metal. Check the ratios: thread versus process switch, one CPU versus two, inline versus offloaded work, parked versus blocked goroutines.</p></div></div>
+<p class="codetag">C11 · switch.c · the core of the measurement</p>
+<pre class="code"><code><span class="cm">/* switch.c: what a context switch costs, measured three ways, plus forced time-slicing. */</span>
+#define _GNU_SOURCE
+#include &lt;pthread.h&gt;
+#include &lt;sched.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;sys/resource.h&gt;
+#include &lt;sys/wait.h&gt;
+#include &lt;time.h&gt;
+#include &lt;unistd.h&gt;
+
+#define ROUNDS 200000
+static int ab[2], ba[2];                     <span class="cm">/* two pipes: A -&gt; B and B -&gt; A */</span>
+
+static void pin(int cpu) {                   <span class="cm">/* pin the calling thread to one CPU */</span>
+    cpu_set_t set; CPU_ZERO(&amp;set); CPU_SET(cpu, &amp;set);
+    if (sched_setaffinity(0, sizeof set, &amp;set) != 0) { perror("sched_setaffinity"); exit(1); }
+}
+static double now_ns(void) {
+    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &amp;t); return t.tv_sec * 1e9 + t.tv_nsec;
+}
+static void echo(void) {                     <span class="cm">/* B: read one byte, send it straight back */</span>
+    char c;
+    for (int i = 0; i &lt; ROUNDS; i++) { if (read(ab[0], &amp;c, 1) != 1 || write(ba[1], &amp;c, 1) != 1) exit(1); }
+}
+static void *echo_thread(void *cpu) { pin(*(int *)cpu); echo(); return NULL; }
+static double ping(void) {                   <span class="cm">/* A: send a byte, wait for it to come back */</span>
+    char c = 'x';
+    double t0 = now_ns();
+    for (int i = 0; i &lt; ROUNDS; i++) { if (write(ab[1], &amp;c, 1) != 1 || read(ba[0], &amp;c, 1) != 1) exit(1); }
+    return (now_ns() - t0) / ROUNDS;
+}
+static long switches(int who) { struct rusage r; getrusage(who, &amp;r); return r.ru_nvcsw + r.ru_nivcsw; }
+
+static void run(const char *label, int processes, int cpu_a, int cpu_b) {
+    if (pipe(ab) || pipe(ba)) { perror("pipe"); exit(1); }
+    pin(cpu_a);
+    long v0 = switches(RUSAGE_SELF) + switches(RUSAGE_CHILDREN);
+    double ns;
+    if (processes) {
+        pid_t pid = fork();
+        if (pid == 0) { pin(cpu_b); echo(); _exit(0); }
+        ns = ping();
+        waitpid(pid, NULL, 0);
+    } else {
+        pthread_t t;
+        pthread_create(&amp;t, NULL, echo_thread, &amp;cpu_b);
+        ns = ping();
+        pthread_join(t, NULL);
+    }
+    long v = switches(RUSAGE_SELF) + switches(RUSAGE_CHILDREN) - v0;
+    printf("%-30s %6.0f ns per round trip  %4.2f switches per round trip\n",
+           label, ns, (double)v / ROUNDS);
+    close(ab[0]); close(ab[1]); close(ba[0]); close(ba[1]);
+}
+
+#define YIELDS 500000
+static void *yielder(void *cpu) { pin(*(int *)cpu); for (int i = 0; i &lt; YIELDS; i++) sched_yield(); return NULL; }
+static void yield_run(const char *label, int processes) {      <span class="cm">/* both sides runnable: a yield is a bare switch */</span>
+    int cpu = 3;
+    long v0 = switches(RUSAGE_SELF) + switches(RUSAGE_CHILDREN);
+    double t0 = now_ns();
+    if (processes) {
+        pid_t pid = fork();
+        if (pid == 0) { yielder(&amp;cpu); _exit(0); }
+        yielder(&amp;cpu);
+        waitpid(pid, NULL, 0);
+    } else {
+        pthread_t t;
+        pthread_create(&amp;t, NULL, yielder, &amp;cpu);
+        yielder(&amp;cpu);
+        pthread_join(t, NULL);
+    }
+    double ns = now_ns() - t0;
+    long v = switches(RUSAGE_SELF) + switches(RUSAGE_CHILDREN) - v0;
+    printf("%-30s %6.0f ns per switch (%ld switches)\n", label, ns / v, v);
+}
+
+static volatile int stop;
+static void *burn(void *cpu) {               <span class="cm">/* never blocks: only the scheduler can switch it out */</span>
+    pin(*(int *)cpu);
+    while (!stop) { }
+    struct rusage r; getrusage(RUSAGE_THREAD, &amp;r);
+    printf("  CPU-bound thread: %ld voluntary, %ld involuntary switches, %.2f s of CPU\n",
+           r.ru_nvcsw, r.ru_nivcsw, r.ru_utime.tv_sec + r.ru_utime.tv_usec / 1e6);
+    return NULL;
+}
+
+int main(void) {
+    printf("%ld CPUs online, %d round trips per run\n", sysconf(_SC_NPROCESSORS_ONLN), ROUNDS);
+    for (int rep = 1; rep &lt;= 3; rep++) {
+        printf("-- run %d\n", rep);
+        run("two threads, same CPU", 0, 0, 0);
+        run("two processes, same CPU", 1, 0, 0);
+        run("two threads, different CPUs", 0, 0, 1);
+    }
+    for (int rep = 1; rep &lt;= 3; rep++) {
+        printf("-- sched_yield between two tasks on CPU 3, run %d\n", rep);
+        yield_run("two threads, yielding", 0);
+        yield_run("two processes, yielding", 1);
+    }
+    printf("-- two CPU-bound threads sharing CPU 2 for 2 seconds\n");
+    int cpu = 2; pthread_t a, b;
+    pthread_create(&amp;a, NULL, burn, &amp;cpu); pthread_create(&amp;b, NULL, burn, &amp;cpu);
+    sleep(2); stop = 1;
+    pthread_join(a, NULL); pthread_join(b, NULL);
+    return 0;
+}</code></pre>
+<p class="codetag">C11 · threads.c</p>
+<pre class="code"><code><span class="cm">/* threads.c: three threads in one process, then N idle threads and what they cost. */</span>
+#define _GNU_SOURCE
+#include &lt;dirent.h&gt;
+#include &lt;pthread.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;unistd.h&gt;
+
+static int shared = 0;                       <span class="cm">/* one copy, visible to every thread */</span>
+static pthread_barrier_t ready, done, gate;
+
+static void *worker(void *arg) {
+    int local = *(int *)arg;                 <span class="cm">/* on this thread's own stack */</span>
+    __atomic_fetch_add(&amp;shared, 1, __ATOMIC_SEQ_CST);   <span class="cm">/* atomic: L08 explains why */</span>
+    printf("thread %d  pid %d  tid %d  &amp;local %p  &amp;shared %p\n",
+           local, (int)getpid(), (int)gettid(), (void *)&amp;local, (void *)&amp;shared);
+    pthread_barrier_wait(&amp;ready);
+    pthread_barrier_wait(&amp;done);             <span class="cm">/* stay alive while main looks at /proc */</span>
+    return NULL;
+}
+static void *idle(void *arg) { (void)arg; pthread_barrier_wait(&amp;gate); return NULL; }
+
+static void status(const char *when) {       <span class="cm">/* Threads, VmSize and VmRSS on one line */</span>
+    char line[128], out[200] = "";
+    FILE *f = fopen("/proc/self/status", "r");
+    while (fgets(line, sizeof line, f))
+        if (!strncmp(line, "Threads:", 8) || !strncmp(line, "VmSize:", 7) || !strncmp(line, "VmRSS:", 6)) {
+            line[strcspn(line, "\n")] = 0;
+            for (char *p = line; *p; p++) if (*p == '\t') *p = ' ';
+            strcat(out, line); strcat(out, "  ");
+        }
+    fclose(f);
+    printf("%-24s %s\n", when, out);
+}
+
+int main(int argc, char **argv) {
+    int n = argc &gt; 1 ? atoi(argv[1]) : 1000;
+    pthread_attr_t attr;
+    size_t stack;
+    pthread_getattr_default_np(&amp;attr);
+    pthread_attr_getstacksize(&amp;attr, &amp;stack);
+    printf("main      pid %d  tid %d  default thread stack %zu KiB\n",
+           (int)getpid(), (int)gettid(), stack / 1024);
+    fflush(stdout);
+
+    pthread_barrier_init(&amp;ready, NULL, 4);
+    pthread_barrier_init(&amp;done, NULL, 4);
+    pthread_t t[3];
+    int ids[3] = {1, 2, 3};
+    for (int i = 0; i &lt; 3; i++) pthread_create(&amp;t[i], NULL, worker, &amp;ids[i]);
+    pthread_barrier_wait(&amp;ready);
+    printf("shared = %d after three increments\n/proc/self/task:", shared);
+    DIR *dir = opendir("/proc/self/task");
+    for (struct dirent *e; (e = readdir(dir)) != NULL;)
+        if (e-&gt;d_name[0] != '.') printf(" %s", e-&gt;d_name);
+    closedir(dir);
+    char cmd[96];
+    snprintf(cmd, sizeof cmd, "ps -L -o pid,lwp,nlwp,stat,comm -p %d", (int)getpid());
+    printf("\n");
+    fflush(stdout);
+    system(cmd);
+    pthread_barrier_wait(&amp;done);
+    for (int i = 0; i &lt; 3; i++) pthread_join(t[i], NULL);
+
+    status("before idle threads");    <span class="cm">/* now: what do n threads that only wait cost? */</span>
+    pthread_barrier_init(&amp;gate, NULL, n + 1);
+    pthread_t *idlers = malloc(sizeof *idlers * (n ? n : 1));
+    for (int i = 0; i &lt; n; i++)
+        if (pthread_create(&amp;idlers[i], NULL, idle, NULL) != 0) { printf("pthread_create failed at %d\n", i); return 1; }
+    char label[32];
+    snprintf(label, sizeof label, "with %d idle threads", n);
+    status(label);
+    pthread_barrier_wait(&amp;gate);
+    for (int i = 0; i &lt; n; i++) pthread_join(idlers[i], NULL);
+    return 0;
+}</code></pre>
+<p class="codetag">python 3.13 · loop_lag.py · standard library only</p>
+<pre class="code"><code>"""How long does one event loop stall when a task does CPU work? A 5 ms ticker measures it."""
+import asyncio
+import hashlib
+import sys
+import time
+
+def spin(ms: float) -&gt; None:
+    """Pure-Python CPU work: holds the GIL the whole time."""
+    end = time.perf_counter() + ms / 1000
+    while time.perf_counter() &lt; end:
+        pass
+
+async def ticker(delays: list, stop: asyncio.Event) -&gt; None:
+    while not stop.is_set():
+        t = time.perf_counter()
+        await asyncio.sleep(0.005)
+        delays.append((time.perf_counter() - t - 0.005) * 1000)
+
+async def measure(label: str, work) -&gt; None:
+    delays, stop = [], asyncio.Event()
+    task = asyncio.create_task(ticker(delays, stop))
+    await asyncio.sleep(0.05)
+    delays.clear()
+    t0 = time.perf_counter()
+    await work()
+    took = (time.perf_counter() - t0) * 1000
+    stop.set()
+    await task
+    print(f"{label:40} took {took:5.0f} ms   worst tick late by {max(delays):6.1f} ms")
+
+async def main() -&gt; None:
+    print(f"Python {sys.version.split()[0]}, GIL switch interval {sys.getswitchinterval() * 1000:.0f} ms")
+    data = b"x" * 300_000_000
+    async def wait_io(): await asyncio.sleep(0.2)
+    async def inline(): spin(200)
+    async def in_thread(): await asyncio.to_thread(spin, 200)
+    async def hash_in_thread(): await asyncio.to_thread(hashlib.sha256, data)
+    await measure("await asyncio.sleep(0.2)", wait_io)
+    await measure("200 ms of Python CPU work, inline", inline)
+    await measure("same work via asyncio.to_thread", in_thread)
+    await measure("sha256 of 300 MB via asyncio.to_thread", hash_in_thread)
+
+asyncio.run(main())</code></pre>
+<p class="codetag">go 1.27 · goroutines.go · standard library only</p>
+<pre class="code"><code>// goroutines.go: many goroutines on a few OS threads, and what a blocking syscall does to that.
+package main
+
+import (
+	"fmt"
+	"os"
+	"runtime"
+	"strings"
+	"syscall"
+	"time"
+)
+
+func report(label string) {
+	var m runtime.MemStats
+	runtime.ReadMemStats(&amp;m)
+	threads, rss := "", ""
+	b, _ := os.ReadFile("/proc/self/status")
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(l, "Threads:") {
+			threads = strings.TrimSpace(l[8:])
+		}
+		if strings.HasPrefix(l, "VmRSS:") {
+			rss = strings.TrimSpace(l[6:])
+		}
+	}
+	fmt.Printf("%-42s goroutines %7d  OS threads %4s  stacks %6.1f MiB  RSS %s\n",
+		label, runtime.NumGoroutine(), threads, float64(m.StackInuse)/(1&lt;&lt;20), rss)
+}
+
+func main() {
+	fmt.Println(runtime.Version(), "GOMAXPROCS", runtime.GOMAXPROCS(0), "NumCPU", runtime.NumCPU())
+	report("start")
+
+	block := make(chan struct{})
+	for i := 0; i &lt; 100_000; i++ {
+		go func() { &lt;-block }() // parked by the Go scheduler: no OS thread needed
+	}
+	time.Sleep(300 * time.Millisecond)
+	report("100,000 goroutines waiting on a channel")
+	close(block)
+	time.Sleep(300 * time.Millisecond)
+
+	var fds [2]int
+	if err := syscall.Pipe(fds[:]); err != nil { // a blocking pipe, outside Go's netpoller
+		panic(err)
+	}
+	for i := 0; i &lt; 100; i++ {
+		go func() {
+			buf := make([]byte, 1)
+			syscall.Read(fds[0], buf) // blocks this goroutine's OS thread inside the kernel
+		}()
+	}
+	time.Sleep(500 * time.Millisecond)
+	report("100 goroutines blocked in read(2)")
+	syscall.Close(fds[1])
+}</code></pre>
+<p class="codetag">shell · l05-lab.sh · needs Docker</p>
+<pre class="code"><code>#!/bin/sh
+# Threads, switches and concurrency models. Needs Docker; run from the folder holding the four files.
+set -eu
+docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$PWD":/lab -w /lab debian:trixie-slim sh -c '
+  set -eu
+  apt-get update -qq
+  apt-get install -y -qq --no-install-recommends gcc libc6-dev procps strace python3 &gt;/dev/null
+  uname -r; nproc; gcc --version | head -1; getconf GNU_LIBC_VERSION; python3 -V
+  gcc -std=c11 -O2 -Wall -Wextra -Werror -pthread threads.c -o threads
+  gcc -std=c11 -O2 -Wall -Wextra -Werror -pthread switch.c -o switch
+  echo "## 1 · three threads in one process, then 1,000 idle ones"; ./threads 1000
+  echo "## 2 · how glibc creates a thread"
+  strace -f -o thr.trace -e trace=clone,clone3 ./threads 0 &gt;/dev/null; grep -m2 clone thr.trace
+  echo "## 3 · what a context switch costs"; ./switch
+  echo "## 4 · one event loop, one task that will not yield"; python3 loop_lag.py'
+echo "## 5 · goroutines on OS threads"
+docker run --rm -v "$PWD":/lab -w /lab golang:1.27-trixie sh -c 'go version; go run goroutines.go'
+echo "## 6 · the same program under a 2-CPU limit"
+docker run --rm --cpus=2 -v "$PWD":/lab -w /lab golang:1.27-trixie go run goroutines.go | sed -n 1p</code></pre>
+<p class="codetag">output from the verification run · the two clone lines in experiment 2 shortened with …</p>
+<pre class="code"><code>6.10.14-linuxkit
+8
+gcc (Debian 14.2.0-19) 14.2.0
+glibc 2.41
+Python 3.13.5
+## 1 · three threads in one process, then 1,000 idle ones
+main      pid 731  tid 731  default thread stack 8192 KiB
+thread 1  pid 731  tid 732  &amp;local 0xffff9f80e8ec  &amp;shared 0xaaaad4c70120
+thread 2  pid 731  tid 733  &amp;local 0xffff9ee0e8ec  &amp;shared 0xaaaad4c70120
+thread 3  pid 731  tid 734  &amp;local 0xffff9e40e8ec  &amp;shared 0xaaaad4c70120
+shared = 3 after three increments
+/proc/self/task: 731 732 733 734
+    PID     LWP NLWP STAT COMMAND
+    731     731    4 Sl   threads
+    731     732    4 Sl   threads
+    731     733    4 Sl   threads
+    731     734    4 Sl   threads
+before idle threads      VmSize:    27040 kB  VmRSS:     1452 kB  Threads: 1
+with 1000 idle threads   VmSize:  8258536 kB  VmRSS:     9644 kB  Threads: 1001
+## 2 · how glibc creates a thread
+1740  clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|…, exit_signal=0, …}, 88) = -1 ENOSYS (Function not implemented)
+1740  clone(child_stack=0xffffb7c0ea60, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|…) = 1741
+## 3 · what a context switch costs
+8 CPUs online, 200000 round trips per run
+-- run 1
+two threads, same CPU            2291 ns per round trip  2.00 switches per round trip
+two processes, same CPU          2423 ns per round trip  2.00 switches per round trip
+two threads, different CPUs     32170 ns per round trip  2.00 switches per round trip
+-- run 2
+two threads, same CPU            2398 ns per round trip  2.00 switches per round trip
+two processes, same CPU          2398 ns per round trip  2.00 switches per round trip
+two threads, different CPUs     30612 ns per round trip  2.00 switches per round trip
+-- run 3
+two threads, same CPU            2167 ns per round trip  2.00 switches per round trip
+two processes, same CPU          2363 ns per round trip  2.00 switches per round trip
+two threads, different CPUs     31165 ns per round trip  2.00 switches per round trip
+-- sched_yield between two tasks on CPU 3, run 1
+two threads, yielding             479 ns per switch (968619 switches)
+two processes, yielding           541 ns per switch (956487 switches)
+-- sched_yield between two tasks on CPU 3, run 2
+two threads, yielding             493 ns per switch (958505 switches)
+two processes, yielding           546 ns per switch (959588 switches)
+-- sched_yield between two tasks on CPU 3, run 3
+two threads, yielding             488 ns per switch (963956 switches)
+two processes, yielding           544 ns per switch (954858 switches)
+-- two CPU-bound threads sharing CPU 2 for 2 seconds
+  CPU-bound thread: 1 voluntary, 268 involuntary switches, 1.00 s of CPU
+  CPU-bound thread: 1 voluntary, 265 involuntary switches, 1.00 s of CPU
+## 4 · one event loop, one task that will not yield
+Python 3.13.5, GIL switch interval 5 ms
+await asyncio.sleep(0.2)                 took   203 ms   worst tick late by    3.0 ms
+200 ms of Python CPU work, inline        took   200 ms   worst tick late by  195.2 ms
+same work via asyncio.to_thread          took   209 ms   worst tick late by   14.7 ms
+sha256 of 300 MB via asyncio.to_thread   took   129 ms   worst tick late by    2.3 ms
+## 5 · goroutines on OS threads
+go version go1.27.4 linux/arm64
+go1.27.4 GOMAXPROCS 8 NumCPU 8
+start                                      goroutines       1  OS threads    5  stacks    0.3 MiB  RSS 5896 kB
+100,000 goroutines waiting on a channel    goroutines  100001  OS threads    9  stacks  195.9 MiB  RSS 270296 kB
+100 goroutines blocked in read(2)          goroutines     101  OS threads  103  stacks  200.2 MiB  RSS 271704 kB
+## 6 · the same program under a 2-CPU limit
+go1.27.4 GOMAXPROCS 2 NumCPU 8</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li>All threads print one <code>&amp;shared</code> and one PID, but different TIDs and <code>&amp;local</code> addresses; <code>ps -L</code> lists one LWP per thread with <code>l</code> in STAT.</li>
+<li>The 1,000 idle threads add about 8&nbsp;GB of virtual size and only a few megabytes of RSS.</li>
+<li>Exactly 2.00 switches per round trip, and a thread switch a little cheaper than a process switch.</li>
+<li>The inline computation delays the ticker by about its own length; offloading reduces the delay only as far as the GIL allows.</li>
+<li>Parked goroutines leave the OS thread count near GOMAXPROCS; each goroutine blocked in <code>read</code> adds a thread.</li>
+</ul>
+<p>The worst-tick figures vary from run to run. In three more runs of <code>loop_lag.py</code> on the same machine, the idle baseline ranged from 2.5 to 7.5&nbsp;ms, the inline case from 195.1 to 199.8&nbsp;ms, the threaded case from 9.3 to 9.5&nbsp;ms and the hashing case from 2.1 to 2.7&nbsp;ms. The ordering never changed. One cosmetic change was made after the run: the last line of the script used <code>head -1</code>, which made Go print a harmless &ldquo;broken pipe&rdquo; error, so it now uses <code>sed -n 1p</code>, and that line was rerun with the same result.</p>
+<p><strong>Local verification:</strong> the script above was run on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64, 8 virtual CPUs) on 29 November 2026, and the listing is that run's output. <code>clone3</code> returned <code>ENOSYS</code> because of Docker's seccomp profile (L04), so glibc fell back to <code>clone</code> with the same flags. The mechanisms measured (thread creation flags, per-thread stacks, voluntary and involuntary switch accounting, time-slicing) behave the same on 6.18 LTS and 7.3.6, but the timings are specific to this virtual machine. This run was not a test boot of either kernel.</p>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;To Linux a thread is a task created with clone flags that share the address space, descriptors and signal handlers, so threads of one process see the same memory but each has its own registers and stack. A context switch happens when a thread blocks or is preempted: the kernel saves its registers and kernel stack pointer, restores another thread's, and switches page tables only if the other thread is in a different process. Directly that costs hundreds of nanoseconds, about 0.5 µs in my measurement, plus cold caches afterwards. Concurrency models decide how tasks map onto threads. One thread per task is simple but heavy at scale. An event loop is light, but one blocking or CPU-heavy task stalls everything. M:N runtimes like Go park network waits cheaply but still need a thread for every truly blocking call.&rdquo;</p><p class="plain">Follow-ups: voluntary versus involuntary switches, thread versus process switch cost, why goroutines are cheap, GOMAXPROCS in containers, the GIL, and virtual-thread pinning.</p></div></div></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b>Run <code>l05-lab.sh</code>. Then pick any busy process on a Linux host and read <code>voluntary_ctxt_switches</code> and <code>nonvoluntary_ctxt_switches</code> in <code>/proc/PID/status</code> twice, ten seconds apart. Work out the switches per second of each kind and say what the ratio tells you about whether the process is mostly waiting or mostly competing for CPU.</div>
+<div class="rung"><b>Diagnose · 15 minutes</b>Three reports. (a) A Node.js service's p99 jumps from 20&nbsp;ms to 900&nbsp;ms whenever a nightly export runs, and CPU is 30% busy. (b) A Java service with a 2,000-thread pool shows 80,000 voluntary switches per second and low throughput. (c) A Go service in a 2-CPU pod built with Go 1.22 is throttled heavily. For each, name the model-specific cause and the first change you would test.</div>
+<div class="rung"><b>Design · 25 minutes</b>Design a WebSocket gateway for 200,000 mostly idle connections that also resizes images on request. Choose a concurrency model for connections and a separate one for image work, size every pool, and say what you will monitor so that a blocking call or a CPU-heavy task is caught before users notice.</div>
+</div><div class="callout tip"><span class="k">Practise explaining with numbers</span><p>Have three numbers ready: a context switch costs roughly half a microsecond directly; an idle thread costs about 8&nbsp;MiB of address space but only kilobytes of memory; a goroutine starts at about 2&nbsp;KiB. Then add what each number leaves out: cold caches, kernel stacks, and the threads that blocking calls still need.</p></div></section>
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>A thread is a sharing task</b><span>clone with CLONE_VM, CLONE_FILES and CLONE_THREAD: same memory and PID, own registers, stack and TID.</span></div>
+<div class="tk"><span class="num">02</span><b>Stacks reserve, not use</b><span>8 MiB of address space per thread, about 8 KiB resident when idle; limits are usually counts like pids.max.</span></div>
+<div class="tk"><span class="num">03</span><b>Blocking causes switches</b><span>A syscall is a mode switch; blocking or preemption is a context switch; only a process change swaps page tables.</span></div>
+<div class="tk"><span class="num">04</span><b>Direct cost is sub-microsecond</b><span>About 0.5 µs measured; cold caches and cross-CPU wakeups often cost more.</span></div>
+<div class="tk"><span class="num">05</span><b>Models decide who waits</b><span>1:1 isolates tasks but is heavy; an event loop is light but one blocker stalls all; M:N sits between.</span></div>
+<div class="tk"><span class="num">06</span><b>Blocking still needs a thread</b><span>Goroutines, virtual threads and libuv all need kernel threads for truly blocking calls.</span></div>
+</div></section>
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. What do two threads of one process share, and what does each have of its own?</summary><p>They share the address space (code, globals, heap), the descriptor table, current directory, credentials, signal handlers and the PID. Each has its own TID, registers and program counter, stack, signal mask, thread-local storage (including <code>errno</code>) and scheduling state.</p></details>
+<details class="self-test-question"><summary>2. Is every system call a context switch?</summary><p>No. A system call is a mode switch: the same thread runs kernel code and usually returns to the same thread. A context switch happens only if the thread blocks (voluntary) or the scheduler preempts it (involuntary) and a different thread is put on the CPU.</p></details>
+<details class="self-test-question"><summary>3. Why is a process switch slightly more expensive than a thread switch, and why is the difference smaller than people expect?</summary><p>A process switch also loads a different page-table base, and the new process starts with fewer of its translations and data cached. On modern CPUs, PCID and ASID tags mean the TLB is not flushed outright, so the direct difference is small: 479&ndash;493&nbsp;ns against 541&ndash;546&nbsp;ns in the lab.</p></details>
+<details class="self-test-question"><summary>4. 1,000 idle threads showed 8 GB of virtual size but under 10 MB of RSS. Explain both numbers.</summary><p>Each thread's stack is reserved at the <code>RLIMIT_STACK</code> size, 8&nbsp;MiB, which counts towards virtual size. Memory is only allocated for pages that are touched, and an idle thread touches a few kilobytes. Kernel stacks and task structures are real costs too, but they are not counted in the process's RSS.</p></details>
+<details class="self-test-question"><summary>5. A Node.js handler runs a 200 ms synchronous computation. What happens to other requests, and what are the fixes?</summary><p>They all wait. The loop runs one callback at a time, and the lab's Python equivalent showed a 195&nbsp;ms stall. Fixes: move the work to a worker thread or process, split it into chunks that yield back to the loop, or move it to another service. Then monitor event-loop lag so the next case is caught.</p></details>
+<details class="self-test-question"><summary>6. Goroutines are cheap. When do they stop being cheap?</summary><p>When they block in a real system call or C call that the runtime cannot hand to its netpoller. Each one then holds an OS thread, as the lab's 100 goroutines blocked in <code>read</code> holding 103 threads showed. Also when <code>GOMAXPROCS</code> is higher than the container's CPU limit, so the runtime keeps more threads busy than the quota allows and gets throttled. Go 1.25 and later avoid that by default; older versions, or a hand-set value, do not.</p></details>
+</section>
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li><a href="https://man7.org/linux/man-pages/man2/clone.2.html">clone(2)</a> — <code>CLONE_VM</code>, <code>CLONE_FILES</code>, <code>CLONE_SIGHAND</code>, <code>CLONE_THREAD</code> and thread groups; <a href="https://man7.org/linux/man-pages/man7/pthreads.7.html">pthreads(7)</a> — what threads share and the NPTL implementation</li>
+<li><a href="https://man7.org/linux/man-pages/man3/pthread_create.3.html">pthread_create(3)</a> — default stack size from <code>RLIMIT_STACK</code>; <a href="https://man7.org/linux/man-pages/man2/gettid.2.html">gettid(2)</a></li>
+<li><a href="https://man7.org/linux/man-pages/man2/getrusage.2.html">getrusage(2)</a> — <code>ru_nvcsw</code> and <code>ru_nivcsw</code>; <a href="https://man7.org/linux/man-pages/man5/proc_pid_status.5.html">proc_pid_status(5)</a> — <code>Threads</code>, <code>voluntary_ctxt_switches</code>, <code>nonvoluntary_ctxt_switches</code></li>
+<li><a href="https://man7.org/linux/man-pages/man2/sched_yield.2.html">sched_yield(2)</a>; <a href="https://man7.org/linux/man-pages/man2/sched_setaffinity.2.html">sched_setaffinity(2)</a>; <a href="https://docs.kernel.org/scheduler/sched-eevdf.html">Linux kernel documentation — the EEVDF scheduler</a> (L07)</li>
+<li><a href="https://docs.kernel.org/admin-guide/cgroup-v2.html">Linux kernel documentation — cgroup v2: the PID controller counts tasks, and CPU bandwidth limits</a></li>
+<li><a href="https://go.dev/doc/go1.14">Go 1.14 release notes — asynchronous preemption</a>; <a href="https://go.dev/doc/go1.25">Go 1.25 release notes — container-aware GOMAXPROCS</a>; <a href="https://pkg.go.dev/runtime">package runtime</a></li>
+<li><a href="https://openjdk.org/jeps/444">JEP 444 — virtual threads, carriers and the absence of time sharing</a>; <a href="https://openjdk.org/jeps/491">JEP 491 — synchronizing virtual threads without pinning (JDK 24)</a></li>
+<li><a href="https://www.erlang.org/doc/system/eff_guide_processes.html">Erlang efficiency guide — processes: 327-word processes, per-process heaps, copied messages</a>; <a href="https://www.erlang.org/doc/apps/erts/erl_cmd.html">erl — scheduler threads per logical processor</a></li>
+<li><a href="https://docs.rs/tokio/latest/tokio/runtime/index.html">Tokio runtime — the work-stealing multi-thread scheduler and blocking threads</a></li>
+<li><a href="https://docs.libuv.org/en/v1.x/threadpool.html">libuv — the thread pool: 4 threads by default, used for file system and DNS work</a>; <a href="https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop">Node.js — don't block the event loop</a></li>
+<li><a href="https://docs.python.org/3.13/library/asyncio-task.html#asyncio.to_thread">Python 3.13 — asyncio.to_thread</a>; <a href="https://docs.python.org/3/library/sys.html#sys.setswitchinterval">sys.setswitchinterval</a>; <a href="https://docs.python.org/3/howto/free-threading-python.html">free-threaded CPython</a></li>
+<li><a href="https://www.kernel.org/">Linux Kernel Archives — stable 7.3.6 and longterm 6.18.65 on 29 November 2026</a></li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-04-processes-fork-exec-wait-and-the-lifecycle.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="lesson-18-layers-and-encapsulation.html">Next &rarr;</a></nav>
+<footer>LESSON 05 &middot; THREADS, CONTEXT SWITCHES &amp; CONCURRENCY MODELS &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+  var SVGNS='http://www.w3.org/2000/svg';
+
+  /* FIG 2 — one context switch on CPU 0: thread A pings, thread B echoes */
+  makeStepper(_g('fig-switch'), [
+    {text:'Thread A is running on CPU 0 in user mode, about to send one byte. Thread B is asleep inside read() on the A→B pipe.',
+     cpu:'running: thread A', mode:'user mode · A\'s registers are live on the CPU', ast:'R · running', actx:'context: live on the CPU', actx2:'', bst:'S · asleep in read()', bctx:'context: saved in its task', bctx2:'waiting on the A→B pipe',
+     pab:'A→B: empty', pba:'B→A: empty', rq:'CPU 0 run queue: (empty) · B is on the pipe\'s wait queue, not the run queue', abox:'node-g', bbox:'node-o',
+     t:'Start: one thread on the CPU, one asleep', a:'Only runnable threads compete for a CPU. A sleeping thread costs nothing but memory.', b:'B blocked earlier in read() and will not run until data arrives.', c:'', n:'Both threads belong to one process, both pinned to CPU 0, as in the lab.'},
+    {text:'A calls write(). The CPU enters the kernel: a mode switch. A is still the thread running, now in kernel mode.',
+     cpu:'running: thread A', mode:'kernel mode · inside write(), still thread A', ast:'R · running (kernel)', actx:'user registers saved', actx2:'on A\'s kernel stack (L01)', bst:'S · asleep in read()', bctx:'context: saved in its task', bctx2:'waiting on the A→B pipe',
+     pab:'A→B: 1 byte', pba:'B→A: empty', rq:'CPU 0 run queue: (empty)', abox:'node-g', bbox:'node-o', path:'cs-ab',
+     t:'write(): a mode switch, not a context switch', a:'Entering the kernel saves A\'s user registers on A\'s own kernel stack.', b:'The byte is copied into the pipe\'s buffer.', c:'No other thread has run. This is the L01 boundary crossing.', n:'strace would show write(…, 1) = 1 here. The scheduler is not involved yet.'},
+    {text:'The pipe now has data, so the kernel wakes B: its state becomes runnable and it joins CPU 0\'s run queue. A keeps running.',
+     cpu:'running: thread A', mode:'kernel mode · finishing write()', ast:'R · running (kernel)', actx:'user registers saved', actx2:'on A\'s kernel stack', bst:'R · runnable, queued', bctx:'context: still saved', bctx2:'ready to resume in read()',
+     pab:'A→B: 1 byte', pba:'B→A: empty', rq:'CPU 0 run queue: B (runnable)', abox:'node-g', bbox:'node-a',
+     t:'A wakeup changes state, not the CPU', a:'B moves from the pipe\'s wait queue to the run queue.', b:'A keeps the CPU. The scheduler may preempt A if B should run first (L07).', c:'Here A carries on and returns to user mode from write().', n:'A wakeup is cheap bookkeeping. The switch comes when someone gives up the CPU.'},
+    {text:'A calls read() on the B→A pipe. It is empty, so A marks itself asleep and calls the scheduler: a voluntary context switch.',
+     cpu:'running: thread A → scheduler', mode:'kernel mode · read() found nothing; calling schedule()', ast:'S · asleep in read()', actx:'about to be saved', actx2:'', bst:'R · runnable, queued', bctx:'context: still saved', bctx2:'next in line',
+     pab:'A→B: 1 byte', pba:'B→A: empty', rq:'CPU 0 run queue: B (runnable) · A moves to the B→A pipe\'s wait queue', abox:'node-a', bbox:'node-a',
+     t:'A blocks: a voluntary switch begins', a:'A cannot continue without data, so it leaves the CPU of its own accord.', b:'It goes on the B→A pipe\'s wait queue and asks the scheduler to run someone else.', c:'This is what getrusage counts as ru_nvcsw.', n:'If A had been preempted instead, while still runnable, it would count as involuntary.'},
+    {text:'The scheduler picks B. Both threads share one address space, so the page tables stay as they are. A process switch would load new ones.',
+     cpu:'switching A → B', mode:'kernel mode · scheduler: same address space, so no page-table switch', ast:'S · asleep in read()', actx:'being saved', actx2:'', bst:'R · chosen to run', bctx:'about to be restored', bctx2:'',
+     pab:'A→B: 1 byte', pba:'B→A: empty', rq:'CPU 0 run queue: (empty)', abox:'node-a', bbox:'node-a',
+     t:'Pick the next task; switch address space only if needed', a:'Same process: keep the page tables and the TLB contents.', b:'Different process: load its page-table base (CR3 on x86-64, TTBR0 on Arm).', c:'TLB tags (PCID, ASID) avoid a full flush, but the new process starts colder.', n:'This step is the only structural difference between a thread switch and a process switch.'},
+    {text:'switch_to: save A\'s callee-saved registers and kernel stack pointer, load B\'s. B resumes inside its own read(), where it fell asleep.',
+     cpu:'running: thread B', mode:'kernel mode · B continues its read()', ast:'S · asleep in read()', actx:'saved: kernel SP, registers', actx2:'FP/SIMD state', bst:'R · running (kernel)', bctx:'restored onto the CPU', bctx2:'',
+     pab:'A→B: 1 byte', pba:'B→A: empty', rq:'CPU 0 run queue: (empty)', abox:'node-o', bbox:'node-g',
+     t:'The switch itself: swap registers and kernel stacks', a:'A\'s state goes into its task; B\'s comes out of its task.', b:'From B\'s point of view, its call into the scheduler simply returns.', c:'FP/SIMD state is saved too, at switch time or deferred, depending on the architecture.', n:'Measured on its own with sched_yield: 479–493 ns between threads in the lab.'},
+    {text:'B copies the byte out, returns to user mode and sends it back. That wakes A. B then reads an empty pipe, sleeps, and the CPU switches back to A.', path:'cs-ba', reject:true,
+     cpu:'running: thread B → A', mode:'B writes (wakes A), B blocks, the scheduler switches back to A', ast:'R · running again', actx:'restored onto the CPU', actx2:'read() returns 1 byte', bst:'S · asleep in read()', bctx:'context: saved in its task', bctx2:'waiting for the next byte',
+     pab:'A→B: empty', pba:'B→A: empty (A read it)', rq:'CPU 0 run queue: (empty)', abox:'node-g', bbox:'node-o',
+     t:'The same dance in reverse', a:'B: read() returns, write() wakes A, read() blocks: a second voluntary switch.', b:'A resumes inside its read(), takes the byte, and the round trip is complete.', c:'One round trip: 4 syscalls, 2 wakeups, 2 context switches (the lab counted 2.00).', n:'The lab repeated this 200,000 times per run.'},
+    {text:'What it cost in the lab: 2,167–2,398 ns per round trip between threads, 2,363–2,423 ns between processes, about 0.5 µs per bare switch.',
+     cpu:'measured: 8-vCPU VM, Linux 6.10.14-linuxkit', mode:'3 runs each · timings illustrate ratios, not your hardware', ast:'R · running', actx:'', actx2:'', bst:'S · asleep in read()', bctx:'', bctx2:'',
+     pab:'', pba:'', rq:'not in these numbers: caches and TLB entries left cold for the next thread', abox:'node-o', bbox:'node-o',
+     t:'The bill', a:'Pipe round trip, one CPU: threads 2,167–2,398 ns · processes 2,363–2,423 ns.', b:'Bare switch (sched_yield): threads 479–493 ns · processes 541–546 ns.', c:'Same ping-pong across two CPUs: 30.6–32.2 µs, dominated by waking an idle vCPU.', n:'Direct costs are sub-microsecond. Indirect costs depend on how much data each thread touches.'}
+  ], function(index, s){
+    _g('cs-cpu').textContent=s.cpu; _g('cs-mode').textContent=s.mode;
+    _g('cs-ast').textContent=s.ast; _g('cs-actx').textContent=s.actx; _g('cs-actx2').textContent=s.actx2;
+    _g('cs-bst').textContent=s.bst; _g('cs-bctx').textContent=s.bctx; _g('cs-bctx2').textContent=s.bctx2;
+    _g('cs-pab').textContent=s.pab; _g('cs-pba').textContent=s.pba; _g('cs-rq').textContent=s.rq;
+    _g('cs-abox').setAttribute('class',s.abox); _g('cs-bbox').setAttribute('class',s.bbox);
+    _g('cs-ab').style.opacity=s.path==='cs-ab'?'1':'.2'; _g('cs-ba').style.opacity=s.path==='cs-ba'?'1':'.2';
+    _g('cs-t').textContent=s.t; _g('cs-1').textContent=s.a; _g('cs-2').textContent=s.b; _g('cs-3').textContent=s.c; _g('cs-n').textContent=s.n;
+  });
+
+  /* FIG 5 — the same events under three models */
+  var MV={ok:'node-g',warn:'node-a',bad:'node-r',none:'node-dash'};
+  makeStepper(_g('fig-models'), [
+    {text:'Setup: a server with 8 CPUs holds 1,000 open connections, most of them idle. Each model stores them differently.',
+     m1:['1,000 kernel threads','most asleep in recv()','each: 8 MiB stack reserved','the kernel picks who runs',''], v1:['ok','holding 1,000 threads'],
+     m2:['1 loop thread in epoll_wait','1,000 small callbacks or','coroutines in memory','+ a helper thread pool',''], v2:['ok','one thread, all tasks'],
+     m3:['1,000 goroutines, parked','~GOMAXPROCS OS threads','the netpoller (epoll)','watches the sockets',''], v3:['ok','few threads, many tasks'],
+     t:'Five events, three models', a:'Each step applies one event to all three. The verdict says who else is affected.', b:'Green: only the task itself waits. Amber: a resource is used up. Rust: unrelated tasks stall.', lab:'', lab2:''},
+    {text:'A task waits for a reply from the network. Every model handles this well; it is what they were designed for.',
+     m1:['its thread blocks in recv()','the kernel runs other','threads meanwhile','cost: two switches','per wait and wake'], v1:['ok','only that task waits'],
+     m2:['the task awaits; socket','registered with epoll','the loop runs the next','callback straight away',''], v2:['ok','only that task waits'],
+     m3:['goroutine parks; fd goes','to the netpoller','its thread picks up','another goroutine','no kernel switch needed'], v3:['ok','only that task waits'],
+     t:'Event 1: waiting on the network', a:'All three keep other tasks running. The differences are in cost per waiting task.', b:'1:1 pays a kernel switch per wakeup; the other two switch tasks in user space.', lab:'Go: 100,000 goroutines waiting → OS threads 9', lab2:'C: 1,000 idle threads → VmRSS 9,644 kB'},
+    {text:'A task makes a blocking system call the runtime cannot hand off: a slow disk read, a C library, libc DNS.',
+     m1:['its thread blocks','in the kernel','others keep running','nothing special needed',''], v1:['ok','only that task waits'],
+     m2:['called on the loop:','every task stalls','Node sends fs and DNS to','libuv\'s pool (4 threads)','the 5th waits in a queue'], v2:['bad','the loop stalls'],
+     m3:['goroutine holds its','OS thread in the kernel','the runtime moves other','goroutines to new threads','thread count grows'], v3:['warn','costs one thread each'],
+     t:'Event 2: a blocking call', a:'Only 1:1 is indifferent. An event loop must never make one on its own thread.', b:'M:N survives by adding kernel threads, one per blocked task.', lab:'Go: 100 goroutines blocked in read(2) → OS threads 103', lab2:''},
+    {text:'A task computes for 200 ms without blocking or yielding: parsing a huge document, a regex, compression.',
+     m1:['the kernel preempts it','others get regular turns','(lab: ~3.7 ms turns when','two share one CPU)',''], v1:['ok','others keep running'],
+     m2:['nothing else runs until','it returns: every request','on this process waits','200 ms, health checks too',''], v2:['bad','everything waits'],
+     m3:['Go: preempted (1.14+)','BEAM: switched by budget','Tokio, virtual threads:','no time-slicing; that','worker is held'], v3:['warn','depends on runtime'],
+     t:'Event 3: a long computation', a:'Preemption decides this one. The kernel always preempts; a runtime may or may not.', b:'In an event loop, CPU work must be split up or moved off the loop.', lab:'Python: 200 ms inline → ticker 195.2 ms late', lab2:'C: two CPU-bound threads on one CPU → 268 and 265 preemptions in 2 s'},
+    {text:'Move the 200 ms of work off the loop: to a thread, a process, a worker pool or another service.',
+     m1:['(already separate)','the kernel shares CPUs','among the threads','',''], v1:['none','no change needed'],
+     m2:['to_thread: loop runs, but','the GIL is still contended','hashlib releases the GIL:','no stall beyond baseline',''], v2:['warn','helps if the loop is freed'],
+     m3:['Tokio: spawn_blocking','virtual threads: a pool','of platform threads','for native or CPU work',''], v3:['ok','separate pool'],
+     t:'Event 4: offloading the work', a:'Offloading helps only if the offloaded code stops holding what the loop needs.', b:'In CPython that is the GIL; in Node, the JavaScript thread; in Tokio, the worker.', lab:'Python: same work via to_thread → 14.7 ms late', lab2:'Python: sha256 of 300 MB via to_thread → 2.3 ms late'},
+    {text:'Scale to 100,000 mostly idle connections. Now the per-task cost decides.',
+     m1:['100,000 threads:','~780 GiB stack reserved,','~0.8 GB resident at 8 KiB,','+ kernel stacks, and','pids.max must allow it'], v1:['bad','limits, memory, switches'],
+     m2:['100,000 small objects','in one process','memory is the only','real cost',''], v2:['ok','cheap per task'],
+     m3:['100,000 goroutines','~2 KiB of stack each','still ~GOMAXPROCS threads','',''], v3:['ok','cheap per task'],
+     t:'Event 5: 100,000 idle connections', a:'Thread-per-connection hits counts and memory long before CPUs are busy.', b:'The 1:1 figures are an estimate scaled from the lab\'s 1,000 threads.', lab:'Go: 100,000 goroutines → stacks 195.9 MiB, RSS 270,296 kB', lab2:'C: 1,000 threads → +8,231,496 kB virtual, +8,192 kB RSS'},
+    {text:'Summary: every model is good at waiting on the network. They differ in who pays for blocking calls, long computations and scale.',
+     m1:['pays: memory and','switches per task','safe against blocking','and CPU-heavy tasks',''], v1:['ok','simple, heavy'],
+     m2:['pays: nothing per task','but one bad task stalls','all of them','monitor loop lag',''], v2:['warn','light, fragile'],
+     m3:['pays: a thread per','truly blocked task','preemption varies','by runtime',''], v3:['ok','light, mostly robust'],
+     t:'The model decides who pays', a:'Many idle network tasks favour loops and M:N; blocking libraries favour threads.', b:'Whatever you choose, know which event breaks it and measure that event in production.', lab:'', lab2:''}
+  ], function(index, s){
+    [1,2,3].forEach(function(k){
+      var lines=s['m'+k], v=s['v'+k];
+      ['a','b','c','d','e'].forEach(function(x,i){_g('m'+k+'-'+x).textContent=lines[i]||'';});
+      _g('m'+k+'-badge').setAttribute('class',MV[v[0]]); _g('m'+k+'-v').textContent=v[1];
+    });
+    _g('m-t').textContent=s.t; _g('m-1').textContent=s.a; _g('m-2').textContent=s.b; _g('m-lab').textContent=s.lab; _g('m-lab2').textContent=s.lab2;
+  });
+</script></body></html>
