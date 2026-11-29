@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept 04 — Processes: fork, exec, wait &amp; the Lifecycle (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 1</div>
+<div class="brandtitle">Processes: fork, exec, wait &amp; the Lifecycle</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>The PIDs that ran out</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>What a process is</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>fork, exec, wait ▸</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>Why the split exists</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>Exit codes, zombies, orphans ▸</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>Reading ps &amp; /proc</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>Build: watch a lifecycle</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">04</span><span>Concept &middot; Core &middot; Phase 1 &middot; OS &amp; Networking</span></div>
+<h1>Processes: <code>fork</code>, <code>exec</code>, <code>wait</code> &amp; the Lifecycle</h1><p class="lede">Every program you run lives inside a process, and every process on Linux was made by copying another one. This chapter follows one child from <code>fork</code> through <code>exec</code> to its exit, and covers the step people skip: the parent's <code>wait</code>. Skip it and dead processes pile up until the machine cannot start new ones. Then it shows how to read each stage in <code>ps</code> and <code>/proc</code>.</p><div class="disclaimer"><strong>Original study chapter &middot; Concept &middot; Core.</strong> Targets <strong>Linux 7.3.6 stable</strong> and <strong>6.18 LTS</strong> (6.18.65), checked against kernel.org and the Linux man pages on 29 November 2026. The lab uses Debian 13 user space: GCC 14.2, glibc 2.41, strace 6.13, procps-ng 4.0.4 and Python 3.13.5. Every PID, status and trace line shown comes from one run of the &sect;06 script in Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64), apart from two short checks named where they appear. Contains <strong>five original SVG figures, two interactive</strong>. L05 covers threads, L06 signals and the PID&nbsp;1 problem in containers, L13 copy-on-write, L15 file descriptors and L31 PID namespaces.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>The service that ran out of PIDs</h2>
+<p>A worker service makes thumbnails. For each upload it starts an image tool as a child process, reads the result from the child's output and moves on. It works for weeks. Then new uploads start failing with <code>Resource temporarily unavailable</code>, the message for <code>EAGAIN</code>, every time the service tries to start a child. <code>ps</code> in the container shows thousands of lines like <code>[convert] &lt;defunct&gt;</code>. Someone runs <code>kill -9</code> on them. Nothing changes. Someone restarts the service, and every one of them vanishes at once.</p>
+<p>The tool was finishing correctly. What the service never did was <em>collect</em> each child after it exited. A process that has exited stays in the kernel's process table until its parent asks how it ended. Each of those leftovers kept a PID, and the container's PID limit (the cgroup <code>pids.max</code>) eventually ran out. A restart works because when a parent dies, its unreaped children are passed to another process whose job is to collect them.</p>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>A process that exits keeps its PID and exit status as a <em>zombie</em> until its parent collects them with <code>wait</code>. If the parent exits first, the child is handed to the nearest subreaper or to PID&nbsp;1, which must do the waiting instead.</strong> <code>fork</code> copies a process, <code>exec</code> replaces the program inside it, and <code>wait</code> is the only thing that lets it finally disappear.</p></div>
+<p>This chapter covers the whole cycle at the depth you need to debug it: what a process holds, what each of the three calls does and costs, what an exit code means, and how zombies and orphans arise. L05 then puts several threads inside one process, and L06 covers signals and why PID&nbsp;1 in a container needs special care.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The unit</div><h2>What a process is</h2>
+<p>A <strong>process</strong> is a running instance of a program. It is a protected <strong>address space</strong> (the code, data, heap, stack and mapped libraries that only it can see; L11 covers how) together with the resources the kernel keeps on its behalf: a process ID and a parent's ID, credentials, a table of open file descriptors, a current directory, signal handlers, resource limits, and its place in cgroups and namespaces. Inside it runs at least one <strong>thread</strong>, the thing the scheduler actually puts on a CPU.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 318" role="img" aria-label="Static anatomy of the lab's parent process, PID 732: an address space with text, data, heap, mappings and stack; kernel-held resources including PID and parent PID, credentials, the file descriptor table, current directory, signal dispositions, limits, cgroup and namespaces; and one thread with its own registers and stack">
+<rect x="20" y="18" width="640" height="246" rx="11" fill="#FDFBF6" stroke="#5C7A2E" stroke-width="2"/>
+<text class="lbl" x="36" y="42">PROCESS · lifecycle · PID 732</text><text class="lbl-xs" x="644" y="42" text-anchor="end">one task_struct per thread; the process is the thread group</text>
+<text class="lbl-xs t-blue" x="36" y="68">ADDRESS SPACE (private)</text>
+<rect class="node-b" x="36" y="76" width="176" height="30" rx="5"/><text class="lbl-xs" x="124" y="95" text-anchor="middle">stack ↓</text>
+<rect class="node-b" x="36" y="110" width="176" height="30" rx="5"/><text class="lbl-xs" x="124" y="129" text-anchor="middle">mappings: libc, vdso</text>
+<rect class="node-b" x="36" y="144" width="176" height="30" rx="5"/><text class="lbl-xs" x="124" y="163" text-anchor="middle">heap ↑</text>
+<rect class="node-b" x="36" y="178" width="176" height="30" rx="5"/><text class="lbl-xs" x="124" y="197" text-anchor="middle">data + bss</text>
+<rect class="node-b" x="36" y="212" width="176" height="30" rx="5"/><text class="lbl-xs" x="124" y="231" text-anchor="middle">text: the program's code</text>
+<text class="lbl-xs t-violet" x="232" y="68">RESOURCES THE KERNEL HOLDS FOR IT</text>
+<rect class="node-v" x="232" y="76" width="246" height="166" rx="7"/>
+<g class="lbl-xs"><text x="246" y="98">PID 732 · PPID · process group</text>
+<text x="246" y="120">credentials: UID, GID, capabilities</text>
+<text x="246" y="142">fd table: 0 1 2 … → open files</text>
+<text x="246" y="164">cwd /lab · root directory · umask</text>
+<text x="246" y="186">signal dispositions, mask, pending</text>
+<text x="246" y="208">rlimits · cgroup · namespaces</text>
+<text x="246" y="230">exit status, once it has exited</text></g>
+<text class="lbl-xs t-rust" x="498" y="68">THREADS (≥ 1)</text>
+<rect class="node-a" x="498" y="76" width="146" height="98" rx="7"/>
+<text class="lbl-sm" x="571" y="98" text-anchor="middle">thread 732</text>
+<text class="lbl-xs" x="571" y="118" text-anchor="middle">TID = PID for the</text><text class="lbl-xs" x="571" y="132" text-anchor="middle">first thread</text>
+<text class="lbl-xs" x="571" y="152" text-anchor="middle">registers · PC · SP</text><text class="lbl-xs" x="571" y="166" text-anchor="middle">uses the stack above</text>
+<rect class="node-dash" x="498" y="184" width="146" height="58" rx="7"/>
+<text class="lbl-xs" x="571" y="207" text-anchor="middle">more threads share</text><text class="lbl-xs" x="571" y="221" text-anchor="middle">everything to the left</text><text class="lbl-xs" x="571" y="235" text-anchor="middle">(L05)</text>
+<text class="lbl-xs" x="124" y="284" text-anchor="middle">L11 virtual memory</text>
+<text class="lbl-xs" x="355" y="284" text-anchor="middle">L06 signals · L15 fds · L31 namespaces</text>
+<text class="lbl-xs" x="571" y="284" text-anchor="middle">L05 threads</text>
+<text class="lbl-xs" x="20" y="308">Inside the container this process is PID 732; the host sees the same process under a different PID (L31).</text>
+</svg></div><figcaption>FIG. 1 — a process is a private address space plus kernel-held resources, with at least one thread running inside it.</figcaption></figure>
+<p>Inside the kernel there is no separate &ldquo;process&rdquo; object. Each thread is a <em>task</em> with its own <code>task_struct</code>, and a process is a group of tasks that share an address space and most resources. What <code>getpid()</code> returns is the group's ID, which equals the thread ID of its first thread. That is why <code>/proc/732/status</code> shows both <code>Tgid: 732</code> and <code>Pid: 732</code> for a single-threaded program.</p>
+<div class="vs"><div class="col"><h4>A program</h4><ul><li>A file on disk: an ELF executable, or a script with a <code>#!</code> line.</li><li>Passive. It has no PID, no open files and no state.</li><li>Many processes can run the same program at once, each in its own address space.</li></ul></div><div class="col"><h4>A process</h4><ul><li>A running instance with an address space, resources and threads.</li><li>Has a PID, a parent and a lifetime: created, running, exited, reaped.</li><li>Can run several programs in turn, because <code>exec</code> swaps the program while keeping the process.</li></ul></div></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;What is the difference between a process and a thread?&rdquo; A process is the container of resources: an address space, descriptors, credentials. A thread is a flow of execution inside it, with its own registers and stack. Threads of one process share memory, so they communicate cheaply and can corrupt each other; separate processes cannot touch each other's memory without asking the kernel. On Linux both are tasks, and the difference is which resources a new task shares (L05).</p></div></section>
+
+<section id="s2"><div class="steptag"><b>02</b> Mechanism</div><h2>fork, exec, wait: one child from start to finish ▸</h2>
+<p>Linux starts a new program in two steps. First <strong><code>fork</code></strong> creates a new process that is a copy of the caller. Then the copy calls <strong><code>execve</code></strong> to replace its program with a different one. The parent later calls <strong><code>wait</code></strong> (in practice <code>waitpid</code>, which strace shows as <code>wait4</code>) to collect the child's exit status. Step through child A from the lab's strace run, where the parent is PID 744 and the child, which becomes <code>sh -c 'exit 3'</code>, is PID 745.</p>
+<figure><div class="blueprint stepper" id="fig-fork"><svg viewBox="0 0 680 420" role="img" aria-label="Interactive walk through one child's life from a real strace run: parent 744 calls fork, implemented as clone with SIGCHLD; fork returns twice; the child searches PATH with execve and becomes sh with the same PID; it exits with status 3 and becomes a zombie while SIGCHLD goes to the parent; the parent's wait4 collects status 3 and PID 745 disappears">
+<rect id="f-pbox" class="node-o" x="20" y="34" width="260" height="156" rx="9"/>
+<text id="f-ptitle" class="lbl" x="150" y="58" text-anchor="middle">PID 744 · parent</text>
+<text class="lbl-xs t-blue" x="34" y="86">program</text><text id="f-pprog" class="lbl-xs" x="96" y="86"></text>
+<text class="lbl-xs t-blue" x="34" y="110">memory</text><text id="f-pmem" class="lbl-xs" x="96" y="110"></text>
+<text class="lbl-xs t-blue" x="34" y="134">fds</text><text id="f-pfd" class="lbl-xs" x="96" y="134"></text>
+<text class="lbl-xs t-blue" x="34" y="158">state</text><text id="f-pstate" class="lbl-xs" x="96" y="158"></text>
+<rect id="f-cbox" class="node-dash" x="400" y="34" width="260" height="156" rx="9"/>
+<text id="f-ctitle" class="lbl" x="530" y="58" text-anchor="middle">(no child yet)</text>
+<text class="lbl-xs t-blue" x="414" y="86">program</text><text id="f-cprog" class="lbl-xs" x="476" y="86"></text>
+<text class="lbl-xs t-blue" x="414" y="110">memory</text><text id="f-cmem" class="lbl-xs" x="476" y="110"></text>
+<text class="lbl-xs t-blue" x="414" y="134">fds</text><text id="f-cfd" class="lbl-xs" x="476" y="134"></text>
+<text class="lbl-xs t-blue" x="414" y="158">state</text><text id="f-cstate" class="lbl-xs" x="476" y="158"></text>
+<path id="f-fork" class="flow" d="M280 84 H396" marker-end="url(#arrow)"/><text class="lbl-xs" x="340" y="76" text-anchor="middle">fork() = clone</text>
+<path id="f-back" class="flow-r" d="M400 150 H284" marker-end="url(#arrow-r)"/><text class="lbl-xs t-rust" x="340" y="170" text-anchor="middle">SIGCHLD + status</text>
+<rect x="20" y="206" width="640" height="204" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="f-t" class="lbl" x="36" y="232"></text>
+<text id="f-1" class="lbl-sm" x="36" y="258"></text>
+<text id="f-2" class="lbl-sm" x="36" y="280"></text>
+<text id="f-3" class="lbl-sm" x="36" y="302"></text>
+<text class="lbl-xs" x="36" y="330">STRACE · §06 run, trimmed with …</text>
+<text id="f-tr" class="wire-mono t-blue" x="36" y="350"></text>
+<text id="f-n" class="lbl-xs t-rust" x="36" y="386"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 2 — interactive: fork copies, exec replaces, exit leaves a status behind, and wait collects it.</figcaption></figure>
+<p>Two details in that run are worth remembering. glibc's <code>fork()</code> does not use a <code>fork</code> system call: it calls <code>clone</code> with <code>SIGCHLD</code> as the signal to send the parent when the child exits. And <code>execlp</code> is a library function that walks <code>$PATH</code> for you, so the trace shows three failed <code>execve</code> calls (<code>ENOENT</code>) before the one that worked.</p>
+<div class="tradeoff"><table><thead><tr><th>Call</th><th>Returns</th><th>What the kernel does</th><th>Fails with</th></tr></thead><tbody>
+<tr><td><code>fork()</code></td><td>Twice: the child's PID in the parent, 0 in the child</td><td>Creates a task with copies of the page tables (pages shared copy-on-write), the descriptor table, credentials, cwd, limits and signal handlers. Pending signals, timers and memory locks are not inherited.</td><td><code>EAGAIN</code> at a PID or process limit: <code>pids.max</code>, <code>RLIMIT_NPROC</code>, <code>pid_max</code>; <code>ENOMEM</code></td></tr>
+<tr><td><code>execve(path, argv, envp)</code></td><td>Never, on success; &minus;1 on failure</td><td>Replaces the address space with the new program's, keeping the PID and most resources (FIG.&nbsp;3).</td><td><code>ENOENT</code> no such file, <code>EACCES</code> not executable, <code>ENOEXEC</code> unknown format</td></tr>
+<tr><td><code>waitpid(pid, &amp;status, flags)</code></td><td>The PID of a child that changed state, or 0 with <code>WNOHANG</code> if none has</td><td>Hands the parent the child's exit status and resource usage, then frees the PID.</td><td><code>ECHILD</code> no such child; <code>EINTR</code> interrupted by a signal</td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;If fork copies the whole process, why is it fast?&rdquo; It does not copy memory. It copies the page tables and marks the pages read-only in both processes. A page is copied only when one side writes to it (copy-on-write, L13). The cost that remains grows with the amount of mapped memory: a parent with tens of gigabytes mapped pays to copy page tables that size, which is why a large Redis can stall briefly when it forks for a snapshot.</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> Design</div><h2>Why creating a process and starting a program are separate</h2>
+<p>Look at what a shell does for <code>grep error app.log &gt; errors.txt</code>. After <code>fork</code>, the child is still running the shell's own code, so it can open <code>errors.txt</code>, use <code>dup2</code> to make it descriptor 1, and only then <code>exec</code> grep. grep inherits descriptor 1 and writes to the file without knowing why. Pipelines work the same way: create a pipe, fork twice, and wire one end into each child before each execs. The gap between the two calls is a place to run ordinary code that configures the child: redirect descriptors, change directory, drop privileges, set limits, start a new session. The kernel does not need a process-creation call with dozens of options.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 310" role="img" aria-label="Static comparison of what survives execve: kept are the PID and parent PID, descriptors not marked close-on-exec, current and root directory, user and group IDs unless the new program is set-user-ID, the signal mask and pending signals, ignored signals, resource limits, cgroup and namespaces; replaced or reset are all memory mappings, caught signal handlers, other threads, close-on-exec descriptors, the process name, exit handlers and unflushed stdio buffers">
+<rect x="20" y="20" width="310" height="238" rx="10" fill="#EAF3E4" stroke="#69B34C" stroke-width="1.6"/>
+<text class="lbl t-green" x="36" y="46">KEPT ACROSS execve</text>
+<g class="lbl-sm"><text x="36" y="76">PID and parent PID</text>
+<text x="36" y="100">descriptors without FD_CLOEXEC</text>
+<text x="36" y="124">current and root directory</text>
+<text x="36" y="148">UID and GID (unless set-user-ID)</text>
+<text x="36" y="172">signal mask and pending signals</text>
+<text x="36" y="196">ignored signals stay ignored</text>
+<text x="36" y="220">rlimits, cgroup, namespaces</text>
+<text x="36" y="244">nice value, CPU affinity</text></g>
+<rect x="350" y="20" width="310" height="238" rx="10" fill="#F6E7DE" stroke="#B0532F" stroke-width="1.6"/>
+<text class="lbl t-rust" x="366" y="46">REPLACED OR RESET</text>
+<g class="lbl-sm"><text x="366" y="76">all memory: code, heap, stack, maps</text>
+<text x="366" y="100">caught signals → default action</text>
+<text x="366" y="124">every other thread: destroyed</text>
+<text x="366" y="148">FD_CLOEXEC descriptors: closed</text>
+<text x="366" y="172">process name (comm) → new program</text>
+<text x="366" y="196">atexit handlers: gone</text>
+<text x="366" y="220">unflushed stdio output: lost</text>
+<text x="366" y="244">mutexes and other pthread objects</text></g>
+<text class="lbl-xs" x="20" y="280">exec changes which program a process runs, not which process it is.</text><text class="lbl-xs" x="20" y="298">A caught signal's handler address would point into memory that no longer exists, so it is reset.</text>
+</svg></div><figcaption>FIG. 3 — exec keeps the process and its kernel resources, and replaces everything that lived in the old program's memory.</figcaption></figure>
+<p>The left column explains a common leak: descriptors survive exec unless they are marked close-on-exec. A child you start can therefore inherit your database connection, your listening socket or the write end of a pipe. That is why modern code opens descriptors with <code>O_CLOEXEC</code> or <code>SOCK_CLOEXEC</code> (strace showed <code>SOCK_CLOEXEC</code> on the L03 server's socket). The lab ran into a variant of this. The orphan demo's middle process waits for EOF on a pipe, and its first version hung for a whole second because the grandchild had inherited the pipe's write end. A pipe reports EOF only when every copy of its write end is closed (L15).</p>
+<div class="tradeoff"><table><thead><tr><th>Way to start a program</th><th>What happens to memory</th><th>Use it when</th><th>Watch out for</th></tr></thead><tbody>
+<tr><td><code>fork</code> then <code>exec</code></td><td>Page tables copied, pages shared copy-on-write until exec discards them</td><td>The child must run arbitrary setup code first; or it never execs at all (pre-fork servers, snapshot children)</td><td>Page-table copying in a large parent; only async-signal-safe calls are allowed in the child of a multithreaded parent</td></tr>
+<tr><td><code>vfork</code> or <code>clone(CLONE_VM|CLONE_VFORK)</code></td><td>Nothing copied: the child borrows the parent's memory, and the parent is suspended until the child execs or exits</td><td>Inside libraries that only start a program</td><td>The child may only exec or <code>_exit</code>; anything else corrupts the parent</td></tr>
+<tr><td><code>posix_spawn</code></td><td>Like vfork: glibc &ge; 2.24 uses <code>CLONE_VM|CLONE_VFORK</code></td><td>Starting a program from a large or multithreaded process; the setup is described as a list of file actions and attributes</td><td>Only the setup steps it supports; anything else needs fork</td></tr>
+</tbody></table></div>
+<p>The lab shows that the libraries you call already make this choice. Python 3.13's <code>subprocess.run</code> produced <code>clone(child_stack=0xffffe42ee700, flags=CLONE_VM|CLONE_VFORK|SIGCHLD)</code>: on Linux it uses vfork when that is safe. glibc's <code>system()</code> goes through <code>posix_spawn</code>. Under Docker it first tried <code>clone3</code>, got <code>ENOSYS</code> and fell back to <code>clone(CLONE_VM|CLONE_VFORK|SIGCHLD)</code>. The <code>ENOSYS</code> was deliberate: Docker's default seccomp profile returns that error for <code>clone3</code> so that programs fall back to <code>clone</code>, whose flags the filter can inspect.</p>
+<h3>Forking a program that has threads</h3>
+<p><code>fork</code> copies only the calling thread. The child gets a copy of all the memory, including every mutex in whatever state it was in. If another thread held the allocator's lock or a logging lock at that moment, the child has the lock marked held and no thread that will ever release it. The first <code>malloc</code> can then hang forever. The rule in <code>fork(2)</code> follows from this: in the child of a multithreaded process, call only async-signal-safe functions until you exec. This is why Python 3.14 changed the default <code>multiprocessing</code> start method on Linux from <code>fork</code> to <code>forkserver</code>.</p>
+<p>A smaller relative of the same problem: <code>fork</code> also copies unflushed stdio buffers. When stdout is a pipe rather than a terminal, <code>printf("hello ")</code> waits in a buffer, and after <code>fork</code> both processes flush their copy. The lab's <code>twice.c</code> printed <code>hello from pid 764</code> and <code>hello from pid 766</code>. Flush before forking, and end a child that did not exec with <code>_exit</code>, which does not flush stdio buffers.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Why not one call that creates a process and runs a program, like Windows' <code>CreateProcess</code>?&rdquo; Linux has one, <code>posix_spawn</code>, and it is usually the better choice for a large service. The fork/exec split survives because it keeps the kernel interface small and lets the child configure itself with ordinary syscalls. Its costs are the page-table copy and the multithreading hazard. A strong answer names both.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> Endings</div><h2>Exit codes, zombies and orphans ▸</h2>
+<p>A child ends in one of two ways. It <strong>exits</strong>, by returning from <code>main</code> or calling <code>exit</code>, with a status number. Or it is <strong>killed by a signal</strong>. <code>waitpid</code> returns a single status word that encodes which of the two happened, and you decode it with macros. The kernel keeps only the low 8 bits of an exit status, which the lab shows with <code>exit(256)</code> arriving as 0.</p>
+<div class="tradeoff"><table><thead><tr><th>How the child ended</th><th>Decode with</th><th>Lab result</th><th>What a shell, CI job or Kubernetes reports</th></tr></thead><tbody>
+<tr><td><code>exit(3)</code></td><td><code>WIFEXITED</code>, then <code>WEXITSTATUS</code> = 3</td><td>A: <code>exited, status 3</code></td><td>3</td></tr>
+<tr><td><code>exit(256)</code></td><td><code>WEXITSTATUS</code> keeps the low 8 bits: 0</td><td>D: <code>exited, status 0</code></td><td>0: a failure reported as success</td></tr>
+<tr><td>exec failed: program not found</td><td>The child's own <code>_exit(127)</code>, by convention</td><td>C: <code>exited, status 127</code></td><td>127 (126 if it was found but not executable)</td></tr>
+<tr><td>Killed by <code>SIGKILL</code> (9), for example by the OOM killer</td><td><code>WIFSIGNALED</code>, then <code>WTERMSIG</code> = 9</td><td>B: <code>killed by signal 9</code></td><td>137 = 128 + 9; Kubernetes adds <code>OOMKilled</code> when the kernel's OOM killer did it</td></tr>
+<tr><td>Killed by <code>SIGTERM</code> (15) / <code>SIGSEGV</code> (11)</td><td><code>WTERMSIG</code> = 15 / 11; <code>WCOREDUMP</code> if a core was written</td><td>&mdash;</td><td>143 / 139</td></tr>
+</tbody></table></div>
+<p>The 128&nbsp;+&nbsp;<em>n</em> numbers are a shell convention, not something the kernel produces. The wait status itself says &ldquo;killed by signal 9&rdquo;. Shells and container runtimes turn that into one number so it fits in <code>$?</code>. A program can also <code>exit(137)</code> on its own, so 137 alone does not prove a kill. If it matters, check the runtime's reason field or the kernel log.</p>
+<p>Between exiting and being collected, a process is a <strong>zombie</strong>. Its memory is freed and its descriptors are closed when it exits. What remains is its PID, its exit status and its resource usage, kept so the parent can ask for them. If the parent exits first, the child becomes an <strong>orphan</strong>. The kernel gives it a new parent: the nearest ancestor that has marked itself a <strong>subreaper</strong> with <code>prctl(PR_SET_CHILD_SUBREAPER)</code>, or else PID&nbsp;1 of its PID namespace. Step through the lab's run.</p>
+<figure><div class="blueprint stepper" id="fig-zombie"><svg viewBox="0 0 680 420" role="img" aria-label="Interactive process tree from the lab: parent 732 is a subreaper with children 733 and 739, and 739 has a child 740. 733 exits and becomes a zombie, ignores kill -9, and is reaped by wait; 739 exits first so 740 is reparented to 732, which reaps both; finally, why restarting a leaky parent hands its zombies to PID 1">
+<g id="z-init"><rect id="z-init-box" class="node-dash" x="20" y="22" width="160" height="50" rx="8"/><text class="lbl-sm" x="100" y="43" text-anchor="middle">PID 1 · init</text><text id="z-init-st" class="lbl-xs" x="100" y="61" text-anchor="middle">used if no subreaper</text></g>
+<g id="z-par"><rect id="z-par-box" class="node-o" x="255" y="22" width="170" height="50" rx="8"/><text class="lbl-sm" x="340" y="43" text-anchor="middle">732 · lifecycle</text><text id="z-par-st" class="lbl-xs" x="340" y="61" text-anchor="middle">subreaper · running</text></g>
+<path id="z-e-pa" class="flow" d="M300 72 L170 124" marker-end="url(#arrow)"/>
+<path id="z-e-pm" class="flow" d="M340 72 V124" marker-end="url(#arrow)"/>
+<path id="z-e-mg" class="flow" d="M340 178 V230" marker-end="url(#arrow)"/>
+<path id="z-e-pg" class="flow-g" d="M425 47 C 570 47, 570 258, 429 258" marker-end="url(#arrow-g)" style="opacity:0"/>
+<path id="z-e-ia" class="flow-g" d="M100 72 V124" marker-end="url(#arrow-g)" style="opacity:0"/>
+<g id="z-a"><rect id="z-a-box" class="node-o" x="40" y="128" width="170" height="50" rx="8"/><text class="lbl-sm" x="125" y="149" text-anchor="middle">733 · sh</text><text id="z-a-st" class="lbl-xs" x="125" y="167" text-anchor="middle"></text></g>
+<g id="z-m"><rect id="z-m-box" class="node-o" x="255" y="128" width="170" height="50" rx="8"/><text class="lbl-sm" x="340" y="149" text-anchor="middle">739 · middle</text><text id="z-m-st" class="lbl-xs" x="340" y="167" text-anchor="middle"></text></g>
+<g id="z-g"><rect id="z-g-box" class="node-o" x="255" y="234" width="170" height="50" rx="8"/><text class="lbl-sm" x="340" y="255" text-anchor="middle">740 · grandchild</text><text id="z-g-st" class="lbl-xs" x="340" y="273" text-anchor="middle"></text></g>
+<text id="z-e-pg-t" class="lbl-xs t-green" x="590" y="160" text-anchor="middle" style="opacity:0">reparent</text>
+<rect x="20" y="300" width="640" height="110" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="z-t" class="lbl" x="36" y="324"></text>
+<text id="z-1" class="lbl-sm" x="36" y="348"></text>
+<text id="z-2" class="lbl-sm" x="36" y="370"></text>
+<text id="z-cmd" class="wire-mono t-blue" x="36" y="396"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 4 — interactive: a zombie leaves only when its parent waits; an orphan gets a new parent whose job is to wait.</figcaption></figure>
+<div class="vs"><div class="col"><h4>Ways to reap correctly</h4><ul><li>Call <code>waitpid</code> for every child you start, or loop <code>waitpid(-1, &amp;st, WNOHANG)</code> until it returns 0 whenever <code>SIGCHLD</code> arrives.</li><li>If you never need the status, set <code>SIGCHLD</code> to <code>SIG_IGN</code> or use <code>SA_NOCLDWAIT</code>: children then do not become zombies at all.</li><li>On Linux 5.3 and later, a <code>pidfd</code> (<code>pidfd_open</code>, or <code>CLONE_PIDFD</code>) can be watched with <code>poll</code> or epoll and waited on with <code>waitid(P_PIDFD, …)</code> from 5.4, which suits an event loop.</li></ul></div><div class="col"><h4>Ways it goes wrong</h4><ul><li>Starting children from a library call and dropping the handle, as in &sect;00.</li><li>A <code>SIGCHLD</code> handler that calls <code>wait</code> once. Signals do not queue: two children exiting together raise one <code>SIGCHLD</code>, so loop until nothing is left.</li><li>A container whose PID&nbsp;1 adopts orphans but never waits, such as a shell script that <code>exec</code>s a program that does not reap. L06 covers <code>tini</code> and <code>docker run --init</code>.</li></ul></div></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;How do you get rid of a zombie?&rdquo; You cannot kill it, because it is already dead. Find its parent (<code>ps -o ppid= -p ZPID</code>) and make the parent wait: fix the code, or send it a signal it handles by reaping. As a last resort, kill the parent, so the zombie is reparented to PID&nbsp;1 or a subreaper and reaped there. A handful of zombies are harmless. Thousands mean a parent with a bug, and in a container they use up <code>pids.max</code>.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> Observe</div><h2>Reading a process's state in ps and /proc</h2>
+<p>Every process is always in one state, shown as one letter in <code>ps</code>'s <code>STAT</code> column and in field&nbsp;3 of <code>/proc/PID/stat</code>. Most of the time a server's threads are in <code>S</code>, waiting for something. The two you most need to recognise in an incident are <code>D</code> and <code>Z</code>.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 330" role="img" aria-label="Static state diagram of a Linux process: fork creates it runnable (R); R moves to interruptible sleep S when it blocks and back when woken; to uninterruptible sleep D while it waits on I/O; to stopped T on SIGSTOP and back on SIGCONT; to zombie Z on exit; and from Z to gone when the parent waits">
+<rect class="node-dash" x="20" y="120" width="96" height="44" rx="8"/><text class="lbl-sm" x="68" y="147" text-anchor="middle">fork()</text>
+<path class="flow" d="M116 142 H152" marker-end="url(#arrow)"/>
+<rect class="node-g" x="156" y="112" width="170" height="60" rx="9"/><text class="lbl" x="241" y="138" text-anchor="middle">R · runnable</text><text class="lbl-xs" x="241" y="158" text-anchor="middle">on a CPU or waiting for one</text>
+<rect class="node-b" x="420" y="20" width="240" height="56" rx="9"/><text class="lbl" x="540" y="43" text-anchor="middle">S · sleeping</text><text class="lbl-xs" x="540" y="63" text-anchor="middle">waits for an event; a signal wakes it</text>
+<rect class="node-a" x="420" y="114" width="240" height="56" rx="9"/><text class="lbl" x="540" y="137" text-anchor="middle">D · uninterruptible</text><text class="lbl-xs" x="540" y="157" text-anchor="middle">waits on I/O; signals wait too</text>
+<rect class="node-v" x="420" y="208" width="240" height="56" rx="9"/><text class="lbl" x="540" y="231" text-anchor="middle">T · stopped</text><text class="lbl-xs" x="540" y="251" text-anchor="middle">SIGSTOP, Ctrl-Z; t under a debugger</text>
+<path class="flow" d="M326 124 L416 56" marker-end="url(#arrow)"/><path class="flow-d" d="M420 66 L330 132" marker-end="url(#arrow-s)"/>
+<text class="lbl-xs" x="318" y="84">blocks</text><text class="lbl-xs" x="388" y="110">woken</text>
+<path class="flow" d="M326 136 H416" marker-end="url(#arrow)"/><path class="flow-d" d="M420 152 H330" marker-end="url(#arrow-s)"/>
+<path class="flow" d="M326 162 L416 226" marker-end="url(#arrow)"/><path class="flow-d" d="M420 240 L330 172" marker-end="url(#arrow-s)"/>
+<text class="lbl-xs" x="330" y="214">SIGSTOP</text><text class="lbl-xs" x="372" y="192">SIGCONT</text>
+<path class="flow-r" d="M241 172 V222" marker-end="url(#arrow-r)"/><text class="lbl-xs t-rust" x="234" y="202" text-anchor="end">exit or fatal signal</text>
+<rect class="node-r" x="156" y="226" width="170" height="52" rx="9"/><text class="lbl" x="241" y="249" text-anchor="middle">Z · zombie</text><text class="lbl-xs" x="241" y="267" text-anchor="middle">PID + status kept</text>
+<path class="flow-r" d="M156 252 H120" marker-end="url(#arrow-r)"/>
+<rect class="node-dash" x="20" y="230" width="96" height="44" rx="8"/><text class="lbl-sm" x="68" y="257" text-anchor="middle">gone</text>
+<text class="lbl-xs t-rust" x="68" y="292" text-anchor="middle">parent's wait()</text>
+<text class="lbl-xs" x="340" y="308" text-anchor="middle">I marks an idle kernel thread. Extra letters after the state:</text><text class="lbl-xs" x="340" y="322" text-anchor="middle">s session leader · l multithreaded · + foreground group · &lt; high priority · N low priority</text>
+</svg></div><figcaption>FIG. 5 — the states ps reports. Only the parent's wait moves a process from Z to gone.</figcaption></figure>
+<div class="tradeoff"><table><thead><tr><th>STAT</th><th>Meaning</th><th>What it tells you in an incident</th></tr></thead><tbody>
+<tr><td><code>R</code></td><td>Running, or runnable and waiting for a CPU</td><td>Many R tasks with little throughput: CPU saturation or throttling (L07, L31)</td></tr>
+<tr><td><code>S</code></td><td>Interruptible sleep: waiting on a socket, a lock, a timer or a child</td><td>Normal. <code>ps -o wchan</code> shows where: the lab's <code>sleep 30</code> was in <code>hrtimer_nanosleep</code>, its shell in <code>do_wait</code></td></tr>
+<tr><td><code>D</code></td><td>Uninterruptible sleep, usually waiting on storage or a network file system</td><td>Signals, even <code>SIGKILL</code>, wait until the I/O finishes. D tasks count towards the load average, so a hung NFS mount can show a high load with idle CPUs</td></tr>
+<tr><td><code>T</code> / <code>t</code></td><td>Stopped by a signal / stopped by a tracer</td><td>Someone pressed Ctrl-Z, sent <code>SIGSTOP</code>, or a debugger is attached. The lab's <code>kill -STOP</code> turned <code>S</code> into <code>T</code></td></tr>
+<tr><td><code>Z</code></td><td>Zombie: exited, status not yet collected</td><td>Count them and look at their PPID. A growing number means that parent never waits</td></tr>
+</tbody></table></div>
+<p><code>ps</code> itself reads everything from <code>/proc</code>, and you can read the same files directly. In the lab, a running copy of the program, started in the background from the container's shell, showed this:</p>
+<pre class="code"><code>$ grep -E '^(Name|State|Tgid|Pid|PPid|Threads|VmRSS|voluntary)' /proc/14/status
+Name:	lifecycle
+State:	S (sleeping)
+Tgid:	14
+Pid:	14
+PPid:	1
+VmRSS:	    1324 kB
+Threads:	1
+voluntary_ctxt_switches:	6
+$ ls -l /proc/14/exe /proc/14/fd       <span class="cm"># trimmed to the link targets</span>
+exe -&gt; /lab/lifecycle
+0 -&gt; /dev/null   1 -&gt; /dev/null   2 -&gt; /dev/null</code></pre>
+<div class="tradeoff"><table><thead><tr><th>File</th><th>What it holds</th><th>Typical use</th></tr></thead><tbody>
+<tr><td><code>/proc/PID/status</code></td><td>Readable summary: state, PPid, UIDs, thread count, memory (<code>VmRSS</code>), context-switch counts</td><td>First look at one process; <code>Threads</code> and <code>voluntary_ctxt_switches</code> come back in L05</td></tr>
+<tr><td><code>/proc/PID/stat</code></td><td>The same facts as one line of numbered fields (3 = state, 4 = PPID)</td><td>Scripts and monitoring agents</td></tr>
+<tr><td><code>/proc/PID/cmdline</code></td><td>The argument list, separated by NUL bytes</td><td>Empty for zombies and kernel threads, which is why <code>ps</code> shows them as <code>[sh]</code> in brackets</td></tr>
+<tr><td><code>/proc/PID/exe</code></td><td>A link to the program file being run</td><td>Shows <code>(deleted)</code> if the binary was replaced on disk after the process started</td></tr>
+<tr><td><code>/proc/PID/fd/</code></td><td>One link per open descriptor</td><td>Leaks and &ldquo;too many open files&rdquo; (L15)</td></tr>
+<tr><td><code>/proc/PID/environ</code>, <code>limits</code>, <code>cgroup</code></td><td>The starting environment, resource limits, cgroup membership</td><td>&ldquo;Which config did it start with?&rdquo; and &ldquo;which limits apply to it?&rdquo;</td></tr>
+</tbody></table></div>
+<div class="callout"><span class="k">Three ps commands worth memorising</span><p><code>ps -eo pid,ppid,stat,wchan:20,cmd</code> lists every process with its parent, state and wait point. <code>ps -e --forest -o pid,ppid,stat,cmd</code> draws the tree, so a parent with a pile of <code>Z</code> children stands out. <code>ps -eo stat= | cut -c1 | sort | uniq -c</code> counts processes per state, the quickest check for D or Z build-up.</p></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> Build</div><h2>Watch one parent create, collect and adopt children</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Debian 13 · GCC 14.2 · glibc 2.41 · strace 6.13</span></div><div class="wbody">
+<div class="wname">Four endings, one orphan, and what the kernel shows for each</div><p class="wprompt"><code>lifecycle.c</code> starts four children that end in four different ways, lets them all become zombies, shows them in <code>/proc</code> and <code>ps</code>, then reaps each one and decodes its status. It then builds a three-generation chain and lets the middle process exit first, so the grandchild is reparented to the parent, which marked itself a subreaper. The script runs it plainly and under strace, shows how Python starts a child, and shows a stdio buffer copied by <code>fork</code>.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running: the state of each child just before the reaping loop, the status each one reports, and the grandchild's PPID before and after the middle process exits.</p></div><div class="ws"><span class="wsk">2 · Run</span><p>Start a disposable Debian 13 container and run <code>l04-lab.sh</code>. It installs the tools, compiles both C files with warnings as errors, and runs four experiments.</p></div><div class="ws"><span class="wsk">3 · Check</span><p>Match each status against the table in &sect;04, find <code>clone</code>, <code>execve</code>, <code>exit_group</code> and <code>wait4</code> for child A in the trace, and confirm that <code>hello</code> appears twice.</p></div></div>
+<p class="codetag">shell · a disposable Debian 13 container; nothing is installed on your machine</p>
+<pre class="code"><code>docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$PWD":/lab -w /lab debian:trixie-slim sh l04-lab.sh</code></pre>
+<p class="codetag">C11 · lifecycle.c</p>
+<pre class="code"><code><span class="cm">/* lifecycle.c: fork, exec, wait, zombies and orphans, observed from /proc. */</span>
+#define _GNU_SOURCE
+#include &lt;errno.h&gt;
+#include &lt;signal.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/prctl.h&gt;
+#include &lt;sys/wait.h&gt;
+#include &lt;unistd.h&gt;
+
+static void show(const char *label, pid_t pid) {          <span class="cm">/* one line from /proc/PID/status */</span>
+    char path[64], line[256], state[64] = "?", ppid[32] = "?";
+    snprintf(path, sizeof path, "/proc/%d/status", (int)pid);
+    FILE *f = fopen(path, "r");
+    if (!f) { printf("%-11s pid %-4d gone: %s\n", label, (int)pid, strerror(errno)); return; }
+    while (fgets(line, sizeof line, f)) {
+        if (!strncmp(line, "State:", 6)) sscanf(line + 6, " %63[^\n]", state);
+        if (!strncmp(line, "PPid:", 5))  sscanf(line + 5, " %31s", ppid);
+    }
+    fclose(f);
+    printf("%-11s pid %-4d ppid %-4s state %s\n", label, (int)pid, ppid, state);
+}
+
+static void reap(const char *label, pid_t pid) {           <span class="cm">/* collect and decode a wait status */</span>
+    int status;
+    if (waitpid(pid, &amp;status, 0) != pid) { perror("waitpid"); exit(1); }
+    if (WIFEXITED(status))
+        printf("reaped %-4s pid %-4d exited, status %d\n", label, (int)pid, WEXITSTATUS(status));
+    else if (WIFSIGNALED(status))
+        printf("reaped %-4s pid %-4d killed by signal %d (%s); a shell reports %d\n", label, (int)pid,
+               WTERMSIG(status), strsignal(WTERMSIG(status)), 128 + WTERMSIG(status));
+}
+
+int main(void) {
+    printf("parent     pid %d\n", (int)getpid());
+    fflush(stdout);                     <span class="cm">/* flush before fork, or the child inherits a full buffer */</span>
+    prctl(PR_SET_CHILD_SUBREAPER, 1);   <span class="cm">/* orphans below us are reparented to us, not to PID 1 */</span>
+
+    pid_t a = fork();                   <span class="cm">/* A: fork, then exec a shell that exits with 3 */</span>
+    if (a == 0) { execlp("sh", "sh", "-c", "exit 3", (char *)NULL); _exit(127); }
+    pid_t b = fork();                   <span class="cm">/* B: waits for a signal and is killed */</span>
+    if (b == 0) { pause(); _exit(0); }
+    pid_t c = fork();                   <span class="cm">/* C: exec of a program that does not exist */</span>
+    if (c == 0) { execlp("no-such-tool", "no-such-tool", (char *)NULL);
+                  fprintf(stderr, "exec failed: %s\n", strerror(errno)); _exit(127); }
+    pid_t d = fork();                   <span class="cm">/* D: exit(256) is truncated to 8 bits */</span>
+    if (d == 0) exit(256);
+    usleep(200000);
+    kill(b, SIGKILL);
+    usleep(200000);                     <span class="cm">/* all four are dead now, none has been waited for */</span>
+
+    puts("-- four children have exited; nobody has called wait yet");
+    show("A sh", a); show("B pause", b); show("C missing", c); show("D exit256", d);
+    char cmd[96];
+    snprintf(cmd, sizeof cmd, "ps -o pid,ppid,stat,cmd --ppid %d", (int)getpid());
+    fflush(stdout); system(cmd);        <span class="cm">/* system() forks and reaps its own ps child */</span>
+
+    puts("-- wait for each one");
+    reap("A", a); reap("B", b); reap("C", c); reap("D", d);
+    show("A sh", a);
+
+    puts("-- an orphan: the middle process exits before its own child");
+    int up[2], go[2];                   <span class="cm">/* up: mid reports g's PID; go: we tell mid to exit */</span>
+    if (pipe(up) != 0 || pipe(go) != 0) { perror("pipe"); return 1; }
+    pid_t mid = fork();
+    if (mid == 0) {
+        pid_t g = fork();
+        if (g == 0) { close(go[1]); sleep(1); _exit(0); }   <span class="cm">/* drop the inherited write end */</span>
+        write(up[1], &amp;g, sizeof g);
+        char x; close(go[1]); read(go[0], &amp;x, 1);   <span class="cm">/* returns 0 (EOF) when we close go[1] */</span>
+        _exit(0);                       <span class="cm">/* exits without waiting for g */</span>
+    }
+    pid_t grand;
+    close(go[0]);
+    read(up[0], &amp;grand, sizeof grand);
+    show("grandchild", grand);          <span class="cm">/* PPid is mid */</span>
+    close(go[1]);                       <span class="cm">/* let mid exit */</span>
+    reap("mid", mid);
+    show("grandchild", grand);          <span class="cm">/* PPid is now us: we are its subreaper */</span>
+    reap("grc", grand);
+    return 0;
+}</code></pre>
+<p class="codetag">C11 · twice.c</p>
+<pre class="code"><code>#include &lt;stdio.h&gt;
+#include &lt;unistd.h&gt;
+int main(void) {
+    printf("hello ");                 <span class="cm">/* sits in stdout's buffer: not flushed yet */</span>
+    fork();                           <span class="cm">/* the child gets a copy of the buffer too */</span>
+    printf("from pid %d\n", (int)getpid());
+    return 0;                         <span class="cm">/* both processes flush on exit */</span>
+}</code></pre>
+<p class="codetag">shell · l04-lab.sh</p>
+<pre class="code"><code>#!/bin/sh
+# Process lifecycle lab: run inside a Debian 13 container (see the docker command above).
+set -eu
+apt-get update -qq
+apt-get install -y -qq --no-install-recommends gcc libc6-dev strace procps python3 &gt;/dev/null
+uname -r; gcc --version | head -1; getconf GNU_LIBC_VERSION; strace -V | head -1; python3 -V
+
+gcc -std=c11 -O2 -Wall -Wextra -Werror lifecycle.c -o lifecycle
+gcc -std=c11 -O2 -Wall -Wextra -Werror twice.c -o twice
+
+echo "## 1 · the lifecycle, seen from /proc and ps"
+./lifecycle
+
+echo "## 2 · the same run as process syscalls"
+strace -f -e trace=clone,clone3,execve,wait4,kill,exit_group -o lc.trace ./lifecycle &gt;/dev/null 2&gt;&amp;1
+grep -E 'execve\("\./|clone\(|clone3|wait4\([0-9]|kill\(|exit_group' lc.trace | head -20
+
+echo "## 3 · how Python 3.13 starts a child"
+python3 -c 'import subprocess; print(subprocess.run(["sh", "-c", "exit 3"]).returncode)'
+strace -f -e trace=clone,clone3,vfork -o py.trace python3 -c 'import subprocess; subprocess.run(["true"])'
+cat py.trace | grep -v exited
+
+echo "## 4 · a stdio buffer copied by fork"
+./twice | cat</code></pre>
+<p class="codetag">output from the verification run · experiment 2 trimmed to its first lines</p>
+<pre class="code"><code>6.10.14-linuxkit
+gcc (Debian 14.2.0-19) 14.2.0
+glibc 2.41
+strace -- version 6.13
+Python 3.13.5
+## 1 · the lifecycle, seen from /proc and ps
+parent     pid 732
+exec failed: No such file or directory
+-- four children have exited; nobody has called wait yet
+A sh        pid 733  ppid 732  state Z (zombie)
+B pause     pid 734  ppid 732  state Z (zombie)
+C missing   pid 735  ppid 732  state Z (zombie)
+D exit256   pid 736  ppid 732  state Z (zombie)
+    PID    PPID STAT CMD
+    733     732 Z    [sh] &lt;defunct&gt;
+    734     732 Z    [lifecycle] &lt;defunct&gt;
+    735     732 Z    [lifecycle] &lt;defunct&gt;
+    736     732 Z    [lifecycle] &lt;defunct&gt;
+    737     732 S    sh -c -- ps -o pid,ppid,stat,cmd --ppid 732
+-- wait for each one
+reaped A    pid 733  exited, status 3
+reaped B    pid 734  killed by signal 9 (Killed); a shell reports 137
+reaped C    pid 735  exited, status 127
+reaped D    pid 736  exited, status 0
+A sh        pid 733  gone: No such file or directory
+-- an orphan: the middle process exits before its own child
+grandchild  pid 740  ppid 739  state S (sleeping)
+reaped mid  pid 739  exited, status 0
+grandchild  pid 740  ppid 732  state S (sleeping)
+reaped grc  pid 740  exited, status 0
+## 2 · the same run as process syscalls
+744   execve("./lifecycle", ["./lifecycle"], 0xffffd593e5e8 /* 5 vars */) = 0
+744   clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0xffffb94650f0) = 745
+<span class="cm">…</span>
+744   kill(746, SIGKILL)                = 0
+744   clone3({flags=CLONE_VM|CLONE_VFORK|CLONE_CLEAR_SIGHAND, exit_signal=SIGCHLD, stack=0xffffb945c000, stack_size=0x9000}, 88) = -1 ENOSYS (Function not implemented)
+744   clone(child_stack=0xffffb9465000, flags=CLONE_VM|CLONE_VFORK|SIGCHLD &lt;unfinished ...&gt;
+<span class="cm">…</span>
+744   wait4(745, [{WIFEXITED(s) &amp;&amp; WEXITSTATUS(s) == 3}], 0, NULL) = 745
+744   wait4(746, [{WIFSIGNALED(s) &amp;&amp; WTERMSIG(s) == SIGKILL}], 0, NULL) = 746
+744   wait4(747, [{WIFEXITED(s) &amp;&amp; WEXITSTATUS(s) == 127}], 0, NULL) = 747
+744   wait4(748, [{WIFEXITED(s) &amp;&amp; WEXITSTATUS(s) == 0}], 0, NULL) = 748
+## 3 · how Python 3.13 starts a child
+3
+760   clone(child_stack=0xffffe42ee700, flags=CLONE_VM|CLONE_VFORK|SIGCHLD) = 761
+760   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=761, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+## 4 · a stdio buffer copied by fork
+hello from pid 764
+hello from pid 766</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li>All four children show <code>Z (zombie)</code> before the reaping loop and disappear from <code>/proc</code> after it. A zombie that ran <code>sh</code> is listed as <code>[sh]</code>, the name exec gave it, while the three that never exec'd keep the name <code>lifecycle</code>.</li>
+<li>B reports signal 9, not an exit status. The 137 is only the shell's way of printing it.</li>
+<li>D called <code>exit(256)</code> and the trace even shows <code>exit_group(256</code>, yet the parent sees 0.</li>
+<li>The grandchild's PPID changes from the middle process to the parent between two reads, and the parent then reaps a process it never forked.</li>
+</ul>
+<p>The <code>/proc/14/status</code> listing in &sect;05 and the <code>ps</code> states <code>T</code> and <code>wchan</code> come from a separate short run in the same image. The claim that <code>kill -9</code> leaves a zombie in place was checked the same way: a one-line parent, <code>sh -c "sleep 0.2 &amp; exec sleep 3"</code>, left an unreaped <code>[sleep] &lt;defunct&gt;</code>, <code>kill -9</code> on it returned 0, and it stayed in state <code>Z</code>.</p>
+<p><strong>Local verification:</strong> the script above was run unchanged with the docker command shown, on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64) on 29 November 2026, and the listing is that run's output. <code>clone3</code> returned <code>ENOSYS</code> because of Docker's seccomp profile, not because of the kernel. Outside a container, glibc's <code>posix_spawn</code> uses <code>clone3</code> directly. The behaviour shown (zombies, subreaper reparenting, wait status encoding, PATH search) is the same on 6.18 LTS and 7.3.6. This run was not a test boot of either kernel.</p>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;A new program starts in two steps. fork copies the calling process: page tables shared copy-on-write, descriptors pointing at the same open files, and it returns twice, the child's PID to the parent and 0 to the child. The child can then set up redirections and call exec, which keeps the PID and descriptors but replaces all of the memory. When the child exits, its memory is freed but its PID and status stay as a zombie until the parent calls wait. If the parent dies first, the child is reparented to a subreaper or PID 1, which must reap it. So when I see a pile of Z processes, I look at their PPID and fix that parent; killing a zombie does nothing.&rdquo;</p><p class="plain">Follow-ups: why fork returns twice, copy-on-write cost for a big parent, fork in a multithreaded program, exit code 137, posix_spawn versus fork, and PID 1 in containers.</p></div></div></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b>Run <code>l04-lab.sh</code>. In <code>lc.trace</code>, find every line for child A and put them in order: <code>clone</code> in the parent, the <code>execve</code> attempts, <code>exit_group(3)</code>, <code>SIGCHLD</code>, <code>wait4</code>. Then make a zombie in one line, <code>sh -c "sleep 0.2 &amp; exec sleep 30" &amp;</code>, and use <code>ps -e --forest -o pid,ppid,stat,cmd</code> to explain who its parent is and why nobody reaps it until <code>sleep 30</code> ends.</div>
+<div class="rung"><b>Diagnose · 15 minutes</b>Three reports. (a) A deploy job fails with exit code 137 and nobody remembers sending a signal. (b) <code>ps</code> shows 2,400 processes in <code>Z</code>, all with the same PPID, and new requests fail with <code>EAGAIN</code>. (c) The load average is 40 on an 8-core host while the CPUs are 90% idle. For each one, name the state or status involved, the next command you would run, and the likely fix.</div>
+<div class="rung"><b>Design · 20 minutes</b>Your service must run an external converter for each request, up to 200 at once, inside a container with <code>pids.max</code> of 512. Design the spawning and reaping: which API you use to start the child and why, how you collect statuses without blocking the request path, how you enforce a timeout, how you stop descriptors leaking into the child, and what you log for a child that is killed by a signal.</div>
+</div><div class="callout tip"><span class="k">Practise drawing the tree</span><p>Draw a parent, two children and one grandchild on paper. Then let one child exit without being waited for, and let the other exit before its own child. Mark each node's state and parent after every event. If you can redraw FIG.&nbsp;4 from memory, you can answer any zombie or orphan question.</p></div></section>
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>A process is resources plus threads</b><span>An address space, descriptors, credentials and limits, with at least one thread running inside.</span></div>
+<div class="tk"><span class="num">02</span><b>fork copies, exec replaces</b><span>fork returns twice and shares pages copy-on-write; exec keeps the PID and descriptors and replaces the memory.</span></div>
+<div class="tk"><span class="num">03</span><b>The gap is the point</b><span>Between fork and exec the child sets up redirections and limits; posix_spawn and vfork avoid the copy.</span></div>
+<div class="tk"><span class="num">04</span><b>Statuses are 8 bits or a signal</b><span>WEXITSTATUS keeps the low byte; 128 + n is a shell's way of reporting a kill.</span></div>
+<div class="tk"><span class="num">05</span><b>Only wait removes a zombie</b><span>Zombies hold a PID and a status; kill does nothing; fix the parent that never waits.</span></div>
+<div class="tk"><span class="num">06</span><b>Orphans get a new parent</b><span>The nearest subreaper or PID 1 adopts them, and must reap them.</span></div>
+</div></section>
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. fork() is called once. Why does it return twice, and with what values?</summary><p>The kernel creates a second process that is a copy of the first, including the point of execution, so both continue from the return of <code>fork</code>. The parent receives the child's PID and the child receives 0, which is how each knows which one it is. A return of &minus;1 means no child was created.</p></details>
+<details class="self-test-question"><summary>2. After a successful execve, what is still the same about the process, and what is gone?</summary><p>The PID, the parent, descriptors without close-on-exec, the current directory, credentials (unless the program is set-user-ID), the signal mask, ignored signals and resource limits all stay. All memory is replaced, caught signal handlers are reset to default, other threads are destroyed, close-on-exec descriptors are closed and unflushed stdio output is lost.</p></details>
+<details class="self-test-question"><summary>3. A child calls exit(256). What does the parent see, and why?</summary><p><code>WIFEXITED</code> is true and <code>WEXITSTATUS</code> is 0. Only the least significant 8 bits of the exit status reach the parent, and 256 is 0x100. A program that reports errors by exit code must stay in the range 0 to 255.</p></details>
+<details class="self-test-question"><summary>4. ps shows hundreds of [worker] &lt;defunct&gt; processes. kill -9 on them does nothing. Why, and what do you do?</summary><p>They are zombies: they have already exited and only their PID and status remain, so there is nothing to signal. Look up their PPID, which will be the same process for all of them. That parent is not calling <code>wait</code>. Fix it, or trigger its reaping logic. As a last resort, kill the parent, so the zombies are reparented to PID&nbsp;1 or a subreaper, which reaps them.</p></details>
+<details class="self-test-question"><summary>5. Why can forking a multithreaded process without exec deadlock, and what is the rule?</summary><p>Only the calling thread is copied, but all memory is, including locks held by other threads at that moment. In the child those locks stay held forever, so the first <code>malloc</code> or log call that needs one blocks. Until it calls exec, the child may only use async-signal-safe functions. Python 3.14 moved <code>multiprocessing</code> off <code>fork</code> by default for this reason.</p></details>
+<details class="self-test-question"><summary>6. A container reports exit code 137. What do you know, and what don't you know yet?</summary><p>137 is 128 + 9, the shell and runtime convention for &ldquo;killed by SIGKILL&rdquo;. You do not yet know who sent it: the kernel OOM killer, the runtime after a stop timeout, or a person. A program could even have called <code>exit(137)</code> itself. Check the runtime's reason (Kubernetes reports <code>OOMKilled</code> for the OOM killer), the kernel log and the stop events.</p></details>
+</section>
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li><a href="https://man7.org/linux/man-pages/man2/fork.2.html">fork(2)</a> — what the child inherits and does not, the single-thread copy and the async-signal-safe rule, copy-on-write, <code>EAGAIN</code> limits, and glibc's use of <code>clone</code></li>
+<li><a href="https://man7.org/linux/man-pages/man2/execve.2.html">execve(2)</a> — attributes preserved and reset, <code>FD_CLOEXEC</code>, threads destroyed, the process name; <a href="https://man7.org/linux/man-pages/man3/exec.3.html">exec(3)</a> — <code>execlp</code> and the PATH search</li>
+<li><a href="https://man7.org/linux/man-pages/man2/wait.2.html">wait(2)</a> — zombies, adoption by init or a subreaper, <code>SIG_IGN</code> and <code>SA_NOCLDWAIT</code>, and the status macros</li>
+<li><a href="https://man7.org/linux/man-pages/man2/PR_SET_CHILD_SUBREAPER.2const.html">PR_SET_CHILD_SUBREAPER(2const)</a>; <a href="https://man7.org/linux/man-pages/man2/clone.2.html">clone(2)</a> — <code>CLONE_VM</code>, <code>CLONE_VFORK</code>, <code>CLONE_PIDFD</code> and <code>clone3</code>; <a href="https://man7.org/linux/man-pages/man2/vfork.2.html">vfork(2)</a></li>
+<li><a href="https://man7.org/linux/man-pages/man3/posix_spawn.3.html">posix_spawn(3)</a> — glibc's <code>CLONE_VM|CLONE_VFORK</code> implementation since 2.24; <a href="https://man7.org/linux/man-pages/man2/pidfd_open.2.html">pidfd_open(2)</a> — process descriptors since Linux 5.3</li>
+<li><a href="https://man7.org/linux/man-pages/man5/proc_pid_status.5.html">proc_pid_status(5)</a> and <a href="https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html">proc_pid_stat(5)</a> — state letters and fields; <a href="https://man7.org/linux/man-pages/man5/proc_loadavg.5.html">proc_loadavg(5)</a> — R and D tasks in the load average</li>
+<li><a href="https://man7.org/linux/man-pages/man1/ps.1.html">ps(1)</a> — process state codes, <code>&lt;defunct&gt;</code>, <code>wchan</code> and <code>--forest</code></li>
+<li><a href="https://man7.org/linux/man-pages/man7/signal-safety.7.html">signal-safety(7)</a> — the async-signal-safe functions; <a href="https://docs.kernel.org/admin-guide/cgroup-v2.html">Linux kernel documentation — cgroup v2, the PID controller and <code>pids.max</code></a></li>
+<li><a href="https://www.gnu.org/software/bash/manual/html_node/Exit-Status.html">GNU Bash manual — exit status: 126, 127 and 128 + n</a></li>
+<li><a href="https://docs.python.org/3.13/library/subprocess.html">Python 3.13 — subprocess and its use of vfork on Linux</a>; <a href="https://docs.python.org/3/library/multiprocessing.html">multiprocessing — the 3.14 change of default start method to forkserver</a></li>
+<li><a href="https://github.com/moby/profiles/blob/main/seccomp/default.json">Docker's default seccomp profile (moby/profiles)</a> — <code>clone3</code> answered with <code>ENOSYS</code> so callers fall back to <code>clone</code></li>
+<li><a href="https://www.kernel.org/">Linux Kernel Archives — stable 7.3.6 and longterm 6.18.65 on 29 November 2026</a></li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-03-watching-a-request-with-strace-ss-and-tcpdump.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="lesson-18-layers-and-encapsulation.html">Next &rarr;</a></nav>
+<footer>LESSON 04 &middot; PROCESSES: FORK, EXEC, WAIT &amp; THE LIFECYCLE &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+  var SVGNS='http://www.w3.org/2000/svg';
+
+  /* FIG 2 — one child's life, from the §06 strace run (parent 744, child 745) */
+  var F_ROWS=['ptitle','pprog','pmem','pfd','pstate','ctitle','cprog','cmem','cfd','cstate'];
+  makeStepper(_g('fig-fork'), [
+    {text:'The parent, PID 744, is about to start a helper. One process, one program, descriptors 0, 1 and 2.',
+     pbox:'node-o', cbox:'node-dash', ptitle:'PID 744 · parent', pprog:'lifecycle', pmem:'its own pages', pfd:'0 1 2', pstate:'R · running',
+     ctitle:'(no child yet)', cprog:'', cmem:'', cfd:'', cstate:'',
+     t:'Before fork: one process', a:'lifecycle runs as PID 744 with stdin, stdout and stderr open.', b:'To run another program it first needs another process, then a new program inside it.', c:'',
+     tr:'744 execve("./lifecycle", ["./lifecycle"], … /* 5 vars */) = 0', n:'On Linux these are two separate steps: create a process, then load a program into it.'},
+    {text:'fork(): the kernel creates task 745 as a copy of 744. Memory is shared copy-on-write rather than copied.', path:'f-fork',
+     pbox:'node-o', cbox:'node-o', ptitle:'PID 744 · parent', pprog:'lifecycle', pmem:'pages now copy-on-write', pfd:'0 1 2', pstate:'R · in fork()',
+     ctitle:'PID 745 · child', cprog:'lifecycle (a copy)', cmem:'same pages, copy-on-write', cfd:'0 1 2 · same open files', cstate:'R · just created',
+     t:'fork(): the kernel copies the caller', a:'Task 745 gets a copy of the page tables; the pages are shared copy-on-write (L13).', b:'The fd table is duplicated: both point at the same open files and offsets.', c:'Credentials, cwd, limits and handlers are copied; pending signals and timers are not.',
+     tr:'744 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD…) = 745', n:'glibc\'s fork() is clone() with SIGCHLD as the exit signal: notify the parent on exit.'},
+    {text:'fork returns twice: 745 in the parent and 0 in the child. Both continue from the same line of code.',
+     pbox:'node-o', cbox:'node-o', ptitle:'PID 744 · parent', pprog:'lifecycle', pmem:'pages copy-on-write', pfd:'0 1 2', pstate:'R · fork() returned 745',
+     ctitle:'PID 745 · child', cprog:'lifecycle (a copy)', cmem:'same pages, copy-on-write', cfd:'0 1 2 · same open files', cstate:'R · fork() returned 0',
+     t:'One call, two returns', a:'pid_t a = fork();   parent: a == 745      child: a == 0', b:'The return value is the only difference, so the code branches on it.', c:'-1 means no child: EAGAIN when a PID or process limit is reached.',
+     tr:'if (a == 0) { execlp("sh", "sh", "-c", "exit 3", NULL); _exit(127); }', n:'Which of the two runs first is up to the scheduler. Never rely on an order.'},
+    {text:'The child calls execlp, a libc helper that tries each PATH directory until the kernel accepts one.',
+     pbox:'node-o', cbox:'node-o', ptitle:'PID 744 · parent', pprog:'lifecycle', pmem:'pages copy-on-write', pfd:'0 1 2', pstate:'R · starting the next child',
+     ctitle:'PID 745 · child', cprog:'lifecycle (a copy)', cmem:'same pages, copy-on-write', cfd:'0 1 2 · same open files', cstate:'R · in execve()',
+     t:'execve(): searching PATH', a:'The kernel call is execve with a full path; execlp builds each candidate.', b:'Three directories fail with ENOENT before /usr/bin/sh is found.', c:'If every attempt fails, the child must _exit(127), never fall back into the parent\'s code.',
+     tr:'745 execve("/usr/local/sbin/sh", ["sh", "-c", "exit 3"], …) = -1 ENOENT', n:'Child C in the lab takes the failure path: exit status 127, "command not found".'},
+    {text:'execve succeeds. PID 745 keeps its parent and its descriptors, but all of its memory is replaced by sh.',
+     pbox:'node-o', cbox:'node-g', ptitle:'PID 744 · parent', pprog:'lifecycle', pmem:'its own pages again', pfd:'0 1 2', pstate:'R · sleeping a moment',
+     ctitle:'PID 745 · now sh', cprog:'sh -c "exit 3"', cmem:'new: sh\'s code, heap, stack', cfd:'0 1 2 · kept (no CLOEXEC)', cstate:'R · same PID, new program',
+     t:'execve() succeeded: same process, new program', a:'PID 745, its parent and its open descriptors stay; the old memory is discarded.', b:'Caught handlers reset to default, other threads are destroyed, comm becomes "sh".', c:'execve never returns on success: there is no old program left to return to.',
+     tr:'745 execve("/usr/bin/sh", ["sh", "-c", "exit 3"], … /* 5 vars */) = 0', n:'FIG. 3 lists exactly what survives an exec and what does not.'},
+    {text:'sh runs exit 3. The kernel frees its memory and descriptors, keeps its PID and status, and signals the parent.', path:'f-back', reject:true,
+     pbox:'node-o', cbox:'node-a', ptitle:'PID 744 · parent', pprog:'lifecycle', pmem:'its own pages', pfd:'0 1 2', pstate:'R · SIGCHLD pending',
+     ctitle:'PID 745 · zombie', cprog:'sh (exited)', cmem:'freed', cfd:'closed', cstate:'Z · status 3 kept',
+     t:'exit(3): the child becomes a zombie', a:'Its memory is freed and its descriptors closed straight away.', b:'The PID, exit status and resource usage stay, and 744 receives SIGCHLD.', c:'ps would now list 745 as Z  [sh] <defunct>.',
+     tr:'744 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=745, …, si_status=3, …} ---', n:'The child\'s side of it in the trace: 745 exit_group(3) = ?'},
+    {text:'The parent calls waitpid for 745. The child has already exited, so wait4 returns at once with its status.',
+     pbox:'node-o', cbox:'node-a', ptitle:'PID 744 · parent', pprog:'lifecycle', pmem:'its own pages', pfd:'0 1 2', pstate:'R · wait4 returned 745',
+     ctitle:'PID 745 · zombie', cprog:'sh (exited)', cmem:'freed', cfd:'closed', cstate:'Z · status being read',
+     t:'wait4() collects the status', a:'The parent receives one status word and decodes it with macros:', b:'WIFEXITED(status) is true and WEXITSTATUS(status) is 3.', c:'Had it called wait4 earlier, the parent would have blocked here until the exit.',
+     tr:'744 wait4(745, [{WIFEXITED(s) && WEXITSTATUS(s) == 3}], 0, NULL) = 745', n:'A server should not block here: it reaps on SIGCHLD or polls with WNOHANG.'},
+    {text:'Reaped. The kernel releases the PID and the last of the task; /proc/745 no longer exists.',
+     pbox:'node-o', cbox:'node-dash', ptitle:'PID 744 · parent', pprog:'lifecycle', pmem:'its own pages', pfd:'0 1 2', pstate:'R · ready for the next child',
+     ctitle:'PID 745 · gone', cprog:'', cmem:'', cfd:'', cstate:'no /proc/745 entry',
+     t:'Reaped: the child no longer exists', a:'/proc/745 is gone, and the PID can eventually be reused.', b:'fork copies, exec replaces, exit leaves a status, wait collects it.', c:'Skip the last step and every exited child stays a zombie (§04).',
+     tr:'A sh        pid 733  gone: No such file or directory', n:'That line is the same step in the plain run of the lab, where child A was PID 733.'}
+  ], function(index, s){
+    F_ROWS.forEach(function(k){_g('f-'+k).textContent=s[k];});
+    _g('f-pbox').setAttribute('class',s.pbox); _g('f-cbox').setAttribute('class',s.cbox);
+    _g('f-fork').style.opacity=index===1?'1':'.25'; _g('f-back').style.opacity=index===5?'1':'.25';
+    _g('f-t').textContent=s.t; _g('f-1').textContent=s.a; _g('f-2').textContent=s.b; _g('f-3').textContent=s.c;
+    _g('f-tr').textContent=s.tr; _g('f-n').textContent=s.n;
+  });
+
+  /* FIG 4 — zombies and orphans, from the plain run (parent 732) */
+  var ZB={a:'z-a-box',m:'z-m-box',g:'z-g-box',p:'z-par-box',i:'z-init-box'};
+  makeStepper(_g('fig-zombie'), [
+    {text:'Parent 732 marked itself a subreaper and started 733 (sh) and 739; 739 started 740. Everyone is alive.',
+     box:{a:'node-o',m:'node-o',g:'node-o',p:'node-o',i:'node-dash'}, st:{a:'S · running sh',m:'S · waiting on a pipe',g:'S · in sleep(1)',p:'subreaper · running',i:'used if no subreaper'}, e:{pa:1,pm:1,mg:1,pg:0,ia:0},
+     t:'Every process has exactly one parent', a:'PPid in /proc/PID/status names it, and only that parent may wait for it.', b:'In a container, PID 1 is whatever the image runs as its entrypoint (L06, L31).', cmd:'prctl(PR_SET_CHILD_SUBREAPER, 1) = 0'},
+    {text:'733 exits with status 3, and 732 does not call wait yet. 733 becomes a zombie.',
+     box:{a:'node-a',m:'node-o',g:'node-o',p:'node-o',i:'node-dash'}, st:{a:'Z · zombie, status 3',m:'S · waiting on a pipe',g:'S · in sleep(1)',p:'subreaper · not waiting',i:'used if no subreaper'}, e:{pa:1,pm:1,mg:1,pg:0,ia:0},
+     t:'733 exits and nobody waits: a zombie', a:'Its memory and descriptors are already freed; its PID, status and usage remain.', b:'Each zombie still holds one PID, and PIDs are what eventually run out.', cmd:'733     732 Z    [sh] <defunct>'},
+    {text:'kill -9 on the zombie returns success and changes nothing. There is no running code left to receive a signal.',
+     box:{a:'node-a',m:'node-o',g:'node-o',p:'node-o',i:'node-dash'}, st:{a:'Z · kill -9 changed nothing',m:'S · waiting on a pipe',g:'S · in sleep(1)',p:'subreaper · not waiting',i:'used if no subreaper'}, e:{pa:1,pm:1,mg:1,pg:0,ia:0},
+     t:'kill -9 on a zombie does nothing', a:'The process is already dead; a signal has nothing to act on.', b:'Only its parent can remove it, by calling wait. (Checked in a separate short run.)', cmd:'kill -9 <zombie> → returns 0;  ps still shows STAT Z'},
+    {text:'732 calls waitpid(733). It gets status 3, and the kernel frees the PID. The zombie is gone.',
+     box:{a:'node-dash',m:'node-o',g:'node-o',p:'node-o',i:'node-dash'}, st:{a:'reaped: gone',m:'S · waiting on a pipe',g:'S · in sleep(1)',p:'subreaper · reaped 733',i:'used if no subreaper'}, e:{pa:0,pm:1,mg:1,pg:0,ia:0},
+     t:'The parent waits and the zombie disappears', a:'wait4(733) returns status 3, then the PID is released.', b:'This is the only normal way out of the process table.', cmd:'reaped A    pid 733  exited, status 3'},
+    {text:'739 exits while its child 740 is still running. 740 is now an orphan, and the kernel reparents it to 732.',
+     box:{a:'node-dash',m:'node-a',g:'node-o',p:'node-o',i:'node-dash'}, st:{a:'reaped: gone',m:'Z · exited, not reaped yet',g:'S · PPid is now 732',p:'subreaper · adopts 740',i:'used if no subreaper'}, e:{pa:0,pm:1,mg:0,pg:1,ia:0},
+     t:'739 exits first: 740 is an orphan', a:'The kernel gives 740 the nearest subreaper above it as its parent: 732.', b:'Without a subreaper, 740 would go to PID 1 of its PID namespace.', cmd:'grandchild  pid 740  ppid 739  →  ppid 732'},
+    {text:'732 reaps 739, its own child, as usual. 740 keeps running; only its parent link changed.',
+     box:{a:'node-dash',m:'node-dash',g:'node-o',p:'node-o',i:'node-dash'}, st:{a:'reaped: gone',m:'reaped: gone',g:'S · in sleep(1)',p:'subreaper · reaped 739',i:'used if no subreaper'}, e:{pa:0,pm:0,mg:0,pg:1,ia:0},
+     t:'732 reaps the middle process', a:'739 was 732\'s child all along, so collecting it is ordinary.', b:'The grandchild now belongs to 732 as if 732 had forked it.', cmd:'reaped mid  pid 739  exited, status 0'},
+    {text:'740 exits, and its adoptive parent reaps it, a process 732 never forked itself.',
+     box:{a:'node-dash',m:'node-dash',g:'node-dash',p:'node-o',i:'node-dash'}, st:{a:'reaped: gone',m:'reaped: gone',g:'reaped by 732: gone',p:'subreaper · reaped 740',i:'used if no subreaper'}, e:{pa:0,pm:0,mg:0,pg:0,ia:0},
+     t:'740 exits; its adoptive parent reaps it', a:'A subreaper or init must wait for every child it adopts; that is its whole job.', b:'init and systemd do. A shell script running as PID 1 in a container may not (L06).', cmd:'reaped grc  pid 740  exited, status 0'},
+    {text:'The §00 restart: when a parent exits with zombie children, they are reparented like any orphan and reaped at once.',
+     box:{a:'node-a',m:'node-dash',g:'node-dash',p:'node-dash',i:'node-g'}, st:{a:'Z · adopted by PID 1',m:'',g:'',p:'exited (service restart)',i:'reaps what it adopts'}, e:{pa:0,pm:0,mg:0,pg:0,ia:1},
+     t:'Why restarting the leaky service "fixed" it', a:'The dead parent\'s zombies were handed to PID 1, which waited for each of them.', b:'The leak comes back as soon as the new copy starts children and never waits.', cmd:'the fix: wait for every child, or set SIGCHLD to SIG_IGN'}
+  ], function(index, s){
+    Object.keys(ZB).forEach(function(k){_g(ZB[k]).setAttribute('class',s.box[k]);});
+    _g('z-a-st').textContent=s.st.a; _g('z-m-st').textContent=s.st.m; _g('z-g-st').textContent=s.st.g;
+    _g('z-par-st').textContent=s.st.p; _g('z-init-st').textContent=s.st.i;
+    _g('z-e-pa').style.opacity=s.e.pa?'1':'.12'; _g('z-e-pm').style.opacity=s.e.pm?'1':'.12';
+    _g('z-e-mg').style.opacity=s.e.mg?'1':'.12'; _g('z-e-pg').style.opacity=s.e.pg?'1':'0'; _g('z-e-pg-t').style.opacity=s.e.pg?'1':'0'; _g('z-e-ia').style.opacity=s.e.ia?'1':'0';
+    _g('z-t').textContent=s.t; _g('z-1').textContent=s.a; _g('z-2').textContent=s.b; _g('z-cmd').textContent=s.cmd;
+  });
+</script></body></html>
