@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept 07 — CPU Scheduling: From Round Robin to EEVDF (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 1</div>
+<div class="brandtitle">CPU Scheduling: From Round Robin to EEVDF</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>The background job that wasn't</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>What a scheduler is judged on</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>Six classic policies ▸</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>Priorities &amp; MLFQ</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>How EEVDF picks ▸</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>Policies, nice &amp; pressure</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>Build: measure the scheduler</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">07</span><span>Concept &middot; Phase 1 &middot; OS &amp; Networking</span></div>
+<h1>CPU Scheduling: From Round Robin to EEVDF</h1><p class="lede">When more threads want to run than there are CPUs, the scheduler decides who runs next and for how long. This chapter judges the classic policies on response time and fairness, from first-come-first-served to the multi-level feedback queue, then shows how Linux actually decides: the EEVDF scheduler, the weights behind nice values, the real-time policies that bypass it, and the counters that tell you when your service is waiting for a CPU rather than using one.</p><div class="disclaimer"><strong>Original study chapter &middot; Concept.</strong> Kernel behaviour targets <strong>Linux 7.3.6 stable</strong> and <strong>6.18 LTS</strong> (6.18.65), checked on 30 November 2026 against kernel.org, the kernel's scheduler documentation, the man pages (man-pages 6.19) and the scheduler source itself: the nice-to-weight table in <code>core.c</code>, and the base slice, eligibility, deadline and slice-protection code in <code>fair.c</code> and <code>features.h</code>. The lab uses Debian 13 user space (GCC 14.2, glibc 2.41, Python 3.13.5, util-linux 2.41.5) in Docker Desktop's <code>6.10.14-linuxkit</code> kernel on 8 virtual CPUs; that kernel is older than the targets, and the chapter says where its numbers differ. Every listing and measurement comes from one run of the &sect;06 script; timings from a virtual machine show ratios, not numbers for your hardware. Contains <strong>five original SVG figures, two interactive</strong>. L05 covers context switches, L10 priority inversion, L31 cgroup CPU limits and throttling, and L33 profiling.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>The background job that was not in the background</h2>
+<p>A search team adds a nightly re-indexing job to the same eight-core hosts that serve its query API. The job is called &ldquo;background&rdquo; in every design document, and it runs eight worker threads flat out. The first night, API latency at the 99th percentile climbs from 15&nbsp;ms to over 200&nbsp;ms for the two hours the job runs. CPU is at 100%, which everyone expected; nobody expected the API to suffer, because surely the operating system favours the threads that serve users.</p>
+<p>It does not. To Linux's normal scheduler, an API thread and a re-index thread at the same nice value have the same <strong>weight</strong>, so each gets an equal share of a busy CPU. An API thread that needs more than that share, or needs it at a particular moment, waits in the <strong>run queue</strong> behind threads that will happily use every cycle they get. The lab reproduces it on one CPU: a service that needs 1.2&nbsp;ms of CPU every 2&nbsp;ms, sharing the CPU with two always-busy tasks, missed 76&ndash;81% of its deadlines and waited 2.4&ndash;3.1&nbsp;ms in the run queue per job. Start the same two tasks at nice 19 and it missed 7&ndash;9%, waiting 0.04&nbsp;ms per job.</p>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>Linux's normal scheduler divides CPU time in proportion to weight, which comes from the nice value, and among the tasks that are owed time it runs the one whose request is due soonest. A task that uses less than its share gets the CPU quickly; a task that needs more than its share gets it only if the competition weighs less. Only the real-time policies let one task always go first, and they can starve everything else.</strong></p></div>
+<p>To use that rule, you need the vocabulary schedulers are judged by, the classic policies that show the trade-offs most clearly, and then the mechanism Linux uses today. How the kernel switches from one thread to the next was L05; what a CPU quota in a container does to all of this is L31.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The yardsticks</div><h2>What a scheduler is judged on</h2>
+<p>A scheduler cannot be best at everything, so it helps to name what is being traded. Take one CPU and three jobs: A arrives at 0&nbsp;ms and needs 12&nbsp;ms of CPU, B arrives at 2&nbsp;ms and needs 4, C arrives at 4&nbsp;ms and needs 2. Think of A as a report, B as a heavier API call and C as a health check.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 320" role="img" aria-label="Static figure of the lesson's job set on a time axis from 0 to 18 milliseconds: A arrives at 0 needing 12 ms, B at 2 needing 4 ms, C at 4 needing 2 ms; under first-come-first-served, C first runs at 16 and finishes at 18, so its response time is 12 ms and its turnaround 14 ms; definitions of turnaround, response time, fairness and overhead follow">
+<g class="lbl-xs"><text x="120" y="22" text-anchor="middle">0</text><text x="180" y="22" text-anchor="middle">2</text><text x="240" y="22" text-anchor="middle">4</text><text x="300" y="22" text-anchor="middle">6</text><text x="360" y="22" text-anchor="middle">8</text><text x="420" y="22" text-anchor="middle">10</text><text x="480" y="22" text-anchor="middle">12</text><text x="540" y="22" text-anchor="middle">14</text><text x="600" y="22" text-anchor="middle">16</text><text x="660" y="22" text-anchor="middle">18 ms</text></g>
+<line x1="120" y1="28" x2="660" y2="28" stroke="#5A574E" stroke-width="1.2"/>
+<text class="lbl-sm" x="20" y="50">demand</text>
+<rect class="node-dash" x="120" y="38" width="360" height="18" rx="4"/><text class="lbl-xs" x="130" y="51">A · 12 ms, arrives 0</text>
+<rect class="node-dash" x="180" y="60" width="120" height="18" rx="4"/><text class="lbl-xs" x="186" y="73">B · 4 ms, at 2</text>
+<rect class="node-dash" x="240" y="82" width="60" height="18" rx="4"/><text class="lbl-xs" x="306" y="95">C · 2 ms, at 4</text>
+<text class="lbl-sm" x="20" y="132">FIFO</text>
+<rect x="120" y="118" width="360" height="24" fill="#4A7BA6"/><rect x="480" y="118" width="120" height="24" fill="#69B34C"/><rect x="600" y="118" width="60" height="24" fill="#C98A2B"/>
+<g class="lbl-xs" fill="#fff"><text x="300" y="134" text-anchor="middle" style="fill:#fff">A</text><text x="540" y="134" text-anchor="middle" style="fill:#fff">B</text><text x="630" y="134" text-anchor="middle" style="fill:#fff">C</text></g>
+<path class="flow-r" d="M240 150 V164 H600 V150"/><text class="lbl-xs t-rust" x="420" y="178" text-anchor="middle">C's response time: first run 16 − arrival 4 = 12 ms</text>
+<path class="flow-d" d="M240 186 V198 H660 V186"/><text class="lbl-xs t-blue" x="450" y="212" text-anchor="middle">C's turnaround: finish 18 − arrival 4 = 14 ms</text>
+<rect x="20" y="226" width="640" height="84" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="246"><tspan class="t-blue">turnaround</tspan>  finish − arrival: what a batch job or a request's total latency cares about</text>
+<text x="34" y="264"><tspan class="t-rust">response</tspan>    first run − arrival: what an interactive or latency-sensitive task feels</text>
+<text x="34" y="282"><tspan class="t-green">fairness</tspan>    whether each task gets the share it is entitled to, and nobody starves</text>
+<text x="34" y="300"><tspan class="t-violet">overhead</tspan>    switches and cold caches the policy causes: CPU time spent deciding, not working</text></g>
+</svg></div><figcaption>FIG. 1 — one job set, four yardsticks: a policy that helps one of them usually costs another.</figcaption></figure>
+<p>Two more measures matter on servers. <strong>Throughput</strong> is work finished per second, and it falls when the scheduler causes too many switches or keeps evicting each task's data from the caches. <strong>Tail latency</strong> is the response time of the slowest few percent of requests, and it is mostly made of time spent waiting for a CPU, which is why the lab measures run-queue wait directly.</p></section>
+
+<section id="s2"><div class="steptag"><b>02</b> Classic policies</div><h2>Six policies, one job set ▸</h2>
+<p>The lab's <code>sim.py</code> schedules the three jobs in 1&nbsp;ms ticks under six policies. Step through them and watch the two averages move in opposite directions.</p>
+<figure><div class="blueprint stepper" id="fig-policies"><svg viewBox="0 0 680 450" role="img" aria-label="Interactive comparison of six scheduling policies on the job set, from the lab's simulation: FIFO averages 13.33 ms turnaround and 7.33 ms response; SJF 12.67 and 6.67; preemptive shortest-time-to-completion 8.67 and 0.67; round robin with a 1 ms quantum 10.67 and 0.33 with 10 switches; round robin with 4 ms 10.00 and 2.00; a three-level feedback queue 12.33 and 0.00 with 9 switches">
+<text id="po-name" class="lbl t-blue" x="20" y="22"></text>
+<g class="lbl-xs"><text x="120" y="44" text-anchor="middle">0</text><text x="240" y="44" text-anchor="middle">4</text><text x="360" y="44" text-anchor="middle">8</text><text x="480" y="44" text-anchor="middle">12</text><text x="600" y="44" text-anchor="middle">16 ms</text></g>
+<line x1="120" y1="50" x2="660" y2="50" stroke="#5A574E" stroke-width="1.2"/>
+<g class="lbl-xs t-rust"><text x="120" y="64" text-anchor="middle">↓A</text><text x="180" y="64" text-anchor="middle">↓B</text><text x="240" y="64" text-anchor="middle">↓C</text></g>
+<text class="lbl-sm" x="20" y="90">runs</text>
+<rect x="120" y="72" width="540" height="30" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g id="po-gantt"></g>
+<rect id="po-hl" x="20" y="134" width="640" height="20" rx="4" fill="#ECE7F4" stroke="#6E59A5"/>
+<g class="lbl-xs"><text x="30" y="128">POLICY</text><text x="250" y="128">AVG TURNAROUND</text><text x="400" y="128">AVG RESPONSE</text><text x="530" y="128">SWITCHES</text></g>
+<g class="lbl-sm">
+<text id="po-r0a" x="30" y="148"></text><text id="po-r0b" x="250" y="148"></text><text id="po-r0c" x="400" y="148"></text><text id="po-r0d" x="530" y="148"></text>
+<text id="po-r1a" x="30" y="168"></text><text id="po-r1b" x="250" y="168"></text><text id="po-r1c" x="400" y="168"></text><text id="po-r1d" x="530" y="168"></text>
+<text id="po-r2a" x="30" y="188"></text><text id="po-r2b" x="250" y="188"></text><text id="po-r2c" x="400" y="188"></text><text id="po-r2d" x="530" y="188"></text>
+<text id="po-r3a" x="30" y="208"></text><text id="po-r3b" x="250" y="208"></text><text id="po-r3c" x="400" y="208"></text><text id="po-r3d" x="530" y="208"></text>
+<text id="po-r4a" x="30" y="228"></text><text id="po-r4b" x="250" y="228"></text><text id="po-r4c" x="400" y="228"></text><text id="po-r4d" x="530" y="228"></text>
+<text id="po-r5a" x="30" y="248"></text><text id="po-r5b" x="250" y="248"></text><text id="po-r5c" x="400" y="248"></text><text id="po-r5d" x="530" y="248"></text></g>
+<rect x="20" y="266" width="640" height="174" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="po-t" class="lbl" x="36" y="292"></text>
+<text id="po-1" class="lbl-sm" x="36" y="318"></text>
+<text id="po-2" class="lbl-sm" x="36" y="340"></text>
+<text id="po-3" class="lbl-sm" x="36" y="362"></text>
+<text class="lbl-xs" x="36" y="392">FROM sim.py</text>
+<text id="po-lab" class="wire-mono t-blue" x="36" y="414"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 2 — interactive: preemption buys response time; knowing job lengths buys turnaround; a smaller quantum buys response with switches.</figcaption></figure>
+<p>Three lessons come out of six lines. <strong>Preemption is what fixes response time</strong>: every non-preemptive policy made C wait for all of A. <strong>Knowing the future is what fixes turnaround</strong>: shortest-time-to-completion first (STCF) is the best possible policy for average turnaround, but it needs each job's remaining length, which a real kernel never has, and a steady stream of short jobs would starve A forever. And <strong>round robin trades turnaround for response</strong>, with the quantum as the dial: at 1&nbsp;ms C started 1&nbsp;ms after arriving but the CPU switched ten times; at 4&nbsp;ms there were three switches and C waited 4&nbsp;ms.</p>
+<div class="tradeoff"><table><thead><tr><th>Policy</th><th>Rule</th><th>Good at</th><th>Fails when</th></tr></thead><tbody>
+<tr><td>FIFO</td><td>Run jobs to completion in arrival order</td><td>Simplicity; minimal switching</td><td>A long job arrives first: everything behind it waits (the <strong>convoy effect</strong>)</td></tr>
+<tr><td>SJF</td><td>When the CPU is free, run the shortest waiting job</td><td>Turnaround, if all jobs arrive together</td><td>Jobs arrive while a long one runs; lengths are unknown</td></tr>
+<tr><td>STCF</td><td>Always run the job with the least remaining time, preempting</td><td>Optimal average turnaround</td><td>Lengths unknown; long jobs can starve</td></tr>
+<tr><td>Round robin</td><td>Run each ready job for one quantum, then the next</td><td>Response time and fairness without knowing lengths</td><td>Turnaround for everyone; very short quanta waste time switching</td></tr>
+<tr><td>MLFQ</td><td>Several RR queues by priority; learn each job's behaviour from how it uses its quantum (&sect;03)</td><td>Short and interactive jobs, without knowing lengths</td><td>Starvation and gaming unless boosted and accounted carefully</td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;How long should a time slice be?&rdquo; Long enough that switching is a small fraction of it: a switch costs about half a microsecond directly (L05) plus the cost of cold caches afterwards, so millisecond-scale slices keep overhead around a percent. Short enough that a waiting task does not notice: with <em>n</em> runnable tasks, a newcomer may wait roughly <em>n</em> slices. Linux's normal scheduler requests 2.8&nbsp;ms slices on machines with eight or more CPUs in 6.18 and 7.3, and its round-robin real-time policy uses 100&nbsp;ms, which the lab read from <code>kernel.sched_rr_timeslice_ms</code>.</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> Learning from behaviour</div><h2>Priorities, and the queue that learns them</h2>
+<p>A <strong>priority</strong> scheduler always runs the highest-priority ready task. It is the simplest way to make important work go first, and it has two classic failures: low-priority work can <strong>starve</strong> forever, and a low-priority task holding a lock that a high-priority task needs can block it indefinitely (<strong>priority inversion</strong>, L10). It also needs someone to assign the priorities. The <strong>multi-level feedback queue</strong> (MLFQ) assigns them automatically by watching each job: a job that uses its whole quantum is probably CPU-bound and is moved down; a job that gives up the CPU early, because it blocked on I/O, keeps its high priority.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 320" role="img" aria-label="Static diagram of a three-level feedback queue as simulated in the lab: Q0 with a 1 ms quantum, Q1 with 2 ms and Q2 with 4 ms; new jobs enter Q0; a job that uses its whole quantum moves down one level; a job that blocks early stays; the scheduler always runs the highest non-empty queue, round robin within it; a periodic boost moves every job back to the top to prevent starvation; and the gaming problem, solved by charging total time used at a level">
+<text class="lbl-xs" x="20" y="22">ALWAYS RUN THE HIGHEST NON-EMPTY QUEUE · ROUND ROBIN WITHIN IT</text>
+<rect class="node-g" x="120" y="36" width="380" height="44" rx="8"/><text class="lbl" x="20" y="56">Q0</text><text class="lbl-xs" x="20" y="72">quantum 1 ms</text>
+<rect class="node-a" x="120" y="96" width="380" height="44" rx="8"/><text class="lbl" x="20" y="116">Q1</text><text class="lbl-xs" x="20" y="132">quantum 2 ms</text>
+<rect class="node-r" x="120" y="156" width="380" height="44" rx="8"/><text class="lbl" x="20" y="176">Q2</text><text class="lbl-xs" x="20" y="192">quantum 4 ms</text>
+<g class="lbl-xs"><rect class="node" x="132" y="46" width="70" height="24" rx="5"/><text x="167" y="62" text-anchor="middle">C (new)</text>
+<rect class="node" x="132" y="106" width="70" height="24" rx="5"/><text x="167" y="122" text-anchor="middle">B</text>
+<rect class="node" x="132" y="166" width="70" height="24" rx="5"/><text x="167" y="182" text-anchor="middle">A</text>
+<text x="220" y="62">interactive jobs live here</text><text x="220" y="122">used a whole quantum once</text><text x="220" y="182">CPU-bound jobs sink here</text></g>
+<path class="flow" d="M520 40 H560" marker-end="url(#arrow)"/><text class="lbl-xs" x="566" y="44">new job enters</text><text class="lbl-xs" x="566" y="58">at the top</text>
+<path class="flow-r" d="M510 70 C540 80 540 96 512 106" marker-end="url(#arrow-r)"/><text class="lbl-xs t-rust" x="548" y="92">used whole</text><text class="lbl-xs t-rust" x="548" y="104">quantum: down</text>
+<path class="flow-r" d="M510 130 C540 140 540 156 512 166" marker-end="url(#arrow-r)"/>
+<path class="flow-g" d="M100 186 C70 170 70 70 112 56" marker-end="url(#arrow-g)"/><text class="lbl-xs t-green" x="40" y="236">boost every S ms:</text><text class="lbl-xs t-green" x="40" y="250">all jobs to the top</text>
+<rect x="190" y="214" width="470" height="102" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="204" y="236" class="t-rust">WHAT CAN GO WRONG, AND THE FIX</text>
+<text x="204" y="256">Starvation: a stream of interactive jobs keeps Q2 waiting → periodic boost</text>
+<text x="204" y="274">Gaming: block just before the quantum ends to stay on top → charge total</text>
+<text x="204" y="288">  time used at a level, not each burst</text>
+<text x="204" y="304">Phase change: a job turns interactive later → the boost lets it climb back</text></g>
+</svg></div><figcaption>FIG. 3 — MLFQ infers priority from behaviour: use your whole quantum and you sink; block early and you stay near the top.</figcaption></figure>
+<p>In the simulation, MLFQ gave every job a response time of zero, because each new job entered the top queue and preempted A at once. It paid in turnaround: B used its first quanta in full, sank to the bottom queue, and took 13&nbsp;ms from arrival to completion, against 6 under round robin with a 4&nbsp;ms quantum. That is the bargain priority-based schedulers make: excellent treatment of whatever looks interactive, guesswork for everything else, and a pile of tuning parameters (number of queues, quanta, boost interval) that interact.</p>
+<p>Linux took a different road. Its O(1) scheduler of the early 2.6 kernels used heuristics of this kind to detect interactive tasks. In 2.6.23 (2007) it was replaced by the <strong>Completely Fair Scheduler</strong>, which dropped the guessing and simply shared CPU time in proportion to weight. Since 6.6 that fair class picks tasks with <strong>EEVDF</strong>, and 6.12 completed the transition. The next section is how it works.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;How does MLFQ avoid starving CPU-bound jobs?&rdquo; With a periodic priority boost that moves every job back to the top queue, so the bottom gets some CPU every boost interval. Then they ask about gaming: a job that sleeps for a moment just before its quantum expires would stay at the top forever if each burst were judged separately, so a robust MLFQ charges the total time a job has used at a level and demotes it once that allotment is spent, however it was split up.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> Linux today</div><h2>How EEVDF picks the next task ▸</h2>
+<p>EEVDF stands for <strong>Earliest Eligible Virtual Deadline First</strong>. It keeps CFS's central idea of sharing CPU in proportion to weight, and adds a rule for <em>when</em> each task gets its share. Four quantities describe every runnable task in the fair class:</p>
+<ul>
+<li><strong>Virtual runtime</strong> <code>v</code>: the CPU time a task has received, scaled by 1024 divided by its weight. A nice-0 task's <code>v</code> advances one millisecond per millisecond of CPU; a nice-5 task (weight 335) advances about three times faster, so it uses up its share sooner.</li>
+<li><strong>Average virtual time</strong> <code>V</code>: the weight-weighted average of every runnable task's <code>v</code>, the point where a perfectly fair CPU would have kept everyone.</li>
+<li><strong>Lag</strong>: how far a task is behind <code>V</code>, converted back to real time. Positive lag means the task is owed CPU time; negative lag means it has had more than its share. The lags of all runnable tasks always sum to zero. A task is <strong>eligible</strong> only if its lag is zero or positive.</li>
+<li><strong>Virtual deadline</strong> <code>vd = v + slice &times; 1024 / weight</code>: when the task's current request, one slice of CPU, is due. Among eligible tasks, the one with the earliest virtual deadline runs.</li>
+</ul>
+<p>Step through three CPU-bound tasks on one CPU, computed with exactly those formulas: A and B at nice 0, C at nice 5, and a 3&nbsp;ms slice.</p>
+<figure><div class="blueprint stepper" id="fig-eevdf"><svg viewBox="0 0 680 470" role="img" aria-label="Interactive EEVDF walk-through for three CPU-bound tasks on one CPU: A and B at nice 0 with weight 1024, C at nice 5 with weight 335, slice 3 ms. Each step shows every task's virtual runtime, virtual deadline and lag against the weighted average V, which tasks are eligible, and which runs next; C runs at 6 ms because A and B are briefly ineligible, and over 30 ms A, B and C receive 12, 12 and 6 ms, converging on the 43, 43 and 14 percent their weights imply">
+<text class="lbl-xs" x="20" y="43">who ran</text>
+<g class="lbl-xs"><text x="120" y="22" text-anchor="middle">0</text><text x="270" y="22" text-anchor="middle">10</text><text x="420" y="22" text-anchor="middle">20</text><text x="570" y="22" text-anchor="middle">30 ms</text></g>
+<rect x="120" y="28" width="540" height="22" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g id="ev-gantt"></g>
+<text class="lbl-xs" x="20" y="80">VIRTUAL TIME</text>
+<line x1="120" y1="86" x2="640" y2="86" stroke="#5A574E" stroke-width="1.2"/>
+<g class="lbl-xs"><text x="120" y="78" text-anchor="middle">0</text><text x="250" y="78" text-anchor="middle">5</text><text x="380" y="78" text-anchor="middle">10</text><text x="510" y="78" text-anchor="middle">15</text><text x="640" y="78" text-anchor="middle">20</text></g>
+<path id="ev-V" d="M120 88 V262" stroke="#6E59A5" stroke-width="2" stroke-dasharray="4 3"/>
+<text id="ev-Vt" class="lbl-xs t-violet" x="124" y="100"></text>
+<text class="lbl" x="20" y="124">A</text><text class="lbl-xs" x="36" y="124">nice 0</text><text class="lbl-xs" x="20" y="138">w 1024</text>
+<text class="lbl" x="20" y="184">B</text><text class="lbl-xs" x="36" y="184">nice 0</text><text class="lbl-xs" x="20" y="198">w 1024</text>
+<text class="lbl" x="20" y="244">C</text><text class="lbl-xs" x="36" y="244">nice 5</text><text class="lbl-xs" x="20" y="258">w 335</text>
+<rect id="ev-rA" class="node-b" x="120" y="110" width="78" height="18" rx="4"/><circle id="ev-cA" cx="120" cy="119" r="6" fill="#1F4E79"/><text id="ev-tA" class="lbl-xs" x="126" y="146"></text>
+<rect id="ev-rB" class="node-g" x="120" y="170" width="78" height="18" rx="4"/><circle id="ev-cB" cx="120" cy="179" r="6" fill="#3f7a2e"/><text id="ev-tB" class="lbl-xs" x="126" y="206"></text>
+<rect id="ev-rC" class="node-a" x="120" y="230" width="238" height="18" rx="4"/><circle id="ev-cC" cx="120" cy="239" r="6" fill="#9a6515"/><text id="ev-tC" class="lbl-xs" x="126" y="266"></text>
+<rect x="20" y="280" width="640" height="180" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="ev-t" class="lbl" x="36" y="306"></text>
+<text id="ev-1" class="lbl-sm" x="36" y="332"></text>
+<text id="ev-2" class="lbl-sm" x="36" y="354"></text>
+<text id="ev-3" class="lbl-sm" x="36" y="376"></text>
+<text class="lbl-xs" x="36" y="408">BAR = request from v (dot) to deadline vd · DASHED = not eligible (v &gt; V) · PURPLE LINE = V</text>
+<text id="ev-4" class="lbl-xs t-rust" x="36" y="432"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 4 — interactive: eligibility enforces the share, the deadline picks among the owed; a low weight means long requests, not no turn.</figcaption></figure>
+<p>The weight comes from the nice value through a fixed table in the kernel, <code>sched_prio_to_weight</code>: nice 0 is 1024, and each step multiplies or divides by about 1.25, from 88,761 at nice &minus;20 to 15 at nice 19. <code>SCHED_IDLE</code> tasks weigh 3. Because only ratios matter, nice is <em>relative</em>: the lab measured 75.3% against 24.7% for nice 0 against nice 5, and exactly the same split for nice 5 against nice 10. One step of nice moved the split from 50/50 to 55.6/44.4.</p>
+<div class="tradeoff"><table><thead><tr><th>Mechanism</th><th>In the kernel today</th><th>What it means for you</th></tr></thead><tbody>
+<tr><td>Base slice</td><td>0.70&nbsp;ms &times; (1 + log<sub>2</sub> of the CPU count, counted up to 8): 2.8&nbsp;ms on 8 or more CPUs. Kernels up to 6.12, including the lab's 6.10, used 0.75&nbsp;ms, so 3&nbsp;ms</td><td>How long a CPU-bound task may run before the next eligible task gets its turn</td></tr>
+<tr><td>Slice protection (<code>RUN_TO_PARITY</code>)</td><td>Once picked, a task keeps the CPU until it has used its slice or reached zero lag, even if a task with an earlier deadline wakes</td><td>A waking task can wait up to one slice behind an equal-weight hog; the lab's light service, needing 0.2&nbsp;ms of CPU, took 1.00&nbsp;ms at the median and 6.00&nbsp;ms at p99, the length of two 3&nbsp;ms slices</td></tr>
+<tr><td>Custom slices</td><td><code>sched_setattr()</code> with <code>sched_runtime</code> requests a slice for a normal task, clamped to 0.1&ndash;100&nbsp;ms; a waking task with a shorter slice may cut a protected slice short (<code>PREEMPT_SHORT</code>)</td><td>Latency is a separate knob from share: a short slice gets you on the CPU sooner without taking more CPU in total</td></tr>
+<tr><td>Sleepers</td><td>A task keeps its lag while it sleeps, and negative lag decays only as virtual time passes (deferred dequeue)</td><td>Sleeping briefly does not launder an overdraft, so a task cannot game its way ahead the way MLFQ allows</td></tr>
+</tbody></table></div>
+<p>That separation explains the lab's most surprising line. A service at nice &minus;10, weight 9,548 against two nice-0 hogs, is entitled to 82% of the CPU and needed only 60%, yet it still missed 29&ndash;30% of its 2&nbsp;ms deadlines and waited about 0.25&nbsp;ms per job. Its weight guaranteed the <em>amount</em>; it did nothing about the hog's protected slice when a job arrived. A real-time policy did, because it preempts normal tasks at once: 0&ndash;4% missed, 0.005&nbsp;ms of waiting. On a current kernel a shorter requested slice would attack the same problem without real-time privileges; the lab's 6.10 kernel predates that interface, so the chapter cites the source rather than a measurement.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;What changed from CFS to EEVDF?&rdquo; CFS always ran the task with the smallest virtual runtime and relied on heuristics to give waking tasks a head start, so share and latency were tangled together. EEVDF keeps the same proportional share but chooses among <em>eligible</em> tasks by <em>virtual deadline</em>, so a task's weight decides how much CPU it gets and its slice decides how soon it gets it. The follow-up is usually sched_ext, merged in 6.12: a loaded BPF program can schedule normal tasks in place of EEVDF, either all of them or only those that opt in, which is how teams experiment with custom policies without patching the kernel.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> Use it</div><h2>Policies, nice values and the signs of CPU pressure</h2>
+<p>EEVDF is one of several <strong>scheduling classes</strong>. When a CPU needs a task, the kernel asks the classes in a fixed order and takes the first runnable task it finds, so a task in a higher class always runs before any task in a lower one, whatever their weights.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 330" role="img" aria-label="Static figure: on the left, Linux's scheduling classes from highest to lowest: stop, deadline (SCHED_DEADLINE), real-time (SCHED_FIFO and SCHED_RR, priorities 1 to 99), fair (EEVDF: SCHED_NORMAL, SCHED_BATCH, SCHED_IDLE), ext (sched_ext BPF schedulers), and the idle task; on the right, the lab's measured CPU shares: nice 0 against nice 5 gets 75.3 and 24.7 percent, nice 0 against nice 19 98.5 and 1.5, two SCHED_FIFO tasks at equal priority 97.5 and 0 with a normal task kept at 2.5, and two SCHED_RR tasks 49.9 and 47.6 with the normal task at 2.5">
+<text class="lbl-xs" x="20" y="20">CLASSES, HIGHEST FIRST</text>
+<g class="lbl-xs">
+<rect class="node" x="20" y="28" width="250" height="32" rx="6"/><text x="32" y="48">stop · per-CPU kernel work (migration)</text>
+<rect class="node-v" x="20" y="66" width="250" height="32" rx="6"/><text x="32" y="86">deadline · SCHED_DEADLINE</text>
+<rect class="node-r" x="20" y="104" width="250" height="44" rx="6"/><text x="32" y="122">real-time · SCHED_FIFO, SCHED_RR</text><text x="32" y="138">static priority 1 (low) to 99 (high)</text>
+<rect class="node-g" x="20" y="154" width="250" height="56" rx="6"/><text x="32" y="172">fair · EEVDF, by weight</text><text x="32" y="188">SCHED_NORMAL (nice −20..19),</text><text x="32" y="202">SCHED_BATCH, SCHED_IDLE (w 3)</text>
+<rect class="node-dash" x="20" y="216" width="250" height="32" rx="6"/><text x="32" y="236">ext · sched_ext BPF scheduler</text>
+<rect class="node" x="20" y="254" width="250" height="32" rx="6"/><text x="32" y="274">idle · runs when nothing else can</text></g>
+<path class="flow" d="M280 40 V276" marker-end="url(#arrow)"/><text class="lbl-xs t-blue" x="288" y="160" transform="rotate(90 288 160)" text-anchor="middle">asked in this order</text>
+<text class="lbl-xs" x="320" y="20">MEASURED SHARE OF ONE BUSY CPU (§06)</text>
+<g class="lbl-xs">
+<text x="320" y="44">nice 0 vs nice 5</text><rect x="320" y="50" width="256" height="14" fill="#4A7BA6"/><rect x="576" y="50" width="84" height="14" fill="#86A05A"/><text x="324" y="61" style="fill:#fff">75.3%</text><text x="580" y="61" style="fill:#fff">24.7%</text>
+<text x="320" y="86">nice 0 vs nice 19</text><rect x="320" y="92" width="335" height="14" fill="#4A7BA6"/><rect x="655" y="92" width="5" height="14" fill="#86A05A"/><text x="324" y="103" style="fill:#fff">98.5%</text><text x="600" y="120">1.5% →</text>
+<text x="320" y="146">FIFO 10, FIFO 10, normal</text><rect x="320" y="152" width="332" height="14" fill="#B0532F"/><rect x="652" y="152" width="8" height="14" fill="#69B34C"/><text x="324" y="163" style="fill:#fff">97.5% · the second FIFO task: 0%</text><text x="574" y="180">2.5% normal →</text>
+<text x="320" y="206">RR 10, RR 10, normal</text><rect x="320" y="212" width="170" height="14" fill="#B0532F"/><rect x="490" y="212" width="162" height="14" fill="#C98A2B"/><rect x="652" y="212" width="8" height="14" fill="#69B34C"/><text x="324" y="223" style="fill:#fff">49.9%</text><text x="494" y="223" style="fill:#fff">47.6%</text><text x="574" y="240">2.5% normal →</text></g>
+<rect x="320" y="256" width="340" height="64" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="332" y="274">Real-time tasks starve normal ones except for</text><text x="332" y="290">a 5% reserve: sched_rt_runtime_us 950000 of</text><text x="332" y="306">1000000, and a 50 ms/s fair server today.</text></g>
+</svg></div><figcaption>FIG. 5 — the class decides first, weight second: within the fair class shares follow nice; a real-time task simply goes first.</figcaption></figure>
+<div class="tradeoff"><table><thead><tr><th>Tool</th><th>Effect</th><th>Use it for</th></tr></thead><tbody>
+<tr><td><code>nice -n 19 CMD</code>, <code>renice</code></td><td>Lower weight in the fair class; raising priority (negative nice) needs <code>CAP_SYS_NICE</code> or <code>RLIMIT_NICE</code></td><td>Batch jobs, backups, compression and builds that share hosts with services</td></tr>
+<tr><td><code>chrt -i 0 CMD</code> (<code>SCHED_IDLE</code>)</td><td>Weight 3: runs only on otherwise spare CPU time; allowed without privileges</td><td>Truly opportunistic work such as pre-computation and cache warming</td></tr>
+<tr><td><code>chrt -b 0 CMD</code> (<code>SCHED_BATCH</code>)</td><td>Normal weight, but treated as CPU-bound with a small wakeup penalty</td><td>Throughput jobs that should not preempt others on wakeup</td></tr>
+<tr><td><code>chrt -f 10 CMD</code> / <code>chrt -r 10 CMD</code></td><td>Real-time FIFO or round robin: always ahead of every normal task; FIFO never yields to an equal priority</td><td>Audio, control loops, latency-critical daemons, carefully, with bounded CPU use</td></tr>
+<tr><td><code>SCHED_DEADLINE</code></td><td>Runtime, deadline and period in nanoseconds, with an admission test</td><td>Periodic work with a known budget</td></tr>
+<tr><td>cgroup <code>cpu.weight</code> and <code>cpu.max</code></td><td>Weight and hard quota for a whole group of tasks, such as a container</td><td>Kubernetes requests and limits (L31)</td></tr>
+<tr><td><code>taskset</code>, cpusets</td><td>Restrict which CPUs a task may use</td><td>Isolating noisy neighbours, keeping caches warm</td></tr>
+</tbody></table></div>
+<p>Two caveats from <code>sched(7)</code> matter on real machines. Nice is per thread on Linux, so renicing a process changes only the threads it applies to. And nice only competes within a <strong>task group</strong>: with autogrouping enabled, which it was on the lab's kernel, each session gets its own group, and in containers each cgroup does, so a nice-19 job in one group still gets that group's full share against another group.</p>
+<h3>Is my service waiting for a CPU?</h3>
+<p>High CPU utilisation is not the problem by itself; tasks <em>waiting</em> for a CPU are. Three places show it directly. The run-queue column <code>r</code> in <code>vmstat</code> counts runnable tasks; persistently more than the CPU count means waiting. The second field of <code>/proc/PID/schedstat</code> is the nanoseconds that task has spent runnable but not running, which is what the lab's service reported per job. And pressure stall information gives the share of time in which some task was waiting: in the lab, three busy tasks in a one-CPU container raised the cgroup's <code>cpu.pressure</code> total by 10.81&nbsp;s in 11 seconds, so something was waiting 98% of the time, while its ten-second average was still climbing at 62.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;CPU is at 70% but latency is bad. Can the CPU still be the problem?&rdquo; Yes. Utilisation averages over time and over CPUs, while latency is decided at the moment a request becomes runnable. Bursts, a few hot CPUs, a cgroup quota (L31) or a real-time task can make requests wait while the average looks fine. Measure waiting, not usage: run-queue wait from <code>schedstat</code>, <code>cpu.pressure</code>, and off-CPU profiles (L33). Then fix by weight (nice the batch work), by placement (separate CPUs or hosts), or by capacity.</p></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> Build</div><h2>Measure what the scheduler gives each task</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Docker · Debian 13 · GCC 14.2 · Python 3.13</span></div><div class="wbody">
+<div class="wname">A policy simulation and six measurements on one CPU</div><p class="wprompt"><code>sim.py</code> schedules the chapter's three jobs under six policies. <code>share.c</code> pins CPU-bound tasks to one CPU, each with its own nice value or policy, and reports the CPU each received. <code>periodic.c</code> is a service that needs a fixed amount of CPU every 2&nbsp;ms, run against busy neighbours; it reports response times, missed periods and run-queue wait from <code>/proc/self/schedstat</code>. <code>l07-lab.sh</code> runs everything in containers with <code>CAP_SYS_NICE</code>, so it may raise priorities.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running: the CPU split for nice 0 against 1, 5 and 19; what the second of two equal-priority FIFO tasks gets; and which service setups miss more than half their deadlines.</p></div><div class="ws"><span class="wsk">2 · Run</span><p>Put the six files in one folder and run <code>sh l07-lab.sh</code>. It takes about five minutes, mostly in experiment 5, which repeats every case three times.</p></div><div class="ws"><span class="wsk">3 · Explain each line</span><p>Name the rule behind each result: weight ratio, class order, slice protection, or the cost of an idle virtual CPU.</p></div></div>
+<p class="codetag">python 3.13 · sim.py</p>
+<pre class="code"><code>"""Five scheduling policies on one CPU, one job set, 1 ms ticks: who runs when, and what it costs each job."""
+JOBS = {"A": (0, 12), "B": (2, 4), "C": (4, 2)}        # name: (arrival ms, CPU ms needed)
+
+def simulate(policy, quantum=None):
+    left = {j: need for j, (_, need) in JOBS.items()}
+    queue, timeline, first, done = [], "", {}, {}
+    current, used = None, 0                              # running job and ms used of its quantum
+    level, levels = {}, [1, 2, 4]                        # MLFQ: three queues, quanta 1, 2 and 4 ms
+    t = 0
+    while len(done) &lt; len(JOBS):
+        for j, (arr, _) in JOBS.items():                 # arrivals join the tail of the queue
+            if arr == t:
+                queue.append(j); level[j] = 0
+        ready = [j for j in queue if left[j] &gt; 0]
+        if policy == "FIFO" or policy == "SJF":
+            if current is None or left[current] == 0:
+                pool = sorted(ready, key=lambda j: JOBS[j][0]) if policy == "FIFO" else sorted(ready, key=lambda j: (JOBS[j][1], JOBS[j][0]))
+                current = pool[0] if pool else None
+        elif policy == "STCF":                           # shortest remaining time, preemptive; ties keep the runner
+            pool = sorted(ready, key=lambda j: (left[j], j != current))
+            current = pool[0] if pool else None
+        elif policy.startswith("RR"):
+            if current is not None and (left[current] == 0 or used == quantum):
+                queue.remove(current)
+                if left[current] &gt; 0:
+                    queue.append(current)                # back to the tail, after any new arrival
+                current = None
+            if current is None:
+                ready = [j for j in queue if left[j] &gt; 0]
+                current, used = (ready[0] if ready else None), 0
+        elif policy == "MLFQ":
+            if current is not None and left[current] &gt; 0 and used == levels[level[current]]:
+                level[current] = min(level[current] + 1, 2)   # used its whole quantum: move down
+                queue.remove(current); queue.append(current); current = None
+            if current is not None and left[current] == 0:
+                current = None
+            ready = [j for j in queue if left[j] &gt; 0]
+            if ready:
+                top = min(level[j] for j in ready)
+                if current is None or level[current] &gt; top:   # a job in a higher queue preempts
+                    current, used = [j for j in ready if level[j] == top][0], 0
+        if current is None:
+            timeline += "."; t += 1; continue
+        first.setdefault(current, t)
+        timeline += current; left[current] -= 1; used += 1; t += 1
+        if left[current] == 0:
+            done[current] = t
+    turn = {j: done[j] - JOBS[j][0] for j in JOBS}
+    resp = {j: first[j] - JOBS[j][0] for j in JOBS}
+    switches = sum(1 for a, b in zip(timeline, timeline[1:]) if a != b and "." not in (a, b))
+    print(f"{policy:6} {timeline:20} switches {switches:&gt;2}  turnaround A{turn['A']:&gt;3} B{turn['B']:&gt;3} C{turn['C']:&gt;3} avg {sum(turn.values())/3:5.2f}"
+          f"   response A{resp['A']:&gt;3} B{resp['B']:&gt;3} C{resp['C']:&gt;3} avg {sum(resp.values())/3:5.2f}")
+
+print("jobs (arrival ms, CPU ms):", JOBS)
+for p, q in [("FIFO", None), ("SJF", None), ("STCF", None), ("RR q=1", 1), ("RR q=4", 4), ("MLFQ", None)]:
+    simulate(p, q)</code></pre>
+<p class="codetag">C11 · common.h</p>
+<pre class="code"><code>/* common.h: parse a scheduling spec and apply it to the calling process. */
+#define _GNU_SOURCE
+#include &lt;errno.h&gt;
+#include &lt;sched.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/resource.h&gt;
+#include &lt;time.h&gt;
+#include &lt;unistd.h&gt;
+
+/* Linux's nice-to-weight table (kernel/sched/core.c), nice -20 .. 19; SCHED_IDLE weighs 3. */
+static const int weight[40] = {
+    88761, 71755, 56483, 46273, 36291, 29154, 23254, 18705, 14949, 11916,
+     9548,  7620,  6100,  4904,  3906,  3121,  2501,  1991,  1586,  1277,
+     1024,   820,   655,   526,   423,   335,   272,   215,   172,   137,
+      110,    87,    70,    56,    45,    36,    29,    23,    18,    15};
+
+static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &amp;t); return t.tv_sec + t.tv_nsec / 1e9; }
+
+static void pin(int cpu) {
+    cpu_set_t set; CPU_ZERO(&amp;set); CPU_SET(cpu, &amp;set);
+    if (sched_setaffinity(0, sizeof set, &amp;set)) { perror("sched_setaffinity"); exit(1); }
+}
+
+/* spec: nice:N | idle | batch | fifo:P | rr:P. Returns the fair weight, or 0 for a real-time policy. */
+static int apply(const char *spec) {
+    struct sched_param sp = {0};
+    int n = 0;
+    if (sscanf(spec, "nice:%d", &amp;n) == 1) {
+        if (setpriority(PRIO_PROCESS, 0, n)) { perror("setpriority"); exit(1); }
+        return weight[n + 20];
+    }
+    if (!strcmp(spec, "idle")) { if (sched_setscheduler(0, SCHED_IDLE, &amp;sp)) { perror("SCHED_IDLE"); exit(1); } return 3; }
+    if (!strcmp(spec, "batch")) { if (sched_setscheduler(0, SCHED_BATCH, &amp;sp)) { perror("SCHED_BATCH"); exit(1); } return 1024; }
+    int policy = !strncmp(spec, "fifo:", 5) ? SCHED_FIFO : !strncmp(spec, "rr:", 3) ? SCHED_RR : -1;
+    if (policy &lt; 0) { fprintf(stderr, "bad spec %s\n", spec); exit(1); }
+    sp.sched_priority = atoi(strchr(spec, ':') + 1);
+    if (sched_setscheduler(0, policy, &amp;sp)) { perror("sched_setscheduler"); exit(1); }
+    return 0;
+}</code></pre>
+<p class="codetag">C11 · share.c</p>
+<pre class="code"><code><span class="cm">/* share.c: CPU-bound tasks pinned to one CPU, each with its own policy: who gets how much CPU? */</span>
+#include "common.h"
+#include &lt;sys/wait.h&gt;
+
+int main(int argc, char **argv) {
+    if (argc &lt; 4) { fprintf(stderr, "usage: share SECONDS CPU SPEC...\n"); return 1; }
+    double secs = atof(argv[1]); int cpu = atoi(argv[2]), n = argc - 3;
+    int go[2]; if (pipe(go)) return 1;
+    pid_t pid[16]; int w[16], fair_total = 0, all_fair = 1;
+    double end = now_s() + 0.2 + secs;                                   <span class="cm">/* one deadline for everybody */</span>
+    for (int i = 0; i &lt; n; i++) {
+        const char *s = argv[3 + i];
+        w[i] = (!strncmp(s, "nice:", 5)) ? weight[atoi(s + 5) + 20] : !strcmp(s, "idle") ? 3 : !strcmp(s, "batch") ? 1024 : 0;
+        if (w[i]) fair_total += w[i]; else all_fair = 0;
+        if ((pid[i] = fork()) == 0) {
+            pin(cpu); apply(s);
+            char c; close(go[1]); if (read(go[0], &amp;c, 1) &lt; 0) _exit(1);   <span class="cm">/* start together */</span>
+            while (now_s() &lt; end) { }                                    <span class="cm">/* never blocks */</span>
+            _exit(0);
+        }
+    }
+    close(go[0]); usleep(200000); close(go[1]);                          <span class="cm">/* EOF releases every child */</span>
+    double total = 0, cpu_s[16]; long inv[16];
+    for (int i = 0; i &lt; n; i++) {
+        struct rusage r; wait4(pid[i], NULL, 0, &amp;r);
+        cpu_s[i] = r.ru_utime.tv_sec + r.ru_utime.tv_usec / 1e6 + r.ru_stime.tv_sec + r.ru_stime.tv_usec / 1e6;
+        inv[i] = r.ru_nivcsw; total += cpu_s[i];
+    }
+    for (int i = 0; i &lt; n; i++) {
+        printf("  %-8s", argv[3 + i]);
+        if (all_fair) printf(" weight %5d  predicted %5.1f%%", w[i], 100.0 * w[i] / fair_total);
+        printf("  got %5.2f s CPU = %5.1f%%  (%ld involuntary switches)\n", cpu_s[i], 100 * cpu_s[i] / total, inv[i]);
+    }
+    return 0;
+}</code></pre>
+<p class="codetag">C11 · periodic.c</p>
+<pre class="code"><code>/* periodic.c: a service that must do WORK ms of CPU every PERIOD ms, on a CPU shared with CPU-bound hogs.
+   How long does each piece of work take from its release, and how often does it miss its period? */
+#include "common.h"
+#include &lt;signal.h&gt;
+#include &lt;sys/prctl.h&gt;
+#include &lt;sys/wait.h&gt;
+
+static int cmp(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x &gt; y) - (x &lt; y); }
+static double cpu_ms(void) { struct timespec t; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &amp;t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
+static void schedstat(double *wait_ns, long *slices) {   <span class="cm">/* field 2: ns spent runnable but waiting for this CPU */</span>
+    double run; FILE *f = fopen("/proc/self/schedstat", "r");
+    if (!f || fscanf(f, "%lf %lf %ld", &amp;run, wait_ns, slices) != 3) { perror("schedstat"); exit(1); }
+    fclose(f);
+}
+
+int main(int argc, char **argv) {
+    if (argc &lt; 6) { fprintf(stderr, "usage: periodic CPU SECONDS WORK_MS PERIOD_MS SERVICE-SPEC [HOG-SPEC...]\n"); return 1; }
+    int cpu = atoi(argv[1]), hogs = argc - 6; double secs = atof(argv[2]), work = atof(argv[3]), period = atof(argv[4]);
+    pid_t pid[16];
+    for (int i = 0; i &lt; hogs; i++)
+        if ((pid[i] = fork()) == 0) { pin(cpu); apply(argv[6 + i]); for (;;) { } }
+    pin(cpu); apply(argv[5]);
+    prctl(PR_SET_TIMERSLACK, 1UL);
+    usleep(300000);
+    int max = (int)(secs * 1000 / period) + 10, k = 0, missed = 0; double *resp = malloc(sizeof(double) * max);
+    double w0, w1; long s0, s1; schedstat(&amp;w0, &amp;s0);
+    struct timespec rel; clock_gettime(CLOCK_MONOTONIC, &amp;rel);
+    double end = now_s() + secs;
+    while (now_s() &lt; end &amp;&amp; k &lt; max) {
+        long add = (long)(period * 1e6);
+        rel.tv_nsec += add % 1000000000; rel.tv_sec += add / 1000000000;
+        if (rel.tv_nsec &gt;= 1000000000) { rel.tv_nsec -= 1000000000; rel.tv_sec++; }
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &amp;rel, NULL);       <span class="cm">/* wait for the next release */</span>
+        double c0 = cpu_ms(); while (cpu_ms() - c0 &lt; work) { }             <span class="cm">/* WORK ms of real CPU time */</span>
+        struct timespec t; clock_gettime(CLOCK_MONOTONIC, &amp;t);
+        double r = (t.tv_sec - rel.tv_sec) * 1e3 + (t.tv_nsec - rel.tv_nsec) / 1e6;
+        resp[k++] = r;
+        if (r &gt; period) { missed++; rel = t; }                              <span class="cm">/* overran: skip ahead, do not pile up */</span>
+    }
+    schedstat(&amp;w1, &amp;s1);
+    for (int i = 0; i &lt; hogs; i++) { kill(pid[i], SIGKILL); waitpid(pid[i], NULL, 0); }
+    qsort(resp, k, sizeof *resp, cmp);
+    char vs[64] = "alone";
+    if (hogs) { snprintf(vs, sizeof vs, "%d x %s", hogs, argv[6]); }
+    printf("  service %-8s vs %-12s %4d jobs  response p50 %6.2f ms  p99 %6.2f ms  missed %5.1f%%  run-queue wait %6.3f ms/job\n",
+           argv[5], vs, k, resp[k / 2], resp[k * 99 / 100], 100.0 * missed / k, (w1 - w0) / 1e6 / k);
+    return 0;
+}</code></pre>
+<p class="codetag">Dockerfile.l07</p>
+<pre class="code"><code>FROM debian:trixie-slim
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends gcc libc6-dev python3 procps &amp;&amp; rm -rf /var/lib/apt/lists/*</code></pre>
+<p class="codetag">shell · l07-lab.sh · needs Docker</p>
+<pre class="code"><code>#!/bin/sh
+# CPU scheduling: a policy simulation, then CPU shares, real-time policies and a latency-sensitive
+# service on a busy CPU. Needs Docker; run from the folder holding Dockerfile.l07, sim.py, common.h,
+# share.c and periodic.c. CAP_SYS_NICE is added so the lab may raise priorities.
+set -eu
+docker build -q -t osn-l07 -f Dockerfile.l07 . &gt;/dev/null
+RUN() { docker run --rm --cap-add SYS_NICE -v "$PWD":/lab -w /lab "$@"; }
+RUN osn-l07 sh -c 'uname -r; nproc; gcc --version | head -1; python3 -V; chrt --version
+  gcc -std=c11 -O2 -Wall -Wextra -Werror share.c -o share &amp;&amp; gcc -std=c11 -O2 -Wall -Wextra -Werror periodic.c -o periodic'
+
+echo "## 1 · six policies, one job set (a simulation in 1 ms ticks)"
+RUN osn-l07 python3 sim.py
+
+echo "## 2 · the kernel's scheduling knobs"
+RUN osn-l07 sh -c 'chrt -m; for f in sched_rt_period_us sched_rt_runtime_us sched_rr_timeslice_ms sched_autogroup_enabled; do
+  echo "kernel.$f = $(cat /proc/sys/kernel/$f)"; done'
+
+echo "## 3 · CPU-bound tasks on one CPU: share follows weight"
+RUN osn-l07 sh -c 'for set in "nice:0 nice:0" "nice:0 nice:1" "nice:0 nice:5" "nice:5 nice:10" "nice:0 nice:19" "nice:0 idle"; do
+  echo "-- $set"; ./share 3 2 $set; done'
+
+echo "## 4 · real-time policies against each other and against a normal task"
+RUN osn-l07 sh -c 'for set in "fifo:10 fifo:10 nice:0" "fifo:10 fifo:20 nice:0" "rr:10 rr:10 nice:0"; do
+  echo "-- $set"; ./share 2 2 $set; done'
+
+echo "## 5 · a service needing WORK ms every 2 ms, sharing CPU 3 with two hogs (3 runs)"
+RUN osn-l07 sh -c 'for rep in 1 2 3; do echo "-- run $rep"
+  for h in "" "idle idle" "nice:0 nice:0" "nice:19 nice:19"; do ./periodic 3 4 0.2 2 nice:0 $h; done
+  for h in "" "idle idle" "nice:0 nice:0" "nice:19 nice:19"; do ./periodic 3 4 1.2 2 nice:0 $h; done
+  ./periodic 3 4 1.2 2 nice:-10 nice:0 nice:0; ./periodic 3 4 1.2 2 fifo:10 nice:0 nice:0; done'
+
+echo "## 6 · reading scheduling state from ps and /proc"
+RUN osn-l07 sh -c 'chrt -f 10 sleep 3 &amp; ./share 3 2 nice:0 nice:5 idle &gt;/dev/null &amp; sleep 1
+  ps -o pid,ppid,cls,ni,rtprio,psr,stat,comm -C share,sleep
+  for p in $(pgrep -x share); do echo "pid $p schedstat: on-CPU $(cut -d" " -f1 /proc/$p/schedstat) ns, waiting $(cut -d" " -f2 /proc/$p/schedstat) ns"; done; wait'
+
+echo "## 7 · CPU pressure: three busy tasks in a one-CPU container"
+RUN --cpuset-cpus=2 osn-l07 sh -c 'p0=$(head -1 /sys/fs/cgroup/cpu.pressure); echo "before: $p0"
+  ./share 12 2 nice:0 nice:0 nice:0 &gt;/dev/null &amp; sleep 11; p1=$(head -1 /sys/fs/cgroup/cpu.pressure); echo "after 11 s: $p1"
+  echo "${p0##*total=} ${p1##*total=}" | awk "{printf \"some task was waiting for the CPU %.2f s of the last 11 s\\n\", (\$2-\$1)/1e6}"; wait'
+rm -f share periodic</code></pre>
+<p class="codetag">output from the verification run</p>
+<pre class="code"><code>6.10.14-linuxkit
+8
+gcc (Debian 14.2.0-19) 14.2.0
+Python 3.13.5
+chrt from util-linux 2.41.5
+## 1 · six policies, one job set (a simulation in 1 ms ticks)
+jobs (arrival ms, CPU ms): {'A': (0, 12), 'B': (2, 4), 'C': (4, 2)}
+FIFO   AAAAAAAAAAAABBBBCC   switches  2  turnaround A 12 B 14 C 14 avg 13.33   response A  0 B 10 C 12 avg  7.33
+SJF    AAAAAAAAAAAACCBBBB   switches  2  turnaround A 12 B 16 C 10 avg 12.67   response A  0 B 12 C  8 avg  6.67
+STCF   AABBBBCCAAAAAAAAAA   switches  3  turnaround A 18 B  4 C  4 avg  8.67   response A  0 B  0 C  2 avg  0.67
+RR q=1 AABABCABCABAAAAAAA   switches 10  turnaround A 18 B  9 C  5 avg 10.67   response A  0 B  0 C  1 avg  0.33
+RR q=4 AAAABBBBCCAAAAAAAA   switches  3  turnaround A 18 B  6 C  6 avg 10.00   response A  0 B  2 C  4 avg  2.00
+MLFQ   AABACAABBCAAAABAAA   switches  9  turnaround A 18 B 13 C  6 avg 12.33   response A  0 B  0 C  0 avg  0.00
+## 2 · the kernel's scheduling knobs
+SCHED_OTHER min/max priority	: 0/0
+SCHED_FIFO min/max priority	: 1/99
+SCHED_RR min/max priority	: 1/99
+SCHED_BATCH min/max priority	: 0/0
+SCHED_IDLE min/max priority	: 0/0
+SCHED_DEADLINE min/max priority	: 0/0
+kernel.sched_rt_period_us = 1000000
+kernel.sched_rt_runtime_us = 950000
+kernel.sched_rr_timeslice_ms = 100
+kernel.sched_autogroup_enabled = 1
+## 3 · CPU-bound tasks on one CPU: share follows weight
+-- nice:0 nice:0
+  nice:0   weight  1024  predicted  50.0%  got  1.50 s CPU =  50.1%  (392 involuntary switches)
+  nice:0   weight  1024  predicted  50.0%  got  1.50 s CPU =  49.9%  (395 involuntary switches)
+-- nice:0 nice:1
+  nice:0   weight  1024  predicted  55.5%  got  1.67 s CPU =  55.6%  (374 involuntary switches)
+  nice:1   weight   820  predicted  44.5%  got  1.33 s CPU =  44.4%  (375 involuntary switches)
+-- nice:0 nice:5
+  nice:0   weight  1024  predicted  75.3%  got  2.26 s CPU =  75.3%  (232 involuntary switches)
+  nice:5   weight   335  predicted  24.7%  got  0.74 s CPU =  24.7%  (217 involuntary switches)
+-- nice:5 nice:10
+  nice:5   weight   335  predicted  75.3%  got  2.25 s CPU =  75.3%  (230 involuntary switches)
+  nice:10  weight   110  predicted  24.7%  got  0.74 s CPU =  24.7%  (215 involuntary switches)
+-- nice:0 nice:19
+  nice:0   weight  1024  predicted  98.6%  got  2.95 s CPU =  98.5%  (38 involuntary switches)
+  nice:19  weight    15  predicted   1.4%  got  0.05 s CPU =   1.5%  (12 involuntary switches)
+-- nice:0 idle
+  nice:0   weight  1024  predicted  99.7%  got  2.99 s CPU =  99.6%  (22 involuntary switches)
+  idle     weight     3  predicted   0.3%  got  0.01 s CPU =   0.4%  (3 involuntary switches)
+## 4 · real-time policies against each other and against a normal task
+-- fifo:10 fifo:10 nice:0
+  fifo:10   got  1.95 s CPU =  97.5%  (1 involuntary switches)
+  fifo:10   got  0.00 s CPU =   0.0%  (0 involuntary switches)
+  nice:0    got  0.05 s CPU =   2.5%  (2 involuntary switches)
+-- fifo:10 fifo:20 nice:0
+  fifo:10   got  0.00 s CPU =   0.0%  (0 involuntary switches)
+  fifo:20   got  1.95 s CPU =  97.4%  (1 involuntary switches)
+  nice:0    got  0.05 s CPU =   2.6%  (2 involuntary switches)
+-- rr:10 rr:10 nice:0
+  rr:10     got  1.00 s CPU =  49.9%  (10 involuntary switches)
+  rr:10     got  0.95 s CPU =  47.6%  (9 involuntary switches)
+  nice:0    got  0.05 s CPU =   2.5%  (2 involuntary switches)
+## 5 · a service needing WORK ms every 2 ms, sharing CPU 3 with two hogs (3 runs)
+-- run 1
+  service nice:0   vs alone        1642 jobs  response p50   1.13 ms  p99   9.31 ms  missed   9.3%  run-queue wait  0.037 ms/job
+  service nice:0   vs 2 x idle     1997 jobs  response p50   0.93 ms  p99   1.03 ms  missed   0.2%  run-queue wait  0.002 ms/job
+  service nice:0   vs 2 x nice:0   1631 jobs  response p50   1.00 ms  p99   6.00 ms  missed   9.9%  run-queue wait  0.409 ms/job
+  service nice:0   vs 2 x nice:19  1992 jobs  response p50   1.00 ms  p99   1.04 ms  missed   0.2%  run-queue wait  0.007 ms/job
+  service nice:0   vs alone        1429 jobs  response p50   1.51 ms  p99  15.29 ms  missed  14.3%  run-queue wait  0.084 ms/job
+  service nice:0   vs 2 x idle     1842 jobs  response p50   1.68 ms  p99   4.10 ms  missed   2.9%  run-queue wait  0.024 ms/job
+  service nice:0   vs 2 x nice:0    583 jobs  response p50   4.99 ms  p99  34.05 ms  missed  77.2%  run-queue wait  3.136 ms/job
+  service nice:0   vs 2 x nice:19  1836 jobs  response p50   1.95 ms  p99   3.92 ms  missed   7.0%  run-queue wait  0.037 ms/job
+  service nice:-10 vs 2 x nice:0   1410 jobs  response p50   1.99 ms  p99   5.01 ms  missed  29.1%  run-queue wait  0.253 ms/job
+  service fifo:10  vs 2 x nice:0   1869 jobs  response p50   1.63 ms  p99   2.83 ms  missed   2.5%  run-queue wait  0.004 ms/job
+-- run 2
+  service nice:0   vs alone        1762 jobs  response p50   1.06 ms  p99   6.52 ms  missed   6.4%  run-queue wait  0.049 ms/job
+  service nice:0   vs 2 x idle     1984 jobs  response p50   0.99 ms  p99   1.04 ms  missed   0.2%  run-queue wait  0.008 ms/job
+  service nice:0   vs 2 x nice:0   1626 jobs  response p50   1.00 ms  p99   6.00 ms  missed  10.6%  run-queue wait  0.414 ms/job
+  service nice:0   vs 2 x nice:19  1991 jobs  response p50   0.65 ms  p99   1.08 ms  missed   0.3%  run-queue wait  0.005 ms/job
+  service nice:0   vs alone        1489 jobs  response p50   1.51 ms  p99   8.03 ms  missed  21.2%  run-queue wait  0.024 ms/job
+  service nice:0   vs 2 x idle     1976 jobs  response p50   1.56 ms  p99   2.00 ms  missed   0.9%  run-queue wait  0.007 ms/job
+  service nice:0   vs 2 x nice:0    663 jobs  response p50   4.97 ms  p99   9.97 ms  missed  76.2%  run-queue wait  2.480 ms/job
+  service nice:0   vs 2 x nice:19  1808 jobs  response p50   1.97 ms  p99   3.94 ms  missed   8.7%  run-queue wait  0.036 ms/job
+  service nice:-10 vs 2 x nice:0   1402 jobs  response p50   1.99 ms  p99   5.00 ms  missed  29.2%  run-queue wait  0.256 ms/job
+  service fifo:10  vs 2 x nice:0   1800 jobs  response p50   1.75 ms  p99   6.17 ms  missed   3.9%  run-queue wait  0.005 ms/job
+-- run 3
+  service nice:0   vs alone        1681 jobs  response p50   1.15 ms  p99   6.77 ms  missed  10.2%  run-queue wait  0.043 ms/job
+  service nice:0   vs 2 x idle     2000 jobs  response p50   1.00 ms  p99   1.06 ms  missed   0.0%  run-queue wait  0.001 ms/job
+  service nice:0   vs 2 x nice:0   1632 jobs  response p50   1.00 ms  p99   6.00 ms  missed  10.0%  run-queue wait  0.414 ms/job
+  service nice:0   vs 2 x nice:19  1994 jobs  response p50   1.00 ms  p99   1.05 ms  missed   0.2%  run-queue wait  0.005 ms/job
+  service nice:0   vs alone        1327 jobs  response p50   1.58 ms  p99   8.75 ms  missed  28.5%  run-queue wait  0.036 ms/job
+  service nice:0   vs 2 x idle     1963 jobs  response p50   1.93 ms  p99   2.01 ms  missed   1.6%  run-queue wait  0.007 ms/job
+  service nice:0   vs 2 x nice:0    664 jobs  response p50   4.01 ms  p99   9.96 ms  missed  81.2%  run-queue wait  2.409 ms/job
+  service nice:0   vs 2 x nice:19  1840 jobs  response p50   1.96 ms  p99   3.96 ms  missed   6.8%  run-queue wait  0.037 ms/job
+  service nice:-10 vs 2 x nice:0   1365 jobs  response p50   1.99 ms  p99   5.87 ms  missed  30.4%  run-queue wait  0.265 ms/job
+  service fifo:10  vs 2 x nice:0   2000 jobs  response p50   1.63 ms  p99   1.67 ms  missed   0.0%  run-queue wait  0.000 ms/job
+## 6 · reading scheduling state from ps and /proc
+    PID    PPID CLS  NI RTPRIO PSR STAT COMMAND
+      7       1  FF   -     10   6 S    sleep
+      8       1  TS   0      -   0 S    share
+     10       8  TS   0      -   2 R    share
+     11       8  TS   5      -   2 RN   share
+     12       8 IDL   -      0   2 R    share
+pid 8 schedstat: on-CPU 1149292 ns, waiting 42665 ns
+pid 10 schedstat: on-CPU 621065707 ns, waiting 204538707 ns
+pid 11 schedstat: on-CPU 202073039 ns, waiting 625438499 ns
+pid 12 schedstat: on-CPU 4091251 ns, waiting 137188041 ns
+## 7 · CPU pressure: three busy tasks in a one-CPU container
+before: some avg10=0.00 avg60=0.00 avg300=0.00 total=12022
+after 11 s: some avg10=62.04 avg60=14.92 avg300=3.27 total=10824649
+some task was waiting for the CPU 10.81 s of the last 11 s</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li>Every nice pair lands within a few tenths of a percent of the share its weights predict, and nice 0 against 5 matches nice 5 against 10.</li>
+<li>Of two FIFO tasks at the same priority, the first takes everything and the second gets nothing; the higher priority wins regardless of start order; RR splits evenly, about ten switches each in two seconds of 100&nbsp;ms quanta.</li>
+<li>The normal task survives next to real-time hogs only on the reserved slice of each second.</li>
+<li>The heavy service misses most of its periods against two equal-weight hogs and few against nice-19 or <code>SCHED_IDLE</code> ones; nice &minus;10 helps far less than <code>SCHED_FIFO</code>.</li>
+<li><code>ps</code> shows <code>TS</code>, <code>IDL</code> and <code>FF</code> classes, and the nice-0 and nice-5 tasks' on-CPU times are close to the 3.06 ratio of their weights.</li>
+</ul>
+<p>Three results need the context of a virtual machine. The service alone missed more periods (6&ndash;29%) than the same service next to two <code>SCHED_IDLE</code> tasks (0&ndash;3%). With nothing else runnable, the virtual CPU halts between jobs, and Docker Desktop's hypervisor takes a millisecond or more to wake it; the idle-policy tasks keep it awake without competing, so &ldquo;vs 2 x idle&rdquo; is the real baseline here. Deep CPU sleep states cause the same effect on bare metal at a smaller scale. Second, response times under contention come out in whole milliseconds because the lab kernel ticks at 1000&nbsp;Hz and, without kernel preemption (<code>PREEMPT_NONE</code>), a protected slice ends at a tick. Third, the normal task next to real-time hogs got 2.5% of the 2-second window, about one 50&nbsp;ms gap; RT throttling reserves up to 5% of each second.</p>
+<p><strong>Local verification:</strong> the script above was run unchanged on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64, 8 virtual CPUs, HZ 1000) on 30 November 2026, and the listing is that run's output. Weights, class order, FIFO and RR behaviour and the 5% reserve hold on 6.18 LTS and 7.3.6. Two details differ there: the base slice is 0.70&nbsp;ms rather than 0.75&nbsp;ms, and a 50&nbsp;ms-per-second deadline server for the fair class now provides the reserve alongside RT throttling. Both were read from the 6.18.65 and 7.3.6 sources, not measured; this run was not a test boot of either kernel.</p>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;Schedulers trade turnaround against response time: FIFO is simple but convoys short jobs behind long ones, shortest-remaining-time is optimal for turnaround but needs the future, and round robin gives good response at the cost of switches. Linux's normal class is EEVDF. Each task's virtual runtime advances in inverse proportion to its weight, which comes from its nice value, about 1.25 times per step. A task is eligible when it hasn't had more than its fair share, and among eligible tasks the one with the earliest virtual deadline, its runtime plus a slice scaled by weight, runs next. So weight controls how much CPU you get and slice controls how soon. Real-time FIFO and RR sit in a higher class and always go first, minus a 5% reserve for everyone else. To see contention I look at run-queue wait in schedstat and CPU pressure, not utilisation.&rdquo;</p><p class="plain">Follow-ups: why nice is relative, CFS versus EEVDF, what RUN_TO_PARITY does to wakeups, SCHED_IDLE versus nice 19, real-time starvation and throttling, and cgroup weights versus nice.</p></div></div></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b>Run <code>l07-lab.sh</code>. Then change <code>sim.py</code> to add a fourth job, D, arriving at 6&nbsp;ms and needing 1&nbsp;ms, and predict each policy's averages before running it. Finally, on any busy Linux host, read the second field of <code>/proc/PID/schedstat</code> for one service twice, ten seconds apart, and work out how many milliseconds per second it spent waiting for a CPU.</div>
+<div class="rung"><b>Diagnose · 15 minutes</b>Three reports. (a) A build server's interactive SSH sessions lag badly whenever <code>make -j32</code> runs on its 16 cores. (b) After a colleague starts a monitoring agent with <code>chrt -f 50</code>, a host's web workers occasionally stall for close to a second. (c) A Java service shows 60% CPU but its p99 latency doubles every minute on the minute. For each, name the scheduling mechanism, the counter that proves it, and the change you would test first.</div>
+<div class="rung"><b>Design · 25 minutes</b>One 16-core host must run a latency-sensitive API (about 4 cores at peak) and an hourly batch job that would happily use all 16. Decide between nice values, <code>SCHED_IDLE</code>, cpusets and cgroup weights or quotas for each, state what the API's worst-case CPU wait would be under your choice, and say what you would alert on.</div>
+</div><div class="callout tip"><span class="k">Practise the arithmetic</span><p>Two CPU-bound tasks with weights w<sub>1</sub> and w<sub>2</sub> split a CPU as w<sub>1</sub>/(w<sub>1</sub>+w<sub>2</sub>). Remember three weights, nice 0 = 1024, nice 5 = 335, nice 19 = 15, and the factor of about 1.25 per step, and you can answer any &ldquo;what share does the niced job get?&rdquo; question within a percent.</p></div></section>
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>Turnaround versus response</b><span>Preemption fixes response, knowing job lengths fixes turnaround; round robin trades one for the other.</span></div>
+<div class="tk"><span class="num">02</span><b>MLFQ guesses, Linux shares</b><span>Feedback queues infer priority from behaviour; Linux's fair class splits CPU by weight instead.</span></div>
+<div class="tk"><span class="num">03</span><b>Weight sets the share</b><span>About 1.25× per nice step, only ratios matter: nice 0 vs 5 equals 5 vs 10, 75/25.</span></div>
+<div class="tk"><span class="num">04</span><b>Eligible, then earliest deadline</b><span>EEVDF runs the owed task whose request is due first; slice controls how soon, weight how much.</span></div>
+<div class="tk"><span class="num">05</span><b>Real-time goes first</b><span>FIFO and RR outrank every normal task and can starve them, except for a 5% reserve.</span></div>
+<div class="tk"><span class="num">06</span><b>Measure waiting, not usage</b><span>Run-queue wait in schedstat, cpu.pressure and vmstat's r column show contention that utilisation hides.</span></div>
+</div></section>
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. Define turnaround time and response time, and name a policy that is good at each.</summary><p>Turnaround is completion time minus arrival time; response time is first-run time minus arrival time. Shortest-time-to-completion first minimises average turnaround (8.67&nbsp;ms on the lab's job set), while round robin with a small quantum minimises response (0.33&nbsp;ms at 1&nbsp;ms quanta) at the cost of turnaround and switches.</p></details>
+<details class="self-test-question"><summary>2. Two CPU-bound processes share one CPU, one at nice 0 and one at nice 5. What split do you expect, and does it change if they are at nice 10 and 15?</summary><p>Their weights are 1024 and 335, so about 75% and 25%; the lab measured 75.3% and 24.7%. The split is the same for nice 10 and 15, because weights fall by the same factor of about 1.25 per step and only the ratio matters.</p></details>
+<details class="self-test-question"><summary>3. In EEVDF, what makes a task eligible, and among eligible tasks, which one runs?</summary><p>A task is eligible when its lag is zero or positive, meaning its virtual runtime is not ahead of the weighted average V: it has not received more than its share. Among eligible tasks, the one with the earliest virtual deadline, its virtual runtime plus its slice scaled by 1024 over its weight, runs next.</p></details>
+<details class="self-test-question"><summary>4. Why did the lab's service at nice −10 still miss about 30% of its deadlines, while SCHED_FIFO missed almost none?</summary><p>Nice −10 raised its weight, guaranteeing it more CPU in total than it needed, but when a job arrived a nice-0 hog was usually mid-slice, and slice protection let the hog finish its slice first. SCHED_FIFO is in a higher class, so it preempts any normal task immediately. On current kernels a shorter requested slice is the non-real-time way to address that wait.</p></details>
+<details class="self-test-question"><summary>5. What happens to two SCHED_FIFO tasks at the same priority that never block, and to normal tasks on the same CPU?</summary><p>The first one runs indefinitely and the second never runs, because FIFO has no time slice among equal priorities. Normal tasks get only the reserve Linux keeps from real-time tasks, 5% of each second by default; the lab's normal task got 2.5% of a 2-second window. Under SCHED_RR the two would alternate every 100&nbsp;ms.</p></details>
+<details class="self-test-question"><summary>6. How would you show that a service is slow because it waits for a CPU rather than because it is busy?</summary><p>Measure waiting directly: the run-queue wait in the second field of <code>/proc/PID/schedstat</code> sampled over time, the cgroup's or system's CPU pressure (<code>some</code> share and its total in microseconds), and a run-queue length above the CPU count in <code>vmstat</code>. High waiting with modest utilisation points at contention: bursts, a hot CPU, a quota or a real-time task.</p></details>
+</section>
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li><a href="https://docs.kernel.org/scheduler/sched-eevdf.html">Linux kernel documentation — the EEVDF scheduler</a>: lag, eligibility, virtual deadlines, sleeping tasks and requested slices</li>
+<li><a href="https://docs.kernel.org/scheduler/sched-design-CFS.html">Linux kernel documentation — CFS design: virtual runtime and weights</a></li>
+<li><a href="https://man7.org/linux/man-pages/man7/sched.7.html">sched(7)</a> — policies, priorities, the nice weighting factor of 1.25, RT throttling, autogroup; <a href="https://man7.org/linux/man-pages/man2/sched_setattr.2.html">sched_setattr(2)</a>; <a href="https://man7.org/linux/man-pages/man2/setpriority.2.html">setpriority(2)</a>; <a href="https://man7.org/linux/man-pages/man1/chrt.1.html">chrt(1)</a></li>
+<li>Linux 6.18.65 source: <a href="https://github.com/gregkh/linux/blob/v6.18.65/kernel/sched/core.c">kernel/sched/core.c — sched_prio_to_weight</a>; <a href="https://github.com/gregkh/linux/blob/v6.18.65/kernel/sched/fair.c">kernel/sched/fair.c — base slice, eligibility, update_deadline(), custom slice clamp</a>; <a href="https://github.com/gregkh/linux/blob/v6.18.65/kernel/sched/features.h">features.h — RUN_TO_PARITY, PREEMPT_SHORT, DELAY_DEQUEUE</a>; <a href="https://github.com/gregkh/linux/blob/v6.18.65/kernel/sched/deadline.c">deadline.c — the fair server, 50 ms per 1000 ms</a></li>
+<li><a href="https://docs.kernel.org/scheduler/sched-rt-group.html">Linux kernel documentation — real-time group scheduling and sched_rt_runtime_us</a>; <a href="https://docs.kernel.org/scheduler/sched-deadline.html">deadline task scheduling</a></li>
+<li><a href="https://docs.kernel.org/scheduler/sched-ext.html">Linux kernel documentation — sched_ext, the extensible scheduler class</a>; <a href="https://kernelnewbies.org/Linux_6.12">Linux 6.12 — EEVDF transition completed, sched_ext merged</a></li>
+<li><a href="https://docs.kernel.org/scheduler/sched-stats.html">Linux kernel documentation — scheduler statistics: /proc/PID/schedstat</a>; <a href="https://docs.kernel.org/accounting/psi.html">pressure stall information</a>; <a href="https://docs.kernel.org/admin-guide/cgroup-v2.html">cgroup v2 — cpu.weight, cpu.max, cpu.pressure</a></li>
+<li><a href="https://man7.org/linux/man-pages/man1/ps.1.html">ps(1)</a> — the <code>cls</code>, <code>ni</code>, <code>rtprio</code> and <code>psr</code> columns; <a href="https://man7.org/linux/man-pages/man8/vmstat.8.html">vmstat(8)</a> — the <code>r</code> column</li>
+<li><a href="https://www.kernel.org/">Linux Kernel Archives — stable 7.3.6 and longterm 6.18.65 on 30 November 2026</a></li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-06-signals-graceful-shutdown-and-pid-1.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="lesson-18-layers-and-encapsulation.html">Next &rarr;</a></nav>
+<footer>LESSON 07 &middot; CPU SCHEDULING: FROM ROUND ROBIN TO EEVDF &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+  var SVGNS='http://www.w3.org/2000/svg';
+  var JOBCOL={A:'#4A7BA6',B:'#69B34C',C:'#C98A2B'};
+  function seg(g,x,y,w,h,fill,label){
+    var r=document.createElementNS(SVGNS,'rect');
+    r.setAttribute('x',x);r.setAttribute('y',y);r.setAttribute('width',w);r.setAttribute('height',h);r.setAttribute('fill',fill);
+    r.setAttribute('stroke','#FDFBF6');r.setAttribute('stroke-width',1);g.appendChild(r);
+    if(label){var t=document.createElementNS(SVGNS,'text');t.setAttribute('x',x+w/2);t.setAttribute('y',y+h/2+4);
+      t.setAttribute('text-anchor','middle');t.setAttribute('class','lbl-xs');t.setAttribute('style','fill:#fff');t.textContent=label;g.appendChild(t);}
+  }
+  function clear(g){while(g.firstChild)g.removeChild(g.firstChild);}
+
+  /* FIG 2 — six policies on one job set: timelines and results printed by the lab's sim.py */
+  var POL=[
+    ['FIFO','AAAAAAAAAAAABBBBCC','13.33','7.33','2'],
+    ['SJF','AAAAAAAAAAAACCBBBB','12.67','6.67','2'],
+    ['STCF','AABBBBCCAAAAAAAAAA','8.67','0.67','3'],
+    ['RR q=1','AABABCABCABAAAAAAA','10.67','0.33','10'],
+    ['RR q=4','AAAABBBBCCAAAAAAAA','10.00','2.00','3'],
+    ['MLFQ','AABACAABBCAAAABAAA','12.33','0.00','9']];
+  function gantt(tl){var g=_g('po-gantt');clear(g);
+    for(var k=0;k<tl.length;){var j=k;while(j<tl.length&&tl[j]===tl[k])j++;
+      seg(g,120+k*30,73,(j-k)*30,28,JOBCOL[tl[k]],tl[k]);k=j;}}
+  makeStepper(_g('fig-policies'), [
+    {text:'FIFO runs jobs in arrival order, each to completion. B and C arrive while A has 10 ms left, and wait for all of it.', p:0,
+     t:'FIFO: first in, first out', a:'C needs 2 ms but waits 12: the convoy effect. Only two switches, though.', b:'Turnaround A 12, B 14, C 14; response A 0, B 10, C 12.', c:'', lab:'FIFO   AAAAAAAAAAAABBBBCC   switches  2  … avg 13.33 … avg  7.33'},
+    {text:'Shortest job first picks the shortest waiting job when the CPU frees up. It cannot help C while A, already running, cannot be interrupted.', p:1,
+     t:'SJF: shortest job next, without preemption', a:'At 12 ms it picks C (2 ms) before B (4 ms): C finishes sooner, B later.', b:'A small gain over FIFO. The real cost of not preempting is that A still runs first.', c:'', lab:'SJF    AAAAAAAAAAAACCBBBB   switches  2  … avg 12.67 … avg  6.67'},
+    {text:'STCF preempts: whenever a job arrives, the one with the least remaining time runs. B takes over at 2 ms, C runs at 6 ms, A finishes last.', p:2,
+     t:'STCF: shortest time to completion, preemptive', a:'The best possible average turnaround: 8.67 ms. B and C finish 4 ms after arriving.', b:'It needs each job\'s remaining time, which a real kernel does not know.', c:'And a steady supply of short jobs would keep A waiting forever.', lab:'STCF   AABBBBCCAAAAAAAAAA   switches  3  … avg  8.67 … avg  0.67'},
+    {text:'Round robin with a 1 ms quantum gives every ready job one millisecond in turn. Nobody waits long to start, but the CPU switches ten times.', p:3,
+     t:'Round robin, 1 ms quantum', a:'Average response 0.33 ms, the best so far, without knowing any lengths.', b:'Turnaround suffers: everyone\'s work is interleaved, so jobs finish late.', c:'Ten switches in 18 ms; each costs microseconds plus cold caches (L05).', lab:'RR q=1 AABABCABCABAAAAAAA   switches 10  … avg 10.67 … avg  0.33'},
+    {text:'The same policy with a 4 ms quantum: three switches, but B waits 2 ms and C 4 ms to start. The quantum is the dial between the two.', p:4,
+     t:'Round robin, 4 ms quantum', a:'A longer quantum means fewer switches and better turnaround, worse response.', b:'At the extreme, an infinite quantum is FIFO again.', c:'', lab:'RR q=4 AAAABBBBCCAAAAAAAA   switches  3  … avg 10.00 … avg  2.00'},
+    {text:'A three-level feedback queue (§03): new jobs start at the top and preempt A, so each starts the moment it arrives; B then sinks and finishes late.', p:5,
+     t:'MLFQ: three queues, quanta 1, 2 and 4 ms', a:'Response time 0 for everyone: new arrivals enter the top queue and run at once.', b:'B used its first quanta fully, was demoted, and waited behind A: turnaround 13 ms.', c:'Nine switches. Good for short interactive jobs, guesswork for the rest.', lab:'MLFQ   AABACAABBCAAAABAAA   switches  9  … avg 12.33 … avg  0.00'},
+    {text:'Side by side: no row wins every column. Preemption buys response, knowledge of lengths buys turnaround, short quanta cost switches.', p:6,
+     t:'Pick by the yardstick you care about', a:'Batch work cares about turnaround and throughput; services care about response.', b:'Linux\'s fair class takes neither STCF\'s knowledge nor MLFQ\'s guesses: it shares by weight (§04).', c:'', lab:'jobs (arrival ms, CPU ms): {\'A\': (0, 12), \'B\': (2, 4), \'C\': (4, 2)}'}
+  ], function(index, s){
+    var cur=Math.min(s.p,5);
+    _g('po-name').textContent=s.p<6?POL[s.p][0]:'All six policies';
+    gantt(s.p<6?POL[s.p][1]:'');
+    for(var r=0;r<6;r++){var show=r<=s.p;
+      _g('po-r'+r+'a').textContent=show?POL[r][0]:''; _g('po-r'+r+'b').textContent=show?POL[r][2]+' ms':'';
+      _g('po-r'+r+'c').textContent=show?POL[r][3]+' ms':''; _g('po-r'+r+'d').textContent=show?POL[r][4]:'';}
+    _g('po-hl').setAttribute('y',134+20*cur); _g('po-hl').style.opacity=s.p<6?'1':'0';
+    _g('po-t').textContent=s.t; _g('po-1').textContent=s.a; _g('po-2').textContent=s.b; _g('po-3').textContent=s.c; _g('po-lab').textContent=s.lab;
+  });
+
+  /* FIG 4 — EEVDF on one CPU: A, B nice 0 (w 1024), C nice 5 (w 335), slice 3 ms; states from the formulas */
+  function vx(v){return 120+v*26;}
+  var EVCLS={A:'node-b',B:'node-g',C:'node-a'};
+  var EV=[
+    {T:0,V:0.00,A:[0.00,3.00,0.00],B:[0.00,3.00,0.00],C:[0.00,9.17,0.00],run:'A'},
+    {T:3,V:1.29,A:[3.00,6.00,-1.71],B:[0.00,3.00,1.29],C:[0.00,9.17,0.42],run:'B'},
+    {T:6,V:2.58,A:[3.00,6.00,-0.42],B:[3.00,6.00,-0.42],C:[0.00,9.17,0.84],run:'C'},
+    {T:9,V:3.87,A:[3.00,6.00,0.87],B:[3.00,6.00,0.87],C:[9.17,18.34,-1.73],run:'A'},
+    {T:12,V:5.16,A:[6.00,9.00,-0.84],B:[3.00,6.00,2.16],C:[9.17,18.34,-1.31],run:'B'},
+    {T:15,V:6.45,A:[6.00,9.00,0.45],B:[6.00,9.00,0.45],C:[9.17,18.34,-0.89],run:'A'},
+    {T:18,V:7.73,A:[9.00,12.00,-1.27],B:[6.00,9.00,1.73],C:[9.17,18.34,-0.47],run:'B'},
+    {T:21,V:9.02,A:[9.00,12.00,0.02],B:[9.00,12.00,0.02],C:[9.17,18.34,-0.05],run:'A'},
+    {T:24,V:10.31,A:[12.00,15.00,-1.69],B:[9.00,12.00,1.31],C:[9.17,18.34,0.37],run:'B'},
+    {T:27,V:11.60,A:[12.00,15.00,-0.40],B:[12.00,15.00,-0.40],C:[9.17,18.34,0.80],run:'C'}];
+  function lagtxt(x){return (x>=0?'+':'−')+Math.abs(x).toFixed(2);}
+  var EVSTEPS=[
+    {text:'Three CPU-bound tasks join with zero lag. All are eligible; C\'s deadline is three times further away because its weight is a third. A runs.', k:0,
+     t:'t = 0 ms: everyone starts level', a:'v = 0 for all, so V = 0 and every lag is zero: all three are eligible.', b:'Deadlines: A and B 0 + 3 × 1024/1024 = 3.00; C 0 + 3 × 1024/335 = 9.17.', c:'Earliest eligible deadline: A and B tie at 3.00; A goes first.'},
+    {text:'A ran 3 ms, so its v moved to 3 and it is now ahead of V: not eligible. Of B and C, B\'s deadline is earlier. B runs.', k:1,
+     t:'t = 3 ms: A has had its turn', a:'V = 1.29. A\'s lag is −1.71 ms: it has received more than its share.', b:'B (+1.29) and C (+0.42) are owed time. B\'s deadline 3.00 beats C\'s 9.17.', c:'The lags sum to zero: what A is ahead, B and C are behind.'},
+    {text:'Now A and B are both ahead of V, so C is the only eligible task and runs, even though its deadline is the latest.', k:2,
+     t:'t = 6 ms: the light-weight task gets its turn', a:'V = 2.58. A and B sit at v = 3.00, above V: neither is eligible.', b:'C is owed 0.84 ms, so it runs. Eligibility, not the deadline, guarantees C its share.', c:'C runs 3 ms of real time, but its v jumps 9.17 because its weight is small.'},
+    {text:'C\'s v leapt to 9.17, so it is far ahead and ineligible for a while. A and B are owed time again and tie on deadline. A runs.', k:3,
+     t:'t = 9 ms: C has used up its share for now', a:'V = 3.87. C\'s lag is −1.73 ms; it will be eligible again once V passes 9.17.', b:'A and B are back below V with equal deadlines of 6.00.', c:''},
+    {text:'A and B now alternate, each eligible in turn, while C waits for V to catch up with its virtual runtime.', k:4,
+     t:'t = 12 ms: B', a:'V = 5.16. B is owed 2.16 ms, A is 0.84 ms ahead, C 1.31 ms ahead.', b:'Only B is eligible. Its new deadline after this slice will be 9.00.', c:''},
+    {text:'A runs again. C\'s overdraft keeps shrinking as V advances with every slice the others run.', k:5,
+     t:'t = 15 ms: A', a:'V = 6.45. A and B are both owed 0.45 ms and tie on deadline 9.00.', b:'C\'s lag has shrunk from −1.73 to −0.89 ms while it waited.', c:''},
+    {text:'B runs. Each pair of A and B slices moves V by about 2.6 virtual ms, so C is almost eligible.', k:6,
+     t:'t = 18 ms: B', a:'V = 7.73. C\'s lag −0.47 ms: still ahead, but not for long.', b:'', c:''},
+    {text:'V is 9.02, a hair below C\'s 9.17: C is still not eligible, by 0.05 ms. A and B tie again; A runs.', k:7,
+     t:'t = 21 ms: almost C\'s turn', a:'A and B are both just behind V (+0.02 ms each). C is just ahead (−0.05 ms).', b:'Eligibility is a strict test: being slightly ahead is still being ahead.', c:''},
+    {text:'C is eligible again, but B\'s deadline (12.00) is far earlier than C\'s (18.34), so B runs first.', k:8,
+     t:'t = 24 ms: eligible is not enough, the deadline decides', a:'V = 10.31. B is owed 1.31 ms, C 0.37 ms; A is 1.69 ms ahead.', b:'Among the eligible, the earliest virtual deadline wins: B.', c:''},
+    {text:'A and B are ahead again, so C, the only eligible task, runs its second slice.', k:9,
+     t:'t = 27 ms: C\'s second turn', a:'V = 11.60. Only C (+0.80 ms) is owed time.', b:'Over 30 ms: A ran 12 ms, B 12 ms, C 6 ms.', c:'That is 40/40/20%; over longer windows it converges on 1024:1024:335 = 43/43/14%.'},
+    {text:'Summary: eligibility enforces each task\'s share, deadlines order the owed tasks, and a low weight means rarer turns of the same slice length.', k:10,
+     t:'What to remember', a:'Weight sets how much CPU: the lab measured 75.3/24.7 for nice 0 against nice 5.', b:'Slice sets how soon: a shorter request gives an earlier deadline (custom slices, §04).', c:'Real kernels add details the figure omits: run-to-parity, sleeper placement, groups.'}
+  ];
+  makeStepper(_g('fig-eevdf'), EVSTEPS, function(index, s){
+    var st=EV[Math.min(s.k,9)], last=s.k>9;
+    var g=_g('ev-gantt'); clear(g);
+    var upto=last?10:s.k+1;
+    for(var i=0;i<upto;i++){seg(g,120+EV[i].T*15,29,45,20,JOBCOL[EV[i].run],(i===s.k?'▶':'')+EV[i].run);}
+    ['A','B','C'].forEach(function(n){
+      var d=last?[0,0,0]:st[n], el=d[0]<=st.V+1e-9;
+      _g('ev-r'+n).setAttribute('x',vx(d[0])); _g('ev-r'+n).setAttribute('width',Math.max(2,(d[1]-d[0])*26));
+      _g('ev-r'+n).setAttribute('class',last?'node':(el?EVCLS[n]:'node-dash'));
+      _g('ev-c'+n).setAttribute('cx',vx(d[0]));
+      _g('ev-t'+n).textContent=last?'':('v '+d[0].toFixed(2)+' · vd '+d[1].toFixed(2)+' · lag '+lagtxt(d[2])+' ms · '+(el?'eligible':'not eligible')+(st.run===n?'  ★ runs next':''));
+    });
+    _g('ev-V').setAttribute('d','M'+vx(last?0:st.V)+' 88 V262'); _g('ev-V').style.opacity=last?'0':'1';
+    _g('ev-Vt').setAttribute('x',vx(last?0:st.V)+4); _g('ev-Vt').textContent=last?'':('V = '+st.V.toFixed(2));
+    _g('ev-t').textContent=s.t; _g('ev-1').textContent=s.a; _g('ev-2').textContent=s.b; _g('ev-3').textContent=s.c;
+    _g('ev-4').textContent=last?'A 12 ms · B 12 ms · C 6 ms of 30 ms':('t = '+st.T+' ms · slice 3 ms · vd = v + 3 × 1024 / w');
+  });
+</script></body></html>
