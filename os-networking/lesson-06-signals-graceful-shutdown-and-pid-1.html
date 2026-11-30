@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept 06 — Signals, Graceful Shutdown &amp; PID 1 (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 1</div>
+<div class="brandtitle">Signals, Graceful Shutdown &amp; PID 1</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>Every deploy waits, then cuts</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>What a signal is</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>One signal, delivered ▸</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>What a handler may do</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>Graceful shutdown ▸</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>The PID 1 problem</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>Build: stop it cleanly</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">06</span><span>Concept &middot; Phase 1 &middot; OS &amp; Networking</span></div>
+<h1>Signals, Graceful Shutdown &amp; PID 1</h1><p class="lede">Every process you deploy will be asked to stop, usually many times a day: on each rollout, autoscaling event and node drain. The request arrives as a signal. This chapter covers what the kernel does when a signal is sent, why <code>SIGKILL</code> cannot be refused but <code>SIGTERM</code> can be ignored by accident, what code is allowed to run inside a handler, how a server finishes its in-flight work before exiting, and why the first process in a container behaves differently from every other process on the machine.</p><div class="disclaimer"><strong>Original study chapter &middot; Concept.</strong> Kernel behaviour targets <strong>Linux 7.3.6 stable</strong> and <strong>6.18 LTS</strong> (6.18.65), checked against kernel.org and the Linux man pages (man-pages 6.19) on 30 November 2026. Container behaviour follows the Docker documentation (Engine 28.4, with tini 0.19.0 as <code>docker-init</code>) and the Kubernetes v1.37 documentation on pod termination and lifecycle hooks. The lab uses Debian 13 user space (GCC 14.2, glibc 2.41, Python 3.13.5, strace 6.13, dash 0.5.12, bash 5.2.37, coreutils 9.7) and Alpine 3.22.8, in Docker Desktop's <code>6.10.14-linuxkit</code> kernel. Every trace, status and timing shown comes from one run of the &sect;06 script. Contains <strong>five original SVG figures, two interactive</strong>. L04 covers exit statuses and reaping, L05 threads, L17 event loops, L29 draining at the load balancer and L31 PID namespaces.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>Every deploy waits thirty seconds, then cuts requests off</h2>
+<p>A team moves a Python service to Kubernetes. It works, but every rolling deploy is slow and noisy. Each old pod sits in <code>Terminating</code> for exactly thirty seconds, and during each rollout clients see a burst of reset connections. The service has a shutdown handler that closes its listener and waits for in-flight requests, and the handler works when a developer presses Ctrl-C locally. In the cluster its log line never appears, and every old container ends with exit code <code>137</code>.</p>
+<p>The image's entrypoint is a small script that sets a few variables and then runs <code>python app.py</code> on its last line. That makes the shell the first process in the container, PID&nbsp;1, with Python as its child. When Kubernetes stops the pod, the container runtime sends <code>SIGTERM</code> to PID&nbsp;1. The shell has no handler for it, and the kernel discards signals that PID&nbsp;1 has not asked to handle. Python never hears anything. Thirty seconds later the runtime sends <code>SIGKILL</code>, which takes everything down mid-request. The lab reproduces this: the same server stopped through a wrapper without <code>exec</code> took the full timeout and exited 137 without ever logging the signal; with one word added, <code>exec</code>, it drained and exited 0 in 2.8&nbsp;seconds.</p>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>A signal is a request, except <code>SIGKILL</code> and <code>SIGSTOP</code>. A process shuts down cleanly only if the signal actually reaches it, its handler does nothing but record that it arrived, and its main code then stops taking new work and finishes what it has inside the time the platform allows.</strong> PID&nbsp;1 in a container breaks the first condition unless it handles the signal itself or runs a small init that forwards it.</p></div>
+<p>The chapter builds this from the bottom: what a signal is and what the kernel keeps for it, how one is delivered, what a handler may safely do, how to drain a server, and what makes PID&nbsp;1 special. L04 already decoded the exit statuses; here they become evidence of which signal ended a process.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The object</div><h2>A signal is a small number the kernel delivers asynchronously</h2>
+<p>A <strong>signal</strong> is a notification the kernel delivers to a process or thread outside its normal flow of control. Some are sent by another process with <code>kill(2)</code>: a shell, a container runtime, a supervisor. Some come from the kernel itself: <code>SIGCHLD</code> when a child exits (L04), <code>SIGPIPE</code> when a write hits a closed pipe or socket, <code>SIGSEGV</code> on a bad memory access. Each signal has a number and a <strong>default action</strong>: terminate, terminate with a core dump, ignore, stop or continue. A process can replace the default with its own <strong>disposition</strong>: ignore the signal, or run a handler function.</p>
+<div class="tradeoff"><table><thead><tr><th>Signal</th><th>No.</th><th>Default</th><th>Where a backend engineer meets it</th></tr></thead><tbody>
+<tr><td><code>SIGTERM</code></td><td>15</td><td>Terminate</td><td>The polite stop: <code>kill</code>, <code>docker stop</code>, Kubernetes, systemd. The one to handle. A shell reports 143 (128 + 15)</td></tr>
+<tr><td><code>SIGINT</code></td><td>2</td><td>Terminate</td><td>Ctrl-C in a terminal. Python turns it into <code>KeyboardInterrupt</code>. Status 130</td></tr>
+<tr><td><code>SIGQUIT</code></td><td>3</td><td>Core dump</td><td>Ctrl-\. nginx treats it as <em>graceful</em> shutdown and its official image sets <code>STOPSIGNAL SIGQUIT</code>. Status 131</td></tr>
+<tr><td><code>SIGKILL</code></td><td>9</td><td>Terminate</td><td>The forced stop after a timeout, and the OOM killer (L14). Cannot be caught, blocked or ignored. Status 137</td></tr>
+<tr><td><code>SIGHUP</code></td><td>1</td><td>Terminate</td><td>Terminal hang-up; by convention many daemons reload their configuration on it instead (nginx, HAProxy)</td></tr>
+<tr><td><code>SIGPIPE</code></td><td>13</td><td>Terminate</td><td>Writing to a socket the peer has closed. Servers ignore it, or send with <code>MSG_NOSIGNAL</code>, and handle <code>EPIPE</code> instead</td></tr>
+<tr><td><code>SIGCHLD</code></td><td>17</td><td>Ignore</td><td>A child exited or stopped; the cue to call <code>wait</code> (L04)</td></tr>
+<tr><td><code>SIGSTOP</code> / <code>SIGCONT</code></td><td>19 / 18</td><td>Stop / continue</td><td>Freezing a process, as a debugger or cgroup freezer does. <code>SIGSTOP</code> cannot be caught either</td></tr>
+</tbody></table></div>
+<p>Numbers are those of x86 and Arm, the architectures you will deploy on. The statuses in the table are not from a book: the lab killed a <code>sleep</code> with each signal and the shell reported 143, 130, 131 and 137, exactly 128 plus the signal number.</p>
+<p>For every process the kernel keeps three kinds of signal state, and confusing them is behind most signal bugs.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 330" role="img" aria-label="Static figure of the signal state the kernel keeps: a sender calls kill with SIGTERM on PID 7; the process has one disposition table shared by all its threads, with SIGTERM set to a handler, SIGINT default, SIGPIPE ignored and SIGKILL and SIGSTOP fixed at default; a shared pending set holds SIGTERM; thread 7 has an empty signal mask and thread 8 blocks SIGTERM, so the kernel delivers to thread 7; the matching fields in /proc/PID/status are listed underneath">
+<rect class="node-o" x="20" y="40" width="130" height="64" rx="9"/><text class="lbl" x="85" y="64" text-anchor="middle">sender</text><text class="lbl-xs" x="85" y="84" text-anchor="middle">kill(7, SIGTERM)</text>
+<path class="flow" d="M150 72 H196" marker-end="url(#arrow)"/>
+<rect x="200" y="18" width="460" height="232" rx="11" fill="#FDFBF6" stroke="#1F4E79" stroke-width="1.8"/>
+<text class="lbl t-blue" x="216" y="40">PID 7 · one process, two threads</text>
+<rect class="node-b" x="216" y="52" width="210" height="122" rx="8"/>
+<text class="lbl-sm" x="228" y="72">DISPOSITIONS · per process</text>
+<g class="lbl-xs"><text x="228" y="94">SIGTERM → handler on_term()</text><text x="228" y="112">SIGINT  → default (terminate)</text><text x="228" y="130">SIGPIPE → ignore</text><text x="228" y="148">SIGKILL, SIGSTOP → default,</text><text x="228" y="162">  and no one can change that</text></g>
+<rect class="node-a" x="440" y="52" width="204" height="52" rx="8"/>
+<text class="lbl-sm" x="452" y="72">PENDING · shared</text><text class="lbl-xs t-rust" x="452" y="92">{ SIGTERM } · waiting</text>
+<rect class="node-g" x="440" y="116" width="98" height="120" rx="8"/>
+<text class="lbl-sm" x="489" y="136" text-anchor="middle">thread 7</text><text class="lbl-xs" x="489" y="158" text-anchor="middle">mask: { }</text><text class="lbl-xs" x="489" y="176" text-anchor="middle">pending: { }</text><text class="lbl-xs t-green" x="489" y="204" text-anchor="middle">gets it ✓</text>
+<rect class="node" x="546" y="116" width="98" height="120" rx="8"/>
+<text class="lbl-sm" x="595" y="136" text-anchor="middle">thread 8</text><text class="lbl-xs" x="595" y="158" text-anchor="middle">mask:</text><text class="lbl-xs" x="595" y="172" text-anchor="middle">{ SIGTERM }</text><text class="lbl-xs" x="595" y="190" text-anchor="middle">pending: { }</text><text class="lbl-xs" x="595" y="214" text-anchor="middle">skipped</text>
+<path class="flow-d" d="M489 104 V112" marker-end="url(#arrow-s)"/>
+<text class="lbl-xs" x="216" y="196">A handled signal runs the handler on</text><text class="lbl-xs" x="216" y="212">one thread that does not block it.</text><text class="lbl-xs" x="216" y="232">Ignored ones are dropped at once.</text>
+<rect x="20" y="264" width="640" height="56" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text class="lbl-xs t-rust" x="34" y="284">/proc/PID/status, one hex bitmask each (bit n−1 = signal n)</text>
+<text class="lbl-xs" x="34" y="304">SigPnd thread pending · ShdPnd shared pending · SigBlk mask · SigIgn ignored · SigCgt caught</text>
+</svg></div><figcaption>FIG. 1 — dispositions belong to the process, masks to each thread, and a pending signal waits until some thread can take it.</figcaption></figure>
+<p>The <strong>disposition</strong> table belongs to the whole process, so threads share it: a handler installed by one thread applies to all of them. The <strong>signal mask</strong> belongs to each thread and lists the signals it is blocking for now; a blocked signal is not lost, it stays <strong>pending</strong> until it is unblocked. A signal sent to a process is delivered to any one thread that does not block it, which is why multithreaded programs often block signals in every thread but one. Across <code>fork</code> the child copies all of this except the pending set. Across <code>exec</code> the mask is kept, ignored signals stay ignored, and handlers reset to the default, because the handler code no longer exists.</p>
+<p>That last rule explains a puzzle the lab ran into. A background job started by a non-interactive shell inherits <code>SIGINT</code> and <code>SIGQUIT</code> set to ignore, as POSIX requires, so the lab's first attempt to kill a background <code>sleep</code> with <code>SIGINT</code> did nothing. The script starts it with <code>env --default-signal=INT,QUIT</code> to restore the defaults. The same inheritance is why a service started from a script with <code>&amp;</code> sometimes ignores Ctrl-C.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;What is the difference between <code>SIGTERM</code> and <code>SIGKILL</code>?&rdquo; <code>SIGTERM</code> is a request the process can handle, ignore or block; that is the whole point of it, because it lets the process clean up. <code>SIGKILL</code> is not delivered to the process at all in any useful sense: the kernel ends it, with no handler, no flush and no chance to finish a write. So the right sequence is always <code>SIGTERM</code>, a deadline, then <code>SIGKILL</code>, which is exactly what <code>docker stop</code>, Kubernetes and systemd do. The lab confirmed the kernel's side: <code>sigaction</code> on <code>SIGKILL</code> or <code>SIGSTOP</code> fails with <code>EINVAL</code>.</p></div></section>
+
+<section id="s2"><div class="steptag"><b>02</b> Mechanism</div><h2>One signal, from <code>kill</code> to handler and back ▸</h2>
+<p>Sending a signal and handling it happen at different times. <code>kill</code> only records the signal as pending and wakes the target if it is asleep. The handler runs later, when the target thread is about to return from the kernel to user mode, which is the only moment the kernel can redirect it safely. Step through the lab's traced run: a process installs a <code>SIGTERM</code> handler, blocks in <code>read</code> on an empty pipe, and a child sends it <code>SIGTERM</code> one second later.</p>
+<figure><div class="blueprint stepper" id="fig-deliver"><svg viewBox="0 0 680 440" role="img" aria-label="Interactive delivery of one SIGTERM from the lab's strace run: the reader blocks in read on a pipe; child 10 calls kill; the kernel marks SIGTERM pending and wakes the reader, whose read stops with ERESTARTSYS; on the way back to user mode the kernel pushes a signal frame and jumps to the handler; the handler calls write; it returns through rt_sigreturn, which restores the saved registers; without SA_RESTART read returns EINTR, with it the read is restarted; the last step shows what changes when the disposition is default, ignore or SIGKILL">
+<rect id="dl-sbox" class="node-o" x="20" y="22" width="150" height="88" rx="9"/>
+<text class="lbl" x="95" y="46" text-anchor="middle">child · pid 10</text><text id="dl-snd" class="lbl-xs" x="95" y="72" text-anchor="middle"></text><text id="dl-snd2" class="lbl-xs" x="95" y="90" text-anchor="middle"></text>
+<rect id="dl-kbox" class="node-v" x="210" y="22" width="220" height="88" rx="9"/>
+<text class="lbl" x="320" y="46" text-anchor="middle">kernel</text><text id="dl-k1" class="lbl-xs" x="320" y="72" text-anchor="middle"></text><text id="dl-k2" class="lbl-xs" x="320" y="90" text-anchor="middle"></text>
+<rect id="dl-rbox" class="node-o" x="470" y="22" width="190" height="88" rx="9"/>
+<text class="lbl" x="565" y="46" text-anchor="middle">reader process</text><text id="dl-r1" class="lbl-xs" x="565" y="72" text-anchor="middle"></text><text id="dl-r2" class="lbl-xs" x="565" y="90" text-anchor="middle"></text>
+<path id="dl-p1" class="flow" d="M170 66 H206" marker-end="url(#arrow)" style="opacity:.2"/>
+<path id="dl-p2" class="flow-g" d="M430 56 H466" marker-end="url(#arrow-g)" style="opacity:.2"/>
+<path id="dl-p3" class="flow-r" d="M470 92 H434" marker-end="url(#arrow-r)" style="opacity:.2"/>
+<text class="lbl-xs" x="470" y="134">USER STACK OF THE READER</text>
+<rect id="dl-f0" class="node" x="470" y="142" width="190" height="24" rx="5"/><text class="lbl-xs" x="565" y="158" text-anchor="middle">main() → read() frames</text>
+<rect id="dl-f1" class="node-dash" x="470" y="170" width="190" height="24" rx="5"/><text id="dl-f1t" class="lbl-xs" x="565" y="186" text-anchor="middle"></text>
+<rect id="dl-f2" class="node-dash" x="470" y="198" width="190" height="24" rx="5"/><text id="dl-f2t" class="lbl-xs" x="565" y="214" text-anchor="middle"></text>
+<text class="lbl-xs" x="20" y="134">MODE OF THE READER'S THREAD</text>
+<rect id="dl-mu" class="node" x="20" y="142" width="200" height="34" rx="6"/><text class="lbl-sm" x="120" y="164" text-anchor="middle">user mode</text>
+<rect id="dl-mk" class="node" x="20" y="184" width="200" height="34" rx="6"/><text class="lbl-sm" x="120" y="206" text-anchor="middle">kernel mode</text>
+<text id="dl-where" class="lbl-xs t-rust" x="240" y="182"></text>
+<rect x="20" y="234" width="640" height="196" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="dl-t" class="lbl" x="36" y="260"></text>
+<text id="dl-1" class="lbl-sm" x="36" y="286"></text>
+<text id="dl-2" class="lbl-sm" x="36" y="308"></text>
+<text id="dl-3" class="lbl-sm" x="36" y="330"></text>
+<text class="lbl-xs" x="36" y="362">STRACE OF THE READER · FROM THE LAB</text>
+<text id="dl-tr" class="wire-mono t-blue" x="36" y="384"></text>
+<text id="dl-tr2" class="wire-mono t-blue" x="36" y="406"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 2 — interactive: kill only marks the signal pending; the handler runs when the target next leaves the kernel, on a frame the kernel built for it.</figcaption></figure>
+<p>Two results from the lab are worth keeping. First, the interrupted call. With the handler installed without <code>SA_RESTART</code>, <code>read</code> returned &minus;1 with <code>EINTR</code> after 1.00&nbsp;s, the moment the signal arrived. With <code>SA_RESTART</code>, the kernel re-issued the read after the handler and it returned one byte at 2.00&nbsp;s, when the data arrived. Calls with timeouts, such as <code>epoll_wait</code>, <code>poll</code>, <code>nanosleep</code> and socket reads with <code>SO_RCVTIMEO</code>, are never restarted, so event loops must treat <code>EINTR</code> as &ldquo;check your flags and loop&rdquo;, not as an error. Python has retried interrupted calls for you since 3.5, after running the Python-level handler.</p>
+<p>Second, <strong>standard signals do not queue</strong>. The lab blocked <code>SIGUSR1</code> and sent it five times: when it was unblocked, the handler ran once. The pending set is one bit per signal, so a signal that is already pending is simply merged. The real-time signals, <code>SIGRTMIN</code> to <code>SIGRTMAX</code> (34 to 64 here, because glibc keeps 32 and 33 for itself), do queue: the same test with <code>SIGRTMIN</code> ran the handler five times. That is why L04's <code>SIGCHLD</code> handler had to loop over <code>waitpid</code>: two children exiting together raise one signal.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Is a signal handled immediately?&rdquo; Not quite. It is handled the next time the target thread returns from the kernel to user mode: at once if it is running or sleeping interruptibly, after the system call if it is in one, and not at all while it is in uninterruptible sleep (<code>D</code> state, L04), which is why even <code>SIGKILL</code> cannot remove a process stuck on a dead NFS server until the I/O gives up. In a language runtime there is a second delay: Python runs its handler between bytecodes in the main thread, so a long call into C code, such as a big regular-expression match, postpones it until the call returns.</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> The constraint</div><h2>A handler may interrupt anything, so it may do almost nothing</h2>
+<p>A handler runs on top of whatever the thread was doing, between any two instructions. If the main code was halfway through <code>malloc</code>, holding the allocator's lock and with its free lists half updated, the handler runs with that lock held and those lists inconsistent. A handler that calls <code>malloc</code> then either corrupts the heap or waits for a lock that its own thread holds and will never release. The lab provokes exactly that: a loop calls <code>malloc</code> and <code>free</code> while a timer sends <code>SIGALRM</code> every 200&nbsp;&micro;s, and the handler also calls <code>malloc</code>.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 300" role="img" aria-label="Static timeline of two runs from the lab: in the first, the main thread takes the allocator lock inside malloc, SIGALRM arrives, and the handler calls malloc, which waits for the lock its own thread holds, so the process sleeps in futex_wait_queue forever after 3 signals; in the second, the handler only increments a counter and returns, and the loop completes 3 seconds with 3,106 signals handled">
+<text class="lbl t-rust" x="20" y="24">handler calls malloc()  ·  NOT async-signal-safe</text>
+<rect class="node-b" x="20" y="38" width="180" height="36" rx="6"/><text class="lbl-xs" x="110" y="60" text-anchor="middle">main: in malloc(), lock held</text>
+<path class="flow-r" d="M226 34 L214 56 L226 56 L218 78" marker-end="url(#arrow-r)"/>
+<rect class="node-a" x="236" y="44" width="200" height="30" rx="6"/><text class="lbl-xs" x="336" y="63" text-anchor="middle">SIGALRM: malloc() wants lock</text>
+<rect class="node-r" x="448" y="38" width="212" height="36" rx="6"/><text class="lbl-xs" x="554" y="54" text-anchor="middle">waits on itself forever</text><text class="lbl-xs" x="554" y="68" text-anchor="middle">wchan: futex_wait_queue</text>
+<text class="lbl-xs" x="20" y="96">Lab: STUCK after 22,465 loop iterations and 3 signals (11 in an earlier run). The program keeps</text>
+<text class="lbl-xs" x="20" y="112">a second thread so that glibc takes the allocator's locks; it skips them in a single-threaded process.</text>
+<line x1="20" y1="132" x2="660" y2="132" stroke="#D2C7B0"/>
+<text class="lbl t-green" x="20" y="158">handler sets a flag  ·  async-signal-safe</text>
+<rect class="node-b" x="20" y="172" width="180" height="36" rx="6"/><text class="lbl-xs" x="110" y="194" text-anchor="middle">main: in malloc(), lock held</text>
+<path class="flow-r" d="M226 168 L214 190 L226 190 L218 212" marker-end="url(#arrow-r)"/>
+<rect class="node-g" x="236" y="178" width="170" height="30" rx="6"/><text class="lbl-xs" x="321" y="197" text-anchor="middle">SIGALRM: handled++; return</text>
+<rect class="node-b" x="418" y="172" width="120" height="36" rx="6"/><text class="lbl-xs" x="478" y="194" text-anchor="middle">malloc() finishes</text>
+<rect class="node-g" x="550" y="172" width="110" height="36" rx="6"/><text class="lbl-xs" x="605" y="188" text-anchor="middle">loop reads the</text><text class="lbl-xs" x="605" y="201" text-anchor="middle">counter later</text>
+<text class="lbl-xs" x="20" y="232">Lab: finished 3 s, 123,814,737 loop iterations, 3,106 signals handled.</text>
+<rect x="20" y="248" width="640" height="42" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text class="lbl-xs" x="34" y="266">Safe in a handler (signal-safety(7)): write, read, _exit, kill, sigaction, and a few dozen more.</text>
+<text class="lbl-xs" x="34" y="282">Not safe: printf and all of stdio, malloc and free, mutexes, logging libraries, most of your own code.</text>
+</svg></div><figcaption>FIG. 3 — the same signal rate, two handlers: one deadlocks on a lock its own thread holds, the other cannot.</figcaption></figure>
+<p>The rule is called <strong>async-signal safety</strong>. A function is async-signal-safe if it can be called from a handler that interrupted any code at all. POSIX lists them in <code>signal-safety(7)</code>: system-call wrappers like <code>write</code>, <code>read</code>, <code>kill</code> and <code>_exit</code> are on it; <code>printf</code>, <code>malloc</code>, <code>free</code> and anything that takes a lock are not. A handler that calls even safe functions should save <code>errno</code> on entry and restore it on exit, because it may have interrupted code that was about to read it. In practice the safe design is to do nothing in the handler except record that the signal arrived, and do the real work in normal code.</p>
+<div class="tradeoff"><table><thead><tr><th>Pattern</th><th>How the signal reaches normal code</th><th>Where you see it</th></tr></thead><tbody>
+<tr><td>Flag</td><td>The handler sets a <code>volatile sig_atomic_t</code>; the main loop checks it each iteration</td><td>Simple C workers; the lab's safe handler</td></tr>
+<tr><td>Self-pipe or eventfd</td><td>The handler <code>write</code>s one byte to a descriptor the event loop polls, so a sleeping <code>epoll_wait</code> wakes up</td><td>libuv, Python's <code>signal.set_wakeup_fd</code>, many servers</td></tr>
+<tr><td><code>signalfd</code></td><td>Block the signals, then read them from a descriptor as ordinary data; no handler at all</td><td>systemd, event loops on Linux</td></tr>
+<tr><td>Dedicated thread</td><td>Block the signals in every thread; one thread loops in <code>sigwaitinfo</code> and acts on them</td><td>Multithreaded C and C++ servers</td></tr>
+<tr><td>Runtime channel</td><td>The language runtime catches the signal and hands it to your code as an event</td><td>Go <code>signal.NotifyContext</code>, Node <code>process.on('SIGTERM')</code>, Python handlers (run in the main thread between bytecodes), JVM shutdown hooks</td></tr>
+</tbody></table></div>
+<p>The lab's draining server uses the flag pattern in Python: its <code>SIGTERM</code> handler only sets a <code>threading.Event</code>. The main thread is asleep on that event; when it wakes it does the slow, lock-taking, logging work of shutting down, outside the handler. Even in a managed language this matters. A handler that calls <code>server.shutdown()</code> from the thread that runs <code>serve_forever()</code> waits for a loop that can no longer run, and hangs.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Why can't I just log a message from my signal handler?&rdquo; Because the logger formats into a buffer and takes a lock, and the signal may have interrupted the same logger halfway through, holding that lock. Most of the time you get away with it, which is why it survives code review; under load it deadlocks or garbles output. Record the event in the handler; log it in the main code. If you must write something from the handler, use <code>write(2)</code> on a pre-formatted buffer, as the lab's C handler does.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> Use it</div><h2>Graceful shutdown: stop taking work, finish what you have, exit ▸</h2>
+<p>A <strong>graceful shutdown</strong> turns <code>SIGTERM</code> into an orderly exit: no new work is accepted, work already accepted is finished or handed back, resources are released, and the process exits with status 0 before the platform loses patience. The platform's patience is a fixed budget: 10&nbsp;seconds for <code>docker stop</code>, 30 for a Kubernetes pod by default (<code>terminationGracePeriodSeconds</code>), 90 for a systemd unit. When it runs out, <code>SIGKILL</code> follows. Step through the sequence in Kubernetes, with the lab's measurements at the steps the lab could reproduce.</p>
+<figure><div class="blueprint stepper" id="fig-drain"><svg viewBox="0 0 680 450" role="img" aria-label="Interactive graceful shutdown of a Kubernetes pod over its 30-second grace period: the pod is marked terminating and its endpoints become not ready in parallel; a preStop sleep keeps the app serving while load balancers catch up; SIGTERM reaches PID 1 and the handler sets a flag; the app stops accepting and new connections are refused; in-flight requests finish with HTTP 200; the process exits 0; failure paths show an app without a handler cut off at once with status 143 and an app that never receives the signal killed at 30 seconds with status 137">
+<text class="lbl-xs" x="20" y="22">GRACE PERIOD · terminationGracePeriodSeconds = 30 (default)</text>
+<line x1="150" y1="40" x2="650" y2="40" stroke="#5A574E" stroke-width="1.4"/>
+<g class="lbl-xs"><text x="150" y="56" text-anchor="middle">0 s</text><text x="233" y="56" text-anchor="middle">5</text><text x="317" y="56" text-anchor="middle">10</text><text x="400" y="56" text-anchor="middle">15</text><text x="483" y="56" text-anchor="middle">20</text><text x="567" y="56" text-anchor="middle">25</text><text x="650" y="56" text-anchor="middle">30</text></g>
+<path id="gs-cursor" d="M150 30 V48" stroke="#B0532F" stroke-width="3"/>
+<g class="lbl-sm"><text x="20" y="86">endpoints</text><text x="20" y="122">preStop</text><text x="20" y="158">signal</text><text x="20" y="194">listener</text><text x="20" y="230">in flight</text><text x="20" y="266">process</text></g>
+<rect id="gs-r0" class="node" x="110" y="68" width="550" height="28" rx="6"/><text id="gs-s0" class="lbl-xs" x="122" y="87"></text>
+<rect id="gs-r1" class="node" x="110" y="104" width="550" height="28" rx="6"/><text id="gs-s1" class="lbl-xs" x="122" y="123"></text>
+<rect id="gs-r2" class="node" x="110" y="140" width="550" height="28" rx="6"/><text id="gs-s2" class="lbl-xs" x="122" y="159"></text>
+<rect id="gs-r3" class="node" x="110" y="176" width="550" height="28" rx="6"/><text id="gs-s3" class="lbl-xs" x="122" y="195"></text>
+<rect id="gs-r4" class="node" x="110" y="212" width="550" height="28" rx="6"/><text id="gs-s4" class="lbl-xs" x="122" y="231"></text>
+<rect id="gs-r5" class="node" x="110" y="248" width="550" height="28" rx="6"/><text id="gs-s5" class="lbl-xs" x="122" y="267"></text>
+<rect x="20" y="290" width="640" height="150" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="gs-t" class="lbl" x="36" y="316"></text>
+<text id="gs-1" class="lbl-sm" x="36" y="342"></text>
+<text id="gs-2" class="lbl-sm" x="36" y="364"></text>
+<text class="lbl-xs" x="36" y="392">FROM THE LAB</text>
+<text id="gs-lab" class="wire-mono t-blue" x="36" y="412"></text>
+<text id="gs-lab2" class="wire-mono t-blue" x="36" y="430"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 4 — interactive: the signal starts a race against a fixed budget; everything the app does after SIGTERM must fit inside it.</figcaption></figure>
+<p>The order matters more than any single step. Stop accepting <em>before</em> you wait, or new requests keep arriving while you drain. Finish in-flight work with your own deadline set comfortably inside the platform's, so that you choose what to abandon instead of having <code>SIGKILL</code> choose for you; the lab's server gives up after <code>GRACE</code> seconds and exits 1 if anything is left. Release resources in the reverse order you acquired them: stop consumers so the broker can redeliver their unacknowledged messages, flush buffered writes, commit offsets, close database pools.</p>
+<div class="tradeoff"><table><thead><tr><th>Work in progress</th><th>What a clean shutdown does with it</th></tr></thead><tbody>
+<tr><td>HTTP requests in flight</td><td>Finish them. Close idle keep-alive connections; answer the last request on each busy one with <code>Connection: close</code> (HTTP/1.1) or send <code>GOAWAY</code> (HTTP/2, L26). Go's <code>http.Server.Shutdown</code> does this: it closes the listeners, then idle connections, then waits for active ones, but not for hijacked connections such as WebSockets</td></tr>
+<tr><td>Long-lived connections</td><td>Tell clients to reconnect elsewhere (a close frame, an SSE retry), then close them; do not wait for them to end on their own (L30)</td></tr>
+<tr><td>Queue messages being processed</td><td>Stop fetching, finish or abandon the current ones, acknowledge only what completed; the broker redelivers the rest to another consumer</td></tr>
+<tr><td>Background jobs and buffers</td><td>Flush logs, metrics and write-behind caches; checkpoint long jobs so a successor can resume</td></tr>
+</tbody></table></div>
+<p>The lab measured both ends of the spectrum on one machine. With the handler, three 2-second requests all completed with HTTP&nbsp;200 after <code>SIGTERM</code>, a new connection attempted half a second after the signal was refused, and the server exited 0. Without a handler, the same signal killed the process at once: both in-flight requests failed with <code>RemoteDisconnected</code> and the shell reported status 143.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Our app drains correctly, yet every rolling deploy still produces a few seconds of errors. Why?&rdquo; Kubernetes removes the pod from its Services <em>at the same time</em> as it starts the shutdown, and every kube-proxy, ingress controller and client-side connection pool learns about that at its own pace. If the app closes its listener the instant <code>SIGTERM</code> arrives, traffic routed to it in those seconds is refused. The fix is to keep serving briefly: a <code>preStop</code> hook with <code>sleep</code> (built in since Kubernetes 1.34, previously an <code>exec</code> of <code>sleep</code>), or a few seconds of serving after <code>SIGTERM</code> before closing the listener, with the grace period raised to cover both. L29 covers the load balancer's side of draining.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> The special case</div><h2>The PID 1 problem: no handler, no signal</h2>
+<p>Every PID namespace has an init process, PID&nbsp;1, and the kernel protects it, because if it dies the kernel kills every other process in the namespace. The protection is a rule in signal delivery: <strong>a signal sent to a namespace's PID&nbsp;1 is discarded unless PID&nbsp;1 has installed a handler for it.</strong> From inside the namespace this applies to every signal, even <code>SIGKILL</code>, and even from root. From an ancestor namespace, such as the host, the same rule applies except that <code>SIGKILL</code> and <code>SIGSTOP</code> are forced through. A container is a PID namespace (L31), and its PID&nbsp;1 is whatever the image runs. On a normal host, PID&nbsp;1 is systemd, which handles everything it should. In a container it is often a program that was never written to be an init.</p>
+<p>Three consequences follow, and the lab shows each one.</p>
+<ul>
+<li><strong>A program with no <code>SIGTERM</code> handler cannot be stopped politely.</strong> <code>sleep</code> as PID&nbsp;1 showed <code>SigCgt: 0000000000000000</code>. <code>kill -TERM 1</code> and even <code>kill -KILL 1</code> from inside the container left it running. <code>docker stop -t 3</code> waited the full three seconds, then the runtime's <code>SIGKILL</code> from the host ended it: 3.23&nbsp;s and exit code 137. The program itself is fine; as PID&nbsp;2 it would have died on <code>SIGTERM</code> at once.</li>
+<li><strong>A shell as PID&nbsp;1 does not pass signals on.</strong> With the wrapper that forgot <code>exec</code>, PID&nbsp;1 was <code>dash</code>, which catches only <code>SIGINT</code> and <code>SIGCHLD</code>. <code>SIGTERM</code> was discarded, the Python server running as PID&nbsp;7 never logged it, and it even accepted a brand-new request two seconds into the stop. <code>docker stop -t 6</code> took 6.16&nbsp;s and ended with 137. With <code>exec</code>, Python was PID&nbsp;1, caught <code>SIGINT</code> and <code>SIGTERM</code>, refused the new request, finished the in-flight one and exited 0 after 2.84&nbsp;s.</li>
+<li><strong>PID&nbsp;1 inherits every orphan and must reap it.</strong> L04 showed orphans being reparented to PID&nbsp;1 or a subreaper. A PID&nbsp;1 that never calls <code>wait</code> accumulates zombies until the container's PID limit is reached.</li>
+</ul>
+<figure><div class="blueprint"><svg viewBox="0 0 680 330" role="img" aria-label="Static comparison of four container setups from the lab, each stopped with docker stop: sleep as PID 1 with no handler drops SIGTERM and is killed after the 3-second timeout with exit 137; with --init, tini as PID 1 forwards SIGTERM to sleep, which exits at once with 143 after 0.11 seconds; a wrapper shell without exec is PID 1, drops SIGTERM, and the server under it is killed after 6.16 seconds with 137; with exec the server is PID 1, catches SIGTERM, drains and exits 0 after 2.84 seconds">
+<g class="lbl-xs"><text x="95" y="20" text-anchor="middle" class="t-rust">exec form, no handler</text><text x="255" y="20" text-anchor="middle" class="t-green">--init (tini)</text><text x="415" y="20" text-anchor="middle" class="t-rust">wrapper, no exec</text><text x="575" y="20" text-anchor="middle" class="t-green">wrapper with exec</text></g>
+<rect class="node-r" x="20" y="32" width="150" height="54" rx="8"/><text class="lbl-sm" x="95" y="54" text-anchor="middle">PID 1 · sleep</text><text class="lbl-xs" x="95" y="72" text-anchor="middle">SigCgt: none</text>
+<rect class="node-g" x="180" y="32" width="150" height="54" rx="8"/><text class="lbl-sm" x="255" y="54" text-anchor="middle">PID 1 · docker-init</text><text class="lbl-xs" x="255" y="72" text-anchor="middle">catches, forwards</text>
+<rect class="node-r" x="340" y="32" width="150" height="54" rx="8"/><text class="lbl-sm" x="415" y="54" text-anchor="middle">PID 1 · sh (dash)</text><text class="lbl-xs" x="415" y="72" text-anchor="middle">catches INT, CHLD</text>
+<rect class="node-g" x="500" y="32" width="160" height="54" rx="8"/><text class="lbl-sm" x="580" y="54" text-anchor="middle">PID 1 · python3</text><text class="lbl-xs" x="580" y="72" text-anchor="middle">catches INT, TERM</text>
+<rect class="node-dash" x="20" y="104" width="150" height="40" rx="8"/><text class="lbl-xs" x="95" y="128" text-anchor="middle">(no children)</text>
+<rect class="node-o" x="180" y="104" width="150" height="40" rx="8"/><text class="lbl-xs" x="255" y="128" text-anchor="middle">PID 7 · sleep</text>
+<rect class="node-o" x="340" y="104" width="150" height="40" rx="8"/><text class="lbl-xs" x="415" y="128" text-anchor="middle">PID 7 · python3</text>
+<rect class="node-dash" x="500" y="104" width="160" height="40" rx="8"/><text class="lbl-xs" x="580" y="128" text-anchor="middle">(sh was replaced)</text>
+<path class="flow" d="M255 86 V100" marker-end="url(#arrow)"/><path class="flow-d" d="M415 86 V100"/>
+<g class="lbl-xs"><text x="95" y="170" text-anchor="middle">SIGTERM: dropped by</text><text x="95" y="184" text-anchor="middle">the kernel</text>
+<text x="255" y="170" text-anchor="middle">SIGTERM: forwarded</text><text x="255" y="184" text-anchor="middle">to sleep, which dies</text>
+<text x="415" y="170" text-anchor="middle">SIGTERM: dropped;</text><text x="415" y="184" text-anchor="middle">python never told</text>
+<text x="580" y="170" text-anchor="middle">SIGTERM: handled,</text><text x="580" y="184" text-anchor="middle">server drains</text></g>
+<g class="lbl-xs"><text x="95" y="210" text-anchor="middle">SIGKILL from host</text><text x="95" y="224" text-anchor="middle">after the timeout</text>
+<text x="255" y="210" text-anchor="middle">no SIGKILL needed</text>
+<text x="415" y="210" text-anchor="middle">SIGKILL after timeout,</text><text x="415" y="224" text-anchor="middle">mid-request if busy</text>
+<text x="580" y="210" text-anchor="middle">no SIGKILL needed</text></g>
+<rect class="node-r" x="20" y="240" width="150" height="40" rx="8"/><text class="lbl-sm" x="95" y="257" text-anchor="middle">137</text><text class="lbl-xs" x="95" y="272" text-anchor="middle">3.23 s of 3</text>
+<rect class="node-g" x="180" y="240" width="150" height="40" rx="8"/><text class="lbl-sm" x="255" y="257" text-anchor="middle">143</text><text class="lbl-xs" x="255" y="272" text-anchor="middle">0.11 s</text>
+<rect class="node-r" x="340" y="240" width="150" height="40" rx="8"/><text class="lbl-sm" x="415" y="257" text-anchor="middle">137</text><text class="lbl-xs" x="415" y="272" text-anchor="middle">6.16 s of 6</text>
+<rect class="node-g" x="500" y="240" width="160" height="40" rx="8"/><text class="lbl-sm" x="580" y="257" text-anchor="middle">0</text><text class="lbl-xs" x="580" y="272" text-anchor="middle">2.84 s, request served</text>
+<text class="lbl-xs" x="20" y="306">Measured exit code and docker stop time. Under tini, 143 is sleep's own SIGTERM death, passed on.</text>
+<text class="lbl-xs" x="20" y="322">An app that handles SIGTERM, run with exec or under tini, is told and then drains.</text>
+</svg></div><figcaption>FIG. 5 — the same stop request, four process trees: whether the app hears SIGTERM depends on what PID 1 is.</figcaption></figure>
+<p>Whether a shell stays as PID&nbsp;1 depends on which shell it is, which is one more reason not to rely on it. Docker's <strong>shell form</strong> (<code>CMD python app.py</code>) runs <code>/bin/sh -c "python app.py"</code>; the <strong>exec form</strong> (<code>CMD ["python", "app.py"]</code>) runs the program directly.</p>
+<div class="tradeoff"><table><thead><tr><th>Command run as PID 1 (lab)</th><th>Image</th><th>PID 1 ended up as</th></tr></thead><tbody>
+<tr><td><code>sh -c "sleep 30"</code></td><td>Debian 13, <code>sh</code> is dash 0.5.12</td><td><code>sh</code>, with <code>sleep</code> as its child</td></tr>
+<tr><td><code>sh -c "exec sleep 30"</code></td><td>Debian 13</td><td><code>sleep</code></td></tr>
+<tr><td><code>bash -c "sleep 30"</code> and <code>bash -c "cd /tmp &amp;&amp; sleep 30"</code></td><td>Debian 13, bash 5.2.37</td><td><code>sleep</code>: bash replaces itself with the last command</td></tr>
+<tr><td><code>sh -c "sleep 30"</code> and <code>sh -c "cd /tmp &amp;&amp; sleep 30"</code></td><td>Alpine 3.22, <code>sh</code> is BusyBox</td><td><code>sleep</code></td></tr>
+</tbody></table></div>
+<div class="vs"><div class="col"><h4>Make the app PID 1</h4><ul><li>Use the exec form of <code>CMD</code> and <code>ENTRYPOINT</code>.</li><li>End every wrapper script with <code>exec "$@"</code> or <code>exec your-binary</code>, so the shell is replaced, not kept as a parent.</li><li>Handle <code>SIGTERM</code> in the app. If it wants another signal, as nginx wants <code>SIGQUIT</code> for a graceful stop, set <code>STOPSIGNAL</code> in the image.</li><li>Enough when the app runs no children of its own.</li></ul></div><div class="col"><h4>Put a tiny init in front</h4><ul><li><code>docker run --init</code>, or <code>ENTRYPOINT ["tini", "--"]</code> in the image: tini becomes PID&nbsp;1, forwards signals to the app and reaps every orphan.</li><li>Needed when the app spawns subprocesses, or when you cannot add a handler to it.</li><li>In Kubernetes, <code>shareProcessNamespace: true</code> makes the pod's <code>/pause</code> process PID&nbsp;1 instead, which changes what <code>kill 1</code> means inside the container.</li></ul></div></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;<code>docker stop</code> always takes exactly ten seconds and the exit code is 137. What is going on?&rdquo; Ten seconds is the default stop timeout and 137 is <code>SIGKILL</code>, so <code>SIGTERM</code> did nothing. Check what PID&nbsp;1 is with <code>docker exec CONTAINER ps -o pid,comm</code>; if it is a shell, the app never got the signal. If PID&nbsp;1 is the app, read <code>SigCgt</code> in <code>/proc/1/status</code>: bit 15 clear means it has no <code>SIGTERM</code> handler, and as PID&nbsp;1 that means the kernel throws the signal away. Fix with <code>exec</code>, <code>--init</code>, or a handler, in that order of preference for most apps.</p></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> Build</div><h2>Send, block, handle, drain and stop, observed</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Docker · Debian 13 · GCC 14.2 · Python 3.13 · bash</span></div><div class="wbody">
+<div class="wname">Ten experiments on signals and stopping containers</div><p class="wprompt"><code>signals.c</code> runs one kernel experiment per argument: the uncatchable signals, queueing, <code>EINTR</code> against <code>SA_RESTART</code>, an unsafe handler against a safe one, and a traced delivery. <code>drain.py</code> is an HTTP server that drains on <code>SIGTERM</code>; <code>client.py</code> sends slow requests and a late probe. Two one-line wrappers differ only by <code>exec</code>. <code>l06-lab.sh</code> runs everything in containers and times every <code>docker stop</code>.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running: how many times each handler runs in experiment 3, what <code>read</code> returns with and without <code>SA_RESTART</code>, which <code>docker stop</code> commands take their full timeout, and each container's exit code.</p></div><div class="ws"><span class="wsk">2 · Run</span><p>Put the seven files in one folder and run <code>bash l06-lab.sh</code>. It builds one image, creates and removes one network and several containers, and pulls <code>alpine:3.22</code> for the last experiment.</p></div><div class="ws"><span class="wsk">3 · Explain each line</span><p>For every experiment, name the rule from this chapter that produced it: default action, pending set, restart flag, async-signal safety, drain order, or the PID&nbsp;1 rule.</p></div></div>
+<p class="codetag">C11 · signals.c</p>
+<pre class="code"><code><span class="cm">/* signals.c: what the kernel does with a signal, one experiment per argument. */</span>
+#define _GNU_SOURCE
+#include &lt;errno.h&gt;
+#include &lt;pthread.h&gt;
+#include &lt;signal.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/time.h&gt;
+#include &lt;sys/wait.h&gt;
+#include &lt;time.h&gt;
+#include &lt;unistd.h&gt;
+
+static volatile sig_atomic_t hits_usr1, hits_rt, got;
+static void on_usr1(int s) { (void)s; hits_usr1++; }
+static void on_rt(int s) { (void)s; hits_rt++; }
+static void note(int s) {                    <span class="cm">/* async-signal-safe: write(2) only */</span>
+    (void)s; got = 1;
+    const char m[] = "  handler: caught the signal\n";
+    write(1, m, sizeof m - 1);
+}
+static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &amp;t); return t.tv_sec + t.tv_nsec / 1e9; }
+static void on(int sig, void (*fn)(int), int flags) {
+    struct sigaction sa; memset(&amp;sa, 0, sizeof sa);
+    sa.sa_handler = fn; sa.sa_flags = flags; sigemptyset(&amp;sa.sa_mask);
+    if (sigaction(sig, &amp;sa, NULL) != 0) { perror("sigaction"); exit(1); }
+}
+
+static void uncatchable(void) {              <span class="cm">/* the two signals no process can handle */</span>
+    struct sigaction sa; memset(&amp;sa, 0, sizeof sa); sa.sa_handler = note;
+    for (int sig = SIGKILL; sig &lt;= SIGSTOP; sig += SIGSTOP - SIGKILL) {
+        int r = sigaction(sig, &amp;sa, NULL);
+        printf("sigaction(%s, handler) = %d %s\n", sigabbrev_np(sig), r, r ? strerrorname_np(errno) : "");
+    }
+    printf("signal(SIGTERM, SIG_IGN) %s\n", signal(SIGTERM, SIG_IGN) == SIG_ERR ? "failed" : "accepted");
+}
+
+static void queue(void) {                    <span class="cm">/* standard signals merge, real-time signals queue */</span>
+    on(SIGUSR1, on_usr1, 0); on(SIGRTMIN, on_rt, 0);
+    sigset_t both; sigemptyset(&amp;both); sigaddset(&amp;both, SIGUSR1); sigaddset(&amp;both, SIGRTMIN);
+    sigprocmask(SIG_BLOCK, &amp;both, NULL);
+    for (int i = 0; i &lt; 5; i++) { kill(getpid(), SIGUSR1); kill(getpid(), SIGRTMIN); }
+    sigset_t pend; sigpending(&amp;pend);
+    printf("sent SIGUSR1 x5 and SIGRTMIN (%d) x5 while blocked; pending: USR1=%d RTMIN=%d\n",
+           SIGRTMIN, sigismember(&amp;pend, SIGUSR1), sigismember(&amp;pend, SIGRTMIN));
+    sigprocmask(SIG_UNBLOCK, &amp;both, NULL);
+    printf("after unblocking: SIGUSR1 handler ran %d time(s), SIGRTMIN handler ran %d time(s)\n",
+           (int)hits_usr1, (int)hits_rt);
+}
+
+static void interrupted(int flags) {         <span class="cm">/* a blocked read() meets a signal */</span>
+    int p[2]; if (pipe(p)) { perror("pipe"); exit(1); }
+    pid_t child = fork();
+    if (child == 0) {                        <span class="cm">/* signal the parent at 1 s, give it data at 2 s */</span>
+        sleep(1); kill(getppid(), SIGTERM);
+        sleep(1); write(p[1], "x", 1); _exit(0);
+    }
+    on(SIGTERM, note, flags);
+    char c; double t0 = now();
+    ssize_t n = read(p[0], &amp;c, 1);
+    int e = errno;
+    printf("  read() returned %zd after %.2f s%s%s\n", n, now() - t0, n &lt; 0 ? ": " : "", n &lt; 0 ? strerrorname_np(e) : "");
+    waitpid(child, NULL, 0);
+}
+
+<span class="cm">/* ---- why a handler must not call malloc ---- */</span>
+static volatile long progress, handled;
+static void unsafe_handler(int s) { (void)s; free(malloc(4096)); handled++; }  <span class="cm">/* NOT async-signal-safe */</span>
+static void safe_handler(int s) { (void)s; handled++; }                       <span class="cm">/* only touches a counter */</span>
+static void *idle_thread(void *a) { (void)a; pause(); return NULL; }
+static void *watchdog(void *a) {             <span class="cm">/* runs in a second thread; uses only write(2) */</span>
+    pid_t main_tid = *(pid_t *)a; char buf[200]; long last = -1;
+    for (int ticks = 0; ticks &lt; 30; ticks++) {
+        usleep(100000);
+        if (progress == last) {
+            char path[64], wchan[64] = "?"; snprintf(path, sizeof path, "/proc/self/task/%d/wchan", main_tid);
+            FILE *f = fopen(path, "r"); if (f) { if (!fgets(wchan, sizeof wchan, f)) wchan[0] = 0; fclose(f); }
+            int n = snprintf(buf, sizeof buf, "  STUCK: main thread made no progress for 100 ms after %ld loop iterations and %ld signals; it sleeps in %s\n",
+                             (long)progress, (long)handled, wchan);
+            write(1, buf, n); _exit(2);
+        }
+        last = progress;
+    }
+    int n = snprintf(buf, sizeof buf, "  finished 3 s: %ld loop iterations, %ld signals handled\n", (long)progress, (long)handled);
+    write(1, buf, n); _exit(0);
+}
+static void allocator(void (*handler)(int)) {
+    pthread_t t1, t2; pid_t me = gettid();
+    pthread_create(&amp;t1, NULL, idle_thread, NULL);    <span class="cm">/* a second thread makes glibc's malloc take its locks */</span>
+    pthread_create(&amp;t2, NULL, watchdog, &amp;me);
+    on(SIGALRM, handler, SA_RESTART);
+    struct itimerval it = {{0, 200}, {0, 200}};      <span class="cm">/* a SIGALRM every 200 microseconds */</span>
+    setitimer(ITIMER_REAL, &amp;it, NULL);
+    for (;;) { free(malloc(4096)); progress++; }
+}
+
+static void deliver(void) {                  <span class="cm">/* for strace: block in read(), take a SIGTERM, return */</span>
+    int p[2]; if (pipe(p)) exit(1);
+    on(SIGTERM, note, 0);
+    if (fork() == 0) { sleep(1); kill(getppid(), SIGTERM); sleep(1); _exit(0); }
+    char c; ssize_t n = read(p[0], &amp;c, 1); (void)n;
+    wait(NULL);
+}
+
+int main(int argc, char **argv) {
+    const char *what = argc &gt; 1 ? argv[1] : "";
+    setvbuf(stdout, NULL, _IONBF, 0);
+    if (!strcmp(what, "uncatchable")) uncatchable();
+    else if (!strcmp(what, "queue")) queue();
+    else if (!strcmp(what, "eintr")) { printf("handler installed without SA_RESTART:\n"); interrupted(0); }
+    else if (!strcmp(what, "restart")) { printf("handler installed with SA_RESTART:\n"); interrupted(SA_RESTART); }
+    else if (!strcmp(what, "unsafe")) { printf("handler calls malloc and free:\n"); allocator(unsafe_handler); }
+    else if (!strcmp(what, "safe")) { printf("handler only increments a counter:\n"); allocator(safe_handler); }
+    else if (!strcmp(what, "deliver")) deliver();
+    else { fprintf(stderr, "usage: signals uncatchable|queue|eintr|restart|unsafe|safe|deliver\n"); return 1; }
+    return 0;
+}</code></pre>
+<p class="codetag">python 3.13 · drain.py · standard library only</p>
+<pre class="code"><code>"""An HTTP server that drains on SIGTERM: stop accepting, finish in-flight requests, then exit 0.
+GET /N sleeps N seconds before answering. HANDLE=0 runs it without a SIGTERM handler."""
+import os
+import signal
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+GRACE = float(os.environ.get("GRACE", "20"))       # keep this below the platform's kill timeout
+inflight = 0
+idle = threading.Condition()
+
+def log(msg):
+    now = time.time()
+    print(f"{time.strftime('%H:%M:%S', time.localtime(now))}.{int(now % 1 * 1000):03d} server pid {os.getpid()}: {msg}", flush=True)
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        global inflight
+        with idle:
+            inflight += 1
+        try:
+            secs = float(self.path.strip("/") or 0)
+            time.sleep(secs)                           # stands in for real work
+            body = f"done after {secs:g} s\n".encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        finally:
+            with idle:
+                inflight -= 1
+                idle.notify_all()
+
+    def log_message(self, *args):
+        pass
+
+srv = ThreadingHTTPServer(("0.0.0.0", 8080), Handler)
+srv.daemon_threads = True                              # we wait for requests ourselves, with a deadline
+stopping = threading.Event()
+if os.environ.get("HANDLE", "1") == "1":
+    signal.signal(signal.SIGTERM, lambda signum, frame: stopping.set())   # the handler only sets a flag
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+log(f"listening on :8080, SIGTERM handler {'installed' if os.environ.get('HANDLE', '1') == '1' else 'NOT installed'}")
+
+stopping.wait()                                        # the main thread sleeps here until SIGTERM
+log("SIGTERM received: closing the listening socket")
+srv.shutdown()                                         # stop the accept loop
+srv.server_close()                                     # close the listener: new connects are refused
+deadline = time.monotonic() + GRACE
+with idle:
+    log(f"draining {inflight} in-flight request(s), deadline {GRACE:g} s")
+    while inflight and time.monotonic() &lt; deadline:
+        idle.wait(deadline - time.monotonic())
+    left = inflight
+log(f"drained, {left} request(s) abandoned; exiting with status {1 if left else 0}")
+sys.exit(1 if left else 0)</code></pre>
+<p class="codetag">python 3.13 · client.py</p>
+<pre class="code"><code>"""Start N requests of S seconds each against URL at once; optionally try a fresh one after a delay."""
+import sys
+import threading
+import time
+import urllib.request
+
+url, n, secs = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+probe_after = float(sys.argv[4]) if len(sys.argv) &gt; 4 else None
+
+def get(label, path):
+    try:
+        with urllib.request.urlopen(f"{url}/{path}", timeout=30) as r:
+            out = f"HTTP {r.status} {r.read().decode().strip()}"
+    except Exception as err:
+        out = f"{type(err).__name__}: {getattr(err, 'reason', err)}"
+    now = time.time()
+    print(f"{time.strftime('%H:%M:%S', time.localtime(now))}.{int(now % 1 * 1000):03d} client: {label}: {out}", flush=True)
+
+threads = [threading.Thread(target=get, args=(f"request {i + 1} (/{secs})", secs)) for i in range(n)]
+for t in threads:
+    t.start()
+if probe_after is not None:
+    time.sleep(probe_after)
+    get(f"new request sent {probe_after:g} s in", "0")
+for t in threads:
+    t.join()</code></pre>
+<p class="codetag">shell · start-noexec.sh and start-exec.sh</p>
+<pre class="code"><code>#!/bin/sh
+# Wrapper that forgets exec: sh stays PID 1 and python runs as its child.
+echo "start-noexec.sh: pid $$, starting the server"
+python3 /lab/drain.py
+#!/bin/sh
+# Wrapper that ends with exec: python replaces sh and becomes PID 1.
+echo "start-exec.sh: pid $$, starting the server"
+exec python3 /lab/drain.py</code></pre>
+<p class="codetag">Dockerfile.l06</p>
+<pre class="code"><code>FROM debian:trixie-slim
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends gcc libc6-dev python3 procps strace &amp;&amp; rm -rf /var/lib/apt/lists/*</code></pre>
+<p class="codetag">bash · l06-lab.sh · needs Docker</p>
+<pre class="code"><code>#!/usr/bin/env bash
+# Signals, graceful shutdown and PID 1. Needs Docker and bash; run from the folder holding
+# Dockerfile.l06, signals.c, drain.py, client.py, start-noexec.sh and start-exec.sh.
+set -eu
+TIMEFORMAT='  docker stop took %Rs'
+docker build -q -t osn-l06 -f Dockerfile.l06 . &gt;/dev/null
+docker network create l06net &gt;/dev/null
+IN() { docker run --rm -v "$PWD":/lab -w /lab osn-l06 "$@"; }
+
+IN sh -c 'uname -r; python3 -V; gcc --version | head -1; strace -V | head -1; dpkg-query -W -f "\${Package} \${Version}\n" dash bash coreutils'
+docker run --rm --init alpine:3.22 sh -c 'cat /etc/alpine-release; /sbin/docker-init --version'
+IN sh -c 'gcc -std=c11 -O2 -Wall -Wextra -Werror -pthread signals.c -o signals'
+
+echo "## 1 · default actions, as the shell reports them"
+IN sh -c 'for s in TERM INT QUIT KILL; do
+  env --default-signal=INT,QUIT sleep 30 &amp; p=$!; sleep 0.2; kill -s $s $p; st=0; wait $p || st=$?
+  echo "SIG$s -&gt; wait status $st"; done 2&gt;&amp;1'
+
+echo "## 2 · SIGKILL and SIGSTOP cannot be handled";        IN ./signals uncatchable
+echo "## 3 · standard signals merge, real-time ones queue"; IN ./signals queue
+echo "## 4 · a blocked read() meets a signal";              IN ./signals eintr; IN ./signals restart
+IN sh -c 'strace -o d.trace ./signals deliver &gt;/dev/null; grep -A4 "^read(3, 0x" d.trace; rm d.trace'
+echo "## 5 · what a handler may call";                      IN ./signals unsafe || true; IN ./signals safe
+
+echo "## 6 · drain on SIGTERM, with and without a handler"
+IN sh -c 'python3 drain.py &amp; S=$!; sleep 0.5
+  python3 client.py http://127.0.0.1:8080 3 2 1.0 &amp; C=$!; sleep 0.5
+  kill -TERM $S; st=0; wait $S || st=$?; echo "server exit status $st"; wait $C
+  HANDLE=0 python3 drain.py &amp; S=$!; sleep 0.5
+  python3 client.py http://127.0.0.1:8080 2 2 &amp; C=$!; sleep 0.5
+  kill -TERM $S; st=0; wait $S || st=$?; echo "server exit status $st"; wait $C'
+
+echo "## 7 · sleep as PID 1: no handler, so the kernel drops SIGTERM, even SIGKILL from inside"
+docker run -d --name l06-sleep osn-l06 sleep 300 &gt;/dev/null; sleep 0.5
+docker exec l06-sleep sh -c 'grep -E "^(SigIgn|SigCgt)" /proc/1/status; kill -TERM 1; kill -KILL 1; sleep 0.3; ps -o pid,stat,comm -p 1'
+time docker stop -t 3 l06-sleep &gt;/dev/null
+echo "  exit code $(docker inspect -f '{{.State.ExitCode}}' l06-sleep)"; docker rm l06-sleep &gt;/dev/null
+
+echo "## 8 · the same with --init (tini as PID 1)"
+docker run -d --init --name l06-init osn-l06 sleep 300 &gt;/dev/null; sleep 0.5
+docker exec l06-init ps -o pid,ppid,comm
+time docker stop -t 3 l06-init &gt;/dev/null
+echo "  exit code $(docker inspect -f '{{.State.ExitCode}}' l06-init)"; docker rm l06-init &gt;/dev/null
+
+for w in noexec exec; do
+  echo "## 9 · a wrapper script, start-$w.sh, stopped while a request is in flight"
+  docker run -d --name l06-$w --network l06net -v "$PWD":/lab osn-l06 sh /lab/start-$w.sh &gt;/dev/null; sleep 1
+  docker exec l06-$w sh -c 'ps -o pid,ppid,comm; python3 -c "import signal as s; m=int(open(\"/proc/1/status\").read().split(\"SigCgt:\")[1].split()[0], 16); print(\"PID 1 catches:\", [s.Signals(n).name if n &lt; 32 else n for n in range(1, 65) if m &gt;&gt; (n - 1) &amp; 1])"'
+  docker run --rm --network l06net -v "$PWD":/lab osn-l06 python3 /lab/client.py http://l06-$w:8080 1 3 2 &amp; C=$!
+  sleep 0.5; time docker stop -t 6 l06-$w &gt;/dev/null; wait $C
+  echo "  exit code $(docker inspect -f '{{.State.ExitCode}}' l06-$w)"; docker logs l06-$w; docker rm l06-$w &gt;/dev/null
+done
+
+echo "## 10 · which shell commands leave the shell as PID 1"
+for spec in 'osn-l06 sh -c "sleep 30"' 'osn-l06 sh -c "exec sleep 30"' 'osn-l06 bash -c "sleep 30"' \
+            'osn-l06 bash -c "cd /tmp &amp;&amp; sleep 30"' 'alpine:3.22 sh -c "sleep 30"' 'alpine:3.22 sh -c "cd /tmp &amp;&amp; sleep 30"'; do
+  cmd=${spec#* }; img=${spec%% *}
+  id=$(eval docker run -d $img $cmd); sleep 0.5
+  printf '  %-12s %-30s PID 1 is %s\n' "$img" "$cmd" "$(docker exec $id cat /proc/1/comm)"; docker rm -f $id &gt;/dev/null
+done
+rm -f signals; docker network rm l06net &gt;/dev/null</code></pre>
+<p class="codetag">output from the verification run</p>
+<pre class="code"><code>6.10.14-linuxkit
+Python 3.13.5
+gcc (Debian 14.2.0-19) 14.2.0
+strace -- version 6.13
+bash 5.2.37-2+b10
+coreutils 9.7-3
+dash 0.5.12-12
+3.22.8
+tini version 0.19.0 - git.de40ad0
+## 1 · default actions, as the shell reports them
+Terminated
+SIGTERM -&gt; wait status 143
+SIGINT -&gt; wait status 130
+Quit
+SIGQUIT -&gt; wait status 131
+Killed
+SIGKILL -&gt; wait status 137
+## 2 · SIGKILL and SIGSTOP cannot be handled
+sigaction(KILL, handler) = -1 EINVAL
+sigaction(STOP, handler) = -1 EINVAL
+signal(SIGTERM, SIG_IGN) accepted
+## 3 · standard signals merge, real-time ones queue
+sent SIGUSR1 x5 and SIGRTMIN (34) x5 while blocked; pending: USR1=1 RTMIN=1
+after unblocking: SIGUSR1 handler ran 1 time(s), SIGRTMIN handler ran 5 time(s)
+## 4 · a blocked read() meets a signal
+handler installed without SA_RESTART:
+  handler: caught the signal
+  read() returned -1 after 1.00 s: EINTR
+handler installed with SA_RESTART:
+  handler: caught the signal
+  read() returned 1 after 2.00 s
+read(3, 0xfffff26cbb28, 1)              = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+--- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=10, si_uid=0} ---
+write(1, "  handler: caught the signal\n", 29) = 29
+rt_sigreturn({mask=[]})                 = -1 EINTR (Interrupted system call)
+wait4(-1, NULL, 0, NULL)                = 10
+## 5 · what a handler may call
+handler calls malloc and free:
+  STUCK: main thread made no progress for 100 ms after 22465 loop iterations and 3 signals; it sleeps in futex_wait_queue
+handler only increments a counter:
+  finished 3 s: 123814737 loop iterations, 3106 signals handled
+## 6 · drain on SIGTERM, with and without a handler
+03:12:31.609 server pid 7: listening on :8080, SIGTERM handler installed
+03:12:32.552 server pid 7: SIGTERM received: closing the listening socket
+03:12:32.609 server pid 7: draining 3 in-flight request(s), deadline 20 s
+03:12:33.095 client: new request sent 1 s in: URLError: [Errno 111] Connection refused
+03:12:34.099 client: request 1 (/2): HTTP 200 done after 2 s
+03:12:34.101 server pid 7: drained, 0 request(s) abandoned; exiting with status 0
+03:12:34.101 client: request 2 (/2): HTTP 200 done after 2 s
+03:12:34.102 client: request 3 (/2): HTTP 200 done after 2 s
+server exit status 0
+03:12:34.157 server pid 18: listening on :8080, SIGTERM handler NOT installed
+Terminated
+server exit status 143
+03:12:35.133 client: request 1 (/2): RemoteDisconnected: Remote end closed connection without response
+03:12:35.133 client: request 2 (/2): RemoteDisconnected: Remote end closed connection without response
+## 7 · sleep as PID 1: no handler, so the kernel drops SIGTERM, even SIGKILL from inside
+SigIgn:	0000000000000000
+SigCgt:	0000000000000000
+    PID STAT COMMAND
+      1 Ss   sleep
+  docker stop took 3.228s
+  exit code 137
+## 8 · the same with --init (tini as PID 1)
+    PID    PPID COMMAND
+      1       0 docker-init
+      7       1 sleep
+      8       0 ps
+  docker stop took 0.107s
+  exit code 143
+## 9 · a wrapper script, start-noexec.sh, stopped while a request is in flight
+    PID    PPID COMMAND
+      1       0 sh
+      7       1 python3
+      9       0 sh
+     15       9 ps
+PID 1 catches: ['SIGINT', 'SIGCHLD']
+03:12:44.619 client: new request sent 2 s in: HTTP 200 done after 0 s
+03:12:45.626 client: request 1 (/3): HTTP 200 done after 3 s
+  docker stop took 6.164s
+  exit code 137
+start-noexec.sh: pid 1, starting the server
+03:12:41.306 server pid 7: listening on :8080, SIGTERM handler installed
+## 9 · a wrapper script, start-exec.sh, stopped while a request is in flight
+    PID    PPID COMMAND
+      1       0 python3
+      8       0 sh
+     14       8 ps
+PID 1 catches: ['SIGINT', 'SIGTERM', 33]
+03:12:52.931 client: new request sent 2 s in: URLError: [Errno 111] Connection refused
+03:12:53.937 client: request 1 (/3): HTTP 200 done after 3 s
+  docker stop took 2.839s
+  exit code 0
+start-exec.sh: pid 1, starting the server
+03:12:49.561 server pid 1: listening on :8080, SIGTERM handler installed
+03:12:51.309 server pid 1: SIGTERM received: closing the listening socket
+03:12:51.435 server pid 1: draining 1 in-flight request(s), deadline 20 s
+03:12:53.937 server pid 1: drained, 0 request(s) abandoned; exiting with status 0
+## 10 · which shell commands leave the shell as PID 1
+  osn-l06      sh -c "sleep 30"               PID 1 is sh
+  osn-l06      sh -c "exec sleep 30"          PID 1 is sleep
+  osn-l06      bash -c "sleep 30"             PID 1 is sleep
+  osn-l06      bash -c "cd /tmp &amp;&amp; sleep 30"  PID 1 is sleep
+  alpine:3.22  sh -c "sleep 30"               PID 1 is sleep
+  alpine:3.22  sh -c "cd /tmp &amp;&amp; sleep 30"    PID 1 is sleep</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li>The shell reports 128 plus the signal number for each kill, and <code>sigaction</code> refuses <code>SIGKILL</code> and <code>SIGSTOP</code> with <code>EINVAL</code>.</li>
+<li>Five blocked <code>SIGUSR1</code>s run the handler once; five <code>SIGRTMIN</code>s run it five times.</li>
+<li><code>read</code> fails with <code>EINTR</code> at one second without <code>SA_RESTART</code>, and returns data at two seconds with it; strace shows <code>ERESTARTSYS</code>, the signal, the handler's <code>write</code> and <code>rt_sigreturn</code>.</li>
+<li>The handler that calls <code>malloc</code> gets stuck in a futex wait within a handful of signals; the counting handler survives thousands.</li>
+<li>With a handler the server serves all in-flight requests and refuses new ones; without one, the in-flight requests are cut.</li>
+<li>Every container whose PID&nbsp;1 does not handle <code>SIGTERM</code> takes its full stop timeout and exits 137; with <code>--init</code> or <code>exec</code> the stop is fast.</li>
+</ul>
+<p>Some results vary between runs, and two details deserve a note. The unsafe handler always deadlocked, but after a different number of signals each time: 11 in a first run, 3 in the one shown. That randomness is what makes the bug survive testing. The server's drain line lands a few hundred milliseconds after the last request because <code>serve_forever</code> polls for shutdown every half second; the requests themselves completed at the expected times. In experiment 9 the probe request reached the wrapper-without-<code>exec</code> server two seconds into the stop and was served, because nothing had told the server to stop accepting.</p>
+<p><strong>Local verification:</strong> the script above was run unchanged on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64) on 30 November 2026, and the listing is that run's output. Signal generation, the pending set, restart semantics, the PID&nbsp;1 rule and namespace teardown behave the same on 6.18 LTS and 7.3.6; the timings are specific to this machine. This run was not a test boot of either kernel, and Kubernetes behaviour comes from its documentation, not from a cluster.</p>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;A signal is a small asynchronous notification. The kernel marks it pending, and when the target thread next returns to user mode it applies the disposition: the default action, ignore, or a handler that runs on a frame the kernel pushes onto the user stack. SIGKILL and SIGSTOP can't be caught, so SIGTERM is the one to design for. A handler can interrupt any instruction, so it should only set a flag or write to a pipe, and the main code does the shutdown: stop accepting, finish in-flight work with a deadline inside the platform's grace period, release resources, exit zero. In containers, PID 1 is special: the kernel drops any signal PID 1 hasn't installed a handler for, so a shell wrapper without exec, or an app without a handler, sits through the whole timeout and gets SIGKILLed with 137. Exec the app, or run tini with --init.&rdquo;</p><p class="plain">Follow-ups: SIGTERM versus SIGKILL, why standard signals don't queue, EINTR and SA_RESTART, async-signal safety, shell form versus exec form, preStop and endpoint propagation, and exit codes 137 versus 143.</p></div></div></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b>Run <code>l06-lab.sh</code>. Then, on any Linux host, pick three long-running processes and decode <code>SigIgn</code> and <code>SigCgt</code> from <code>/proc/PID/status</code>: which ones would survive a <code>SIGTERM</code>, which ignore <code>SIGPIPE</code>, and which handle <code>SIGHUP</code>? Finally attach <code>strace -e trace=none -p PID</code> to one of them and send it <code>SIGWINCH</code>, which is ignored by default, to see what strace reports for a signal that changes nothing.</div>
+<div class="rung"><b>Diagnose · 15 minutes</b>Three reports. (a) <code>docker stop</code> on a Node.js container always takes ten seconds and returns 137; the Dockerfile ends with <code>CMD npm start</code>. (b) A Go service drains correctly, yet each rolling deploy logs about two seconds of 502s at the ingress. (c) A C++ daemon occasionally hangs forever during shutdown, but never under a debugger. For each, name the mechanism from this chapter, the command or file that proves it, and the fix.</div>
+<div class="rung"><b>Design · 25 minutes</b>Write the shutdown sequence for a service that serves HTTP, consumes from a message queue and flushes a metrics buffer every ten seconds, running in Kubernetes with the default grace period. Give the order of steps, a time budget for each, what the process does if the budget runs out, and the pod settings (<code>preStop</code>, grace period, readiness) that go with it.</div>
+</div><div class="callout tip"><span class="k">Practise reading the masks</span><p>Bit <em>n</em>&minus;1 of each mask is signal <em>n</em>. <code>SigCgt: 0000000000004002</code> has bits 1 and 14 set: the process catches <code>SIGINT</code> (2) and <code>SIGTERM</code> (15). Decoding one mask by hand is the fastest way to answer &ldquo;will this process stop politely?&rdquo; on a box you cannot change.</p></div></section>
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>Requests, not commands</b><span>Every signal can be handled or ignored except SIGKILL and SIGSTOP; design for SIGTERM.</span></div>
+<div class="tk"><span class="num">02</span><b>Three kinds of state</b><span>Dispositions per process, masks per thread, pending sets until a thread can take the signal.</span></div>
+<div class="tk"><span class="num">03</span><b>Standard signals don't count</b><span>A pending signal is one bit, so repeats merge; real-time signals queue.</span></div>
+<div class="tk"><span class="num">04</span><b>Handlers record, code acts</b><span>Only async-signal-safe calls in a handler: set a flag or write a byte, then shut down in normal code.</span></div>
+<div class="tk"><span class="num">05</span><b>Drain in order, on a budget</b><span>Stop accepting, finish in flight, release, exit 0, all inside 10 s, 30 s or whatever the platform allows.</span></div>
+<div class="tk"><span class="num">06</span><b>PID 1 needs a handler</b><span>The kernel drops unhandled signals to PID 1; use exec form, exec in wrappers, or tini.</span></div>
+</div></section>
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. Why is SIGTERM the signal to design your shutdown around, rather than SIGKILL?</summary><p>SIGKILL cannot be caught, blocked or ignored, so a process gets no chance to flush, commit or finish requests; the kernel simply ends it. SIGTERM can be handled, which is what makes a clean shutdown possible. Platforms therefore send SIGTERM first and SIGKILL only after a deadline, and your job is to finish inside that deadline.</p></details>
+<details class="self-test-question"><summary>2. A process blocks SIGUSR1 and receives it five times. How many times does its handler run after unblocking, and why?</summary><p>Once. A standard signal's pending state is a single bit, so a signal that is already pending is merged with the earlier one. Real-time signals are queued and would run the handler five times. Never use standard signals to count events; use them to say &ldquo;something happened, go and look&rdquo;.</p></details>
+<details class="self-test-question"><summary>3. Why is calling printf or malloc inside a signal handler a bug, and what should the handler do instead?</summary><p>The handler may have interrupted the same function halfway through, with its lock held or its data structures inconsistent. Calling it again can deadlock on that lock, as the lab's process did in <code>futex_wait_queue</code>, or corrupt the heap. The handler should only call async-signal-safe functions: set a <code>volatile sig_atomic_t</code> flag, or write a byte to a pipe or eventfd that the main loop watches, and leave the real work to normal code.</p></details>
+<details class="self-test-question"><summary>4. A blocking read() returns −1 with errno EINTR. What happened, and what are the two ways to deal with it?</summary><p>A signal with a handler arrived while the call was blocked, and the handler was installed without <code>SA_RESTART</code>, so the kernel returned EINTR after running it. Either install handlers with <code>SA_RESTART</code>, so calls such as <code>read</code> on pipes and sockets are restarted, or treat EINTR as &ldquo;check flags, then retry&rdquo;. Calls with timeouts, such as <code>epoll_wait</code> and <code>nanosleep</code>, return EINTR regardless, so loops must handle it anyway.</p></details>
+<details class="self-test-question"><summary>5. An app has a SIGTERM handler, but docker stop still takes the full timeout and exits 137. Give two causes and how to check each.</summary><p>First, the app is not PID 1: a shell wrapper or shell-form CMD is, and it does not forward signals. Check with <code>docker exec CONTAINER ps -o pid,ppid,comm</code>; fix with exec form or <code>exec</code> in the script. Second, the handler is not installed where you think, for example only in a code path that never runs, so the app as PID 1 has no handler and the kernel discards the signal. Check bit 15 of <code>SigCgt</code> in <code>/proc/1/status</code>. A third possibility is a drain that is slower than the timeout, which the app's own logs will show.</p></details>
+<details class="self-test-question"><summary>6. Your app drains perfectly, yet each Kubernetes rolling deploy still produces a few seconds of errors. Why, and what fixes it?</summary><p>Endpoint removal and SIGTERM happen in parallel, and kube-proxy, ingress controllers and client connection pools stop routing to the pod at their own pace. An app that closes its listener as soon as SIGTERM arrives refuses traffic that was routed to it in that window. Keep serving for a few seconds first, with a <code>preStop</code> sleep or a delay in the handler path, and raise <code>terminationGracePeriodSeconds</code> so that delay plus the drain still fits.</p></details>
+</section>
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li><a href="https://man7.org/linux/man-pages/man7/signal.7.html">signal(7)</a> — default actions, signal numbers, SIGKILL and SIGSTOP, queueing, delivery to threads, interrupted system calls and SA_RESTART, inheritance across fork and execve</li>
+<li><a href="https://man7.org/linux/man-pages/man2/sigaction.2.html">sigaction(2)</a>; <a href="https://man7.org/linux/man-pages/man2/kill.2.html">kill(2)</a>; <a href="https://man7.org/linux/man-pages/man2/sigprocmask.2.html">sigprocmask(2)</a>; <a href="https://man7.org/linux/man-pages/man2/rt_sigreturn.2.html">sigreturn(2)</a> — the signal frame and how a handler returns</li>
+<li><a href="https://man7.org/linux/man-pages/man7/signal-safety.7.html">signal-safety(7)</a> — async-signal-safe functions, and why stdio and the allocator are not</li>
+<li><a href="https://man7.org/linux/man-pages/man2/signalfd.2.html">signalfd(2)</a>; <a href="https://man7.org/linux/man-pages/man2/sigwaitinfo.2.html">sigwaitinfo(2)</a> — receiving signals without a handler</li>
+<li><a href="https://man7.org/linux/man-pages/man7/pid_namespaces.7.html">pid_namespaces(7)</a> — signals to the namespace init process, SIGKILL and SIGSTOP from ancestors, and what happens when init exits</li>
+<li><a href="https://man7.org/linux/man-pages/man5/proc_pid_status.5.html">proc_pid_status(5)</a> — <code>SigPnd</code>, <code>ShdPnd</code>, <code>SigBlk</code>, <code>SigIgn</code>, <code>SigCgt</code></li>
+<li><a href="https://docs.docker.com/reference/cli/docker/container/stop/">Docker — docker container stop: SIGTERM, then SIGKILL after 10 s on Linux</a>; <a href="https://docs.docker.com/reference/cli/docker/container/run/">docker run --init: an init that forwards signals and reaps processes</a>; <a href="https://docs.docker.com/reference/dockerfile/">Dockerfile reference — shell form, exec form and STOPSIGNAL</a></li>
+<li><a href="https://github.com/krallin/tini">tini — a minimal init for containers</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/">Kubernetes — pod termination: the 30-second default, preStop, TERM to process 1, EndpointSlice terminating and serving conditions, SIGKILL</a>; <a href="https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/">container lifecycle hooks — preStop exec, httpGet and sleep</a>; <a href="https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/">feature gates — PodLifecycleSleepAction GA in 1.34, ContainerStopSignals alpha</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/configure-pod-container/share-process-namespace/">Kubernetes — share process namespace between containers: /pause as PID 1</a>; <a href="https://man7.org/linux/man-pages/man5/systemd-system.conf.5.html">systemd-system.conf(5) — DefaultTimeoutStopSec of 90 s</a></li>
+<li><a href="https://docs.python.org/3.13/library/signal.html">Python 3.13 — signal: handlers run in the main thread, set_wakeup_fd</a>; <a href="https://pkg.go.dev/net/http#Server.Shutdown">Go — http.Server.Shutdown</a>; <a href="https://pkg.go.dev/os/signal">Go — os/signal</a></li>
+<li><a href="https://nginx.org/en/docs/control.html">nginx — controlling nginx: TERM and INT for fast shutdown, QUIT for graceful</a></li>
+<li><a href="https://www.kernel.org/">Linux Kernel Archives — stable 7.3.6 and longterm 6.18.65 on 30 November 2026</a></li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-05-threads-context-switches-and-concurrency-models.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="lesson-18-layers-and-encapsulation.html">Next &rarr;</a></nav>
+<footer>LESSON 06 &middot; SIGNALS, GRACEFUL SHUTDOWN &amp; PID 1 &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+
+  /* FIG 2 — delivery of one SIGTERM, from the lab's strace run */
+  var DL_TXT=['snd','snd2','k1','k2','r1','r2','f1t','f2t','where','t','1','2','3','tr','tr2'];
+  var DL_PATHS=['dl-p1','dl-p2','dl-p3'];
+  makeStepper(_g('fig-deliver'), [
+    {text:'The reader installs a SIGTERM handler without SA_RESTART, calls read() on an empty pipe and sleeps in the kernel.', mode:'k', f1:'node-dash', f2:'node-dash',
+     snd:'sleep(1)', snd2:'', k1:'pending: { }', k2:'reader asleep on the pipe', r1:'S · blocked in read()', r2:'SIGTERM → note()', f1t:'', f2t:'', where:'inside read(), asleep',
+     t:'A thread asleep in a system call', 1:'read() on an empty pipe is an interruptible sleep: a signal is allowed to wake it.', 2:'The handler was installed with sigaction() and flags 0, so without SA_RESTART.', 3:'', tr:'read(3, 0xfffff26cbb28, 1) …   (strace prints the result when it returns)', tr2:''},
+    {text:'The child calls kill(). The kernel checks permission, marks SIGTERM pending for the reader, wakes it, and kill() returns at once.', path:'dl-p1', mode:'k', f1:'node-dash', f2:'node-dash',
+     snd:'kill(ppid, SIGTERM)', snd2:'returns 0 at once', k1:'pending: { SIGTERM }', k2:'target found and woken', r1:'S → R · being woken', r2:'SIGTERM → note()', f1t:'', f2t:'', where:'still inside read()',
+     t:'kill() only marks the signal pending', 1:'The kernel sets the SIGTERM bit in the target\'s pending set and wakes a thread that can take it.', 2:'The sender never waits for the handler. An ignored signal would be dropped right here.', 3:'A blocked one would stay pending, and a second SIGTERM would merge with it.', tr:'(the child is not traced; its kill() returned 0)', tr2:''},
+    {text:'The woken read() gives up waiting and returns an internal code, ERESTARTSYS, that never reaches the program.', mode:'k', f1:'node-dash', f2:'node-dash',
+     snd:'sleep(1)', snd2:'', k1:'pending: { SIGTERM }', k2:'read() stopped: ERESTARTSYS', r1:'R · leaving read()', r2:'SIGTERM → note()', f1t:'', f2t:'', where:'on the way out of the kernel',
+     t:'The interrupted call is put on hold', 1:'ERESTARTSYS means: restart this call after the handler if SA_RESTART is set,', 2:'otherwise fail it with EINTR. The decision is made after the handler has run.', 3:'', tr:'read(3, 0xfffff26cbb28, 1)              = ? ERESTARTSYS (To be restarted if SA_RESTART is set)', tr2:''},
+    {text:'Before returning to user mode the kernel finds SIGTERM pending with a handler. It pushes a signal frame and jumps to the handler.', path:'dl-p2', mode:'u', f1:'node-a', f2:'node-g',
+     snd:'sleep(1)', snd2:'', k1:'pending: { }', k2:'mask += SIGTERM while it runs', r1:'R · running note()', r2:'on the same thread', f1t:'signal frame: regs, mask, siginfo', f2t:'note(SIGTERM)', where:'returned into the handler',
+     t:'Back to user mode, but into the handler', 1:'The kernel saves the thread\'s registers and mask in a frame on the user stack, blocks', 2:'SIGTERM for the handler\'s duration, and sets the program counter to note().', 3:'si_code=SI_USER, si_pid=10: sent with kill() by process 10.', tr:'--- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=10, si_uid=0} ---', tr2:''},
+    {text:'The handler runs on the interrupted thread. It calls only write(2), which is async-signal-safe, and sets a flag.', mode:'u', f1:'node-a', f2:'node-g',
+     snd:'sleep(1)', snd2:'', k1:'pending: { }', k2:'', r1:'R · in note()', r2:'write(1, …) then return', f1t:'signal frame: regs, mask, siginfo', f2t:'note(SIGTERM)', where:'in the handler',
+     t:'The handler runs, on the same thread', 1:'Whatever the thread was doing is frozen underneath it, possibly holding locks (§03).', 2:'So the handler records the event and returns; the real work happens elsewhere.', 3:'', tr:'write(1, "  handler: caught the signal\\n", 29) = 29', tr2:''},
+    {text:'The handler returns into a small trampoline that calls rt_sigreturn(). The kernel restores the saved registers and mask.', path:'dl-p3', mode:'k', f1:'node-a', f2:'node-dash',
+     snd:'sleep(1)', snd2:'', k1:'pending: { }', k2:'restoring the saved frame', r1:'R · in rt_sigreturn()', r2:'mask back to { }', f1t:'signal frame: regs, mask, siginfo', f2t:'', where:'rt_sigreturn: undo the frame',
+     t:'Returning from a handler goes through the kernel', 1:'The trampoline comes from the C library or the vDSO, depending on the architecture.', 2:'rt_sigreturn reloads the saved registers, so the thread resumes exactly where it was.', 3:'The -1 EINTR strace shows is read()\'s result, carried in those restored registers.', tr:'rt_sigreturn({mask=[]})                 = -1 EINTR (Interrupted system call)', tr2:''},
+    {text:'Without SA_RESTART, read() fails with EINTR when the signal arrives. With SA_RESTART, the kernel re-issues it and it waits for data.', mode:'u', f1:'node-dash', f2:'node-dash',
+     snd:'sleep(1); exit', snd2:'', k1:'pending: { }', k2:'', r1:'R · back in main()', r2:'read() = -1, errno EINTR', f1t:'', f2t:'', where:'',
+     t:'EINTR, or a transparently restarted call', 1:'Flags 0: read() returned -1, EINTR, after 1.00 s, and the caller decides whether to retry.', 2:'SA_RESTART: read() was restarted and returned 1 byte after 2.00 s, when data arrived.', 3:'Calls with timeouts, such as epoll_wait and nanosleep, fail with EINTR either way.', tr:'read() returned -1 after 1.00 s: EINTR        # handler without SA_RESTART', tr2:'read() returned 1 after 2.00 s                # handler with SA_RESTART'},
+    {text:'Change the disposition and the story changes at step 2 or step 4.', mode:'u', f1:'node-dash', f2:'node-dash',
+     snd:'', snd2:'', k1:'', k2:'', r1:'', r2:'', f1t:'', f2t:'', where:'',
+     t:'Other dispositions, other endings', 1:'Default (terminate): no frame at step 4; the kernel ends the process there. Status 143.', 2:'Ignore: dropped at step 2, never pending. Blocked: pending until unblocked.', 3:'SIGKILL: no handler is possible; the process never runs user code again. Status 137.', tr:'SIGTERM -> wait status 143        # experiment 1: the default action', tr2:'sigaction(KILL, handler) = -1 EINVAL'}
+  ], function(index, s){
+    DL_TXT.forEach(function(k){_g('dl-'+k).textContent=s[k];});
+    DL_PATHS.forEach(function(p){_g(p).style.opacity=(p===s.path)?'1':'.2';});
+    _g('dl-mu').setAttribute('class',s.mode==='u'?'node-g':'node');
+    _g('dl-mk').setAttribute('class',s.mode==='k'?'node-v':'node');
+    _g('dl-f1').setAttribute('class',s.f1); _g('dl-f2').setAttribute('class',s.f2);
+  });
+
+  /* FIG 4 — graceful shutdown on a 30-second budget */
+  function gx(t){return 'M'+(150+t*500/30).toFixed(1)+' 30 V48';}
+  var OK='node-g', WAIT='node-a', BAD='node-r', INFO='node-b', IDLE='node';
+  makeStepper(_g('fig-drain'), [
+    {text:'The pod is deleted. It becomes Terminating, the 30-second countdown starts, and its endpoints are marked terminating in parallel.', at:0,
+     rows:[[WAIT,'marked terminating: ready=false, serving=true; removal still propagating'],[IDLE,'not started'],[IDLE,'none yet'],[OK,'open, accepting'],[OK,'3 requests being served'],[OK,'running']],
+     t:'Deletion starts the clock', a:'The countdown covers everything that follows, including any preStop hook.', b:'Services stop sending new traffic to the pod, but every proxy learns that at its own pace.', lab:'', lab2:''},
+    {text:'A preStop sleep keeps the container untouched for 5 s while kube-proxy, ingress controllers and client pools stop routing to it.', at:2.5,
+     rows:[[WAIT,'kube-proxy, ingress and connection pools still catching up'],[INFO,'sleep 5 s, run by the kubelet; the app is untouched'],[IDLE,'not yet: preStop must finish first'],[OK,'still open: late traffic is still served'],[OK,'new requests still arriving'],[OK,'running']],
+     t:'preStop: keep serving while routes drain', a:'preStop runs before SIGTERM and counts against the 30 s. A short sleep buys propagation time.', b:'lifecycle: { preStop: { sleep: { seconds: 5 } } }   (built in since Kubernetes 1.34)', lab:'', lab2:''},
+    {text:'The runtime sends SIGTERM to process 1 of the container. The handler only sets a flag; the main thread wakes and begins the shutdown.', at:5,
+     rows:[[OK,'removed everywhere by now'],[OK,'finished at 5 s'],[WAIT,'SIGTERM to PID 1: the handler sets a flag'],[OK,'open'],[OK,'3 in flight'],[OK,'main thread starts shutting down']],
+     t:'SIGTERM reaches PID 1', a:'The runtime sends TERM, or the image\'s STOPSIGNAL, to process 1 of each container.', b:'Handler: record the event and return. Main code: everything else.', lab:'03:12:32.552 server pid 7: SIGTERM received: closing the listening socket', lab2:''},
+    {text:'Stop taking new work before waiting for old work. The server closes its listener, so new connections are refused.', at:6,
+     rows:[[OK,'removed'],[OK,'finished'],[OK,'handled'],[BAD,'closed: new connections are refused'],[WAIT,'3 requests still running'],[WAIT,'draining']],
+     t:'Stop accepting first', a:'Close the listener, or fail readiness and answer each request with Connection: close.', b:'Otherwise new work keeps arriving and the drain never finishes.', lab:'03:12:32.609 server pid 7: draining 3 in-flight request(s), deadline 20 s', lab2:'03:12:33.095 client: new request sent 1 s in: URLError: [Errno 111] Connection refused'},
+    {text:'In-flight requests finish. The app\'s own deadline sits inside the platform\'s, so the app, not SIGKILL, decides what to abandon.', at:8,
+     rows:[[OK,'removed'],[OK,'finished'],[OK,'handled'],[BAD,'closed'],[OK,'all 3 finished with HTTP 200'],[WAIT,'releasing resources']],
+     t:'Finish what was accepted, on your own deadline', a:'The lab\'s GRACE deadline is 20 s; anything still running then is abandoned and the exit code is 1.', b:'Here nothing was left: three 2-second requests, all served after the signal.', lab:'03:12:34.099 client: request 1 (/2): HTTP 200 done after 2 s', lab2:'03:12:34.102 client: request 3 (/2): HTTP 200 done after 2 s'},
+    {text:'Release in reverse order and exit 0: idle connections, consumers, buffers, pools. The pod is gone with most of its budget unused.', at:8.5,
+     rows:[[OK,'removed'],[OK,'finished'],[OK,'handled'],[BAD,'closed'],[OK,'none left'],[OK,'exited 0']],
+     t:'Release and exit 0', a:'Close idle keep-alive connections, stop consumers, flush buffers, close pools, exit 0.', b:'No SIGKILL was ever needed; the next pod\'s rollout step can start at once.', lab:'03:12:34.101 server pid 7: drained, 0 request(s) abandoned; exiting with status 0', lab2:'server exit status 0'},
+    {text:'Failure path: the app has no SIGTERM handler and is not PID 1. The default action ends it on the spot, mid-response.', at:5,
+     rows:[[OK,'removed'],[OK,'finished'],[BAD,'default action: terminate at once'],[BAD,'gone with the process'],[BAD,'cut off mid-response'],[BAD,'killed by SIGTERM: 143']],
+     t:'Failure path: no handler', a:'Without a handler, SIGTERM\'s default action terminates the process immediately.', b:'Every request in flight fails, and clients see the connection close without a response.', lab:'03:12:35.133 client: request 1 (/2): RemoteDisconnected: Remote end closed connection without response', lab2:'server exit status 143'},
+    {text:'Failure path: SIGTERM never reaches the app, or the drain is too slow. At the deadline the runtime sends SIGKILL to every process left.', at:30,
+     rows:[[OK,'removed'],[OK,'finished'],[BAD,'dropped: PID 1 is a shell with no SIGTERM handler'],[BAD,'still accepting until the very end'],[BAD,'whatever runs at 30 s is cut'],[BAD,'SIGKILL at 30 s: exit 137']],
+     t:'Failure path: the signal never arrives', a:'If PID 1 drops SIGTERM (§05), the app works on, unaware, until SIGKILL at the deadline,', b:'plus a one-off 2 s if preStop is still running then. Exit 137, and the full budget every time.', lab:'  docker stop took 6.164s     # experiment 9, wrapper without exec, -t 6', lab2:'  exit code 137'}
+  ], function(index, s){
+    _g('gs-cursor').setAttribute('d',gx(s.at));
+    for(var k=0;k<6;k++){_g('gs-r'+k).setAttribute('class',s.rows[k][0]); _g('gs-s'+k).textContent=s.rows[k][1];}
+    _g('gs-t').textContent=s.t; _g('gs-1').textContent=s.a; _g('gs-2').textContent=s.b; _g('gs-lab').textContent=s.lab; _g('gs-lab2').textContent=s.lab2;
+  });
+</script></body></html>
