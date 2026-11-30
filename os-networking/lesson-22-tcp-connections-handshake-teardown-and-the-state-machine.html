@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept 22 — TCP Connections: Handshake, Teardown &amp; the State Machine (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 6</div>
+<div class="brandtitle">TCP Connections: Handshake, Teardown &amp; the State Machine</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>Connects that take one second</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>A connection is state on both ends</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>The listener's two queues ▸</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>Eleven states</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>Closing: TIME-WAIT &amp; CLOSE-WAIT ▸</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>Refused, timed out, reset</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>Build: two containers, six tests</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">22</span><span>Concept &middot; Core &middot; Phase 6 &middot; OS &amp; Networking</span></div>
+<h1>TCP Connections: Handshake, Teardown &amp; the State Machine</h1><p class="lede">L21 called <code>connect</code> and <code>close</code> and left the kernels to do the rest. This chapter opens that up: the three segments that create a connection and what they agree on, the two queues a listening socket keeps and what happens when they fill, the eleven states of RFC&nbsp;9293 as <code>ss</code> prints them, and the four segments that end a connection, including the two states, <code>TIME-WAIT</code> and <code>CLOSE-WAIT</code>, that show up in every production incident about connections.</p><div class="disclaimer"><strong>Original study chapter &middot; Concept &middot; Core.</strong> Protocol behaviour follows RFC&nbsp;9293 (TCP), RFC&nbsp;6528 (initial sequence numbers), RFC&nbsp;4987 (SYN floods and cookies) and RFC&nbsp;2525. Kernel behaviour targets <strong>Linux 7.3.6 stable</strong> and <strong>6.18 LTS</strong> (6.18.65), checked on 30 November 2026 against kernel.org, the kernel's <code>ip-sysctl</code> documentation, the man pages and the 6.18.65 source (<code>TCP_TIMEWAIT_LEN</code>, the accept-queue checks, abort-on-close and SYN retransmission). The lab runs two Debian 13 containers (Python 3.13.5, iproute2 6.15.0, tcpdump 4.99.5, nftables 1.1.3) on one Docker network under Docker Desktop's <code>6.10.14-linuxkit</code> kernel. Every segment, state and count shown comes from one run of the &sect;06 script. Contains <strong>five original SVG figures, two interactive</strong>. L21 covers the socket calls, L23 sequence numbers, retransmission and windows, L24 tuning the backlog, keepalives, <code>SO_REUSEPORT</code> and port exhaustion, and L29 draining at load balancers.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>Connections that take exactly one second</h2>
+<p>A team's API sits behind a fleet of clients that open a new connection for each batch of work. Most connections are established in under a millisecond, but at peak a few percent take almost exactly 1&nbsp;second, some take 2 or 3, and a handful time out. The servers' CPUs are far from busy and the network shows no loss. The giveaway is the shape: latencies stacked at whole seconds are retransmitted SYNs, and a server that is not short of CPU or bandwidth drops SYNs for one main reason. Its listening socket's <strong>accept queue</strong> is full, because the application's accept loop is stuck behind something else, or because the backlog was hard-coded small years ago.</p>
+<p>The lab reproduces it with a listener created with <code>listen(fd, 2)</code> that never calls <code>accept</code>. The first three clients connected in under a millisecond. The fourth and fifth got no answer at all, retransmitted their SYNs, and gave up when their 3-second timeouts expired. On the server, <code>ss -ltn</code> showed <code>Recv-Q 3</code> against <code>Send-Q 2</code>, and the kernel's <code>ListenOverflows</code> counter had already counted four dropped SYNs. Nothing was logged anywhere, because the kernel does not tell the application about connections it never handed over.</p>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>A TCP connection is state held by both kernels: three segments create it, four segments normally end it, and each state names who still owes what. The kernel completes handshakes on its own and parks finished connections in a bounded queue until the application accepts them. The side that closes first keeps the connection's 4-tuple in <code>TIME-WAIT</code> for 60 seconds on Linux, and a socket in <code>CLOSE-WAIT</code> is always waiting for your code to call <code>close</code>.</strong></p></div>
+<p>This chapter follows one connection from its first SYN to its last ACK, using the lab's own capture, and then breaks it in the ways production does. How the bytes in the middle are kept reliable is L23.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The object</div><h2>A connection is state on both ends</h2>
+<p>A TCP connection is not a wire or a circuit. It is a record kept by each kernel, the transmission control block, identified by the 4-tuple from L21 and holding the sequence numbers each side has sent and received, the window sizes, the timers and the current state. The <strong>three-way handshake</strong> exists to create those two records consistently. Each side picks an <strong>initial sequence number</strong> (ISN), and each must see the other acknowledge it, which takes three segments because the second one carries both an acknowledgement and the server's own ISN. Here is the lab's whole conversation, from a capture on the server.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 500" role="img" aria-label="Static ladder diagram of the lab's captured conversation between client 172.24.0.3 port 49660 and server 172.24.0.2 port 9000: SYN with client ISN 2062447753 and options mss 1460, sackOK, timestamps, wscale 7; SYN-ACK with server ISN 2770712714 and ack 2062447754; ACK; an 8-byte request and its ACK; an 8-byte reply and its ACK; the client's FIN at relative sequence 9; the server's ACK 43 ms later; a 24-byte reply sent after the client's FIN; the server's FIN; and the final ACK. Client states move from SYN-SENT to ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2 and TIME-WAIT; server states from LISTEN to SYN-RECV, ESTABLISHED, CLOSE-WAIT, LAST-ACK and closed">
+<text class="lbl" x="170" y="22" text-anchor="middle">client :49660</text><text class="lbl" x="510" y="22" text-anchor="middle">server :9000</text>
+<g stroke="#5A574E" stroke-width="1.3"><line x1="170" y1="30" x2="170" y2="470"/><line x1="510" y1="30" x2="510" y2="470"/></g>
+<g class="lbl-xs t-blue"><text x="20" y="50">SYN-SENT</text><text x="20" y="108">ESTAB</text><text x="20" y="276">FIN-WAIT-1</text><text x="20" y="306">FIN-WAIT-2</text><text x="20" y="456">TIME-WAIT 60 s</text></g>
+<g class="lbl-xs t-green"><text x="525" y="44">LISTEN</text><text x="525" y="78">SYN-RECV</text><text x="525" y="110">ESTAB</text><text x="525" y="306">CLOSE-WAIT</text><text x="525" y="396">LAST-ACK</text><text x="525" y="456">closed</text></g>
+<path class="flow" d="M172 46 H506" marker-end="url(#arrow)"/><text class="lbl-xs" x="340" y="42" text-anchor="middle">[S] seq 2062447753 · mss 1460 sackOK TS wscale 7</text>
+<path class="flow-g" d="M508 76 H174" marker-end="url(#arrow-g)"/><text class="lbl-xs" x="340" y="72" text-anchor="middle">[S.] seq 2770712714 ack 2062447754 · same options</text>
+<path class="flow" d="M172 104 H506" marker-end="url(#arrow)"/><text class="lbl-xs" x="340" y="100" text-anchor="middle">[.] ack 1   (relative numbers from here on)</text>
+<path class="flow" d="M172 136 H506" marker-end="url(#arrow)"/><text class="lbl-xs" x="340" y="132" text-anchor="middle">[P.] seq 1:9 "request\n"</text>
+<path class="flow-g" d="M508 160 H174" marker-end="url(#arrow-g)"/><text class="lbl-xs" x="340" y="156" text-anchor="middle">[.] ack 9</text>
+<path class="flow-g" d="M508 188 H174" marker-end="url(#arrow-g)"/><text class="lbl-xs" x="340" y="184" text-anchor="middle">[P.] seq 1:9 "reply 1\n"</text>
+<path class="flow" d="M172 214 H506" marker-end="url(#arrow)"/><text class="lbl-xs" x="340" y="210" text-anchor="middle">[.] ack 9</text>
+<path class="flow-r" d="M172 272 H506" marker-end="url(#arrow-r)"/><text class="lbl-xs t-rust" x="340" y="268" text-anchor="middle">[F.] seq 9 · client calls shutdown(SHUT_WR)</text>
+<path class="flow-g" d="M508 302 H174" marker-end="url(#arrow-g)"/><text class="lbl-xs" x="340" y="298" text-anchor="middle">[.] ack 10 · 43 ms later: a delayed ACK</text>
+<text class="lbl-xs" x="340" y="332" text-anchor="middle">half-closed: the server's direction is still open</text>
+<path class="flow-g" d="M508 360 H174" marker-end="url(#arrow-g)"/><text class="lbl-xs" x="340" y="356" text-anchor="middle">[P.] seq 9:33 · 24 bytes, 1.8 s after the FIN</text>
+<path class="flow" d="M172 380 H506" marker-end="url(#arrow)"/><text class="lbl-xs" x="340" y="376" text-anchor="middle">[.] ack 33</text>
+<path class="flow-r" d="M508 410 H174" marker-end="url(#arrow-r)"/><text class="lbl-xs t-rust" x="340" y="406" text-anchor="middle">[F.] seq 33   close()</text>
+<path class="flow" d="M172 440 H506" marker-end="url(#arrow)"/><text class="lbl-xs" x="340" y="436" text-anchor="middle">[.] ack 34</text>
+<text class="lbl-xs" x="20" y="490">A SYN and a FIN each use one sequence number, which is why the acks read 2062447754, 10 and 34.</text>
+</svg></div><figcaption>FIG. 1 — the lab's conversation, segment by segment: three to open, data both ways, a half-close, and four to finish.</figcaption></figure>
+<p>Three details in that capture are worth reading closely. First, the ISNs, 2062447753 and 2770712714, look random because they nearly are: RFC&nbsp;9293 requires a clock-driven ISN and recommends adding a keyed hash of the 4-tuple, so that an attacker off the path cannot guess a connection's sequence numbers and inject segments into it. tcpdump then switches to relative numbers, which is why the first data segment is &ldquo;1:9&rdquo;. Second, the SYN and SYN-ACK carry <strong>options</strong> that are only negotiated at this moment: the maximum segment size (1460, the 1500-byte MTU minus 40 bytes of IPv4 and TCP headers, L18), permission to use selective acknowledgements, timestamps, and a window scale of 7, which multiplies every later window field by 128, so <code>win 502</code> means about 64&nbsp;KB (L23). Third, both SYN and FIN consume a sequence number even though they carry no data, so that they can be acknowledged and retransmitted like data.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Why three segments and not two?&rdquo; Because both sides choose a starting sequence number and each must know the other received it. Two segments would leave the server unsure that the client saw its ISN, and an old duplicate SYN from a previous connection could create a half-open connection that the client never asked for. The third segment confirms the server's ISN and proves the SYN was current. The follow-up is often TCP Fast Open, which lets a client that has connected before send data in the SYN, at the cost of that data possibly being replayed.</p></div></section>
+
+<section id="s2"><div class="steptag"><b>02</b> Mechanism</div><h2>The handshake and the listener's two queues ▸</h2>
+<p>A listening socket does not hand each SYN to the application. The kernel completes the handshake by itself and keeps two collections per listener: half-open connections waiting for the client's final ACK, and finished connections waiting for the application to call <code>accept</code>. The <code>backlog</code> argument of <code>listen</code> sizes the second. Step through the lab's listener with <code>backlog = 2</code> that never accepts.</p>
+<figure><div class="blueprint stepper" id="fig-queues"><svg viewBox="0 0 680 450" role="img" aria-label="Interactive view of a listening socket with backlog 2 from the lab: SYNs create request sockets in the SYN queue and the kernel answers SYN-ACK; the client's ACK turns each into an established socket in the accept queue; the queue accepts three connections, one more than the backlog; the fourth and fifth SYNs are dropped silently and counted as ListenOverflows, so those clients retransmit and time out; accept would take the oldest connection; under a SYN flood the SYN queue overflows and SYN cookies take over">
+<rect id="qu-cbox" class="node-o" x="20" y="24" width="150" height="200" rx="9"/>
+<text class="lbl" x="95" y="46" text-anchor="middle">clients</text>
+<g class="lbl-xs"><text id="qu-c1" x="32" y="76"></text><text id="qu-c2" x="32" y="102"></text><text id="qu-c3" x="32" y="128"></text><text id="qu-c4" x="32" y="154"></text><text id="qu-c5" x="32" y="180"></text></g>
+<rect x="230" y="24" width="430" height="200" rx="11" fill="#FDFBF6" stroke="#1F4E79" stroke-width="1.8"/>
+<text class="lbl t-blue" x="246" y="46">server kernel · listener 0.0.0.0:9001</text>
+<text class="lbl-xs" x="246" y="72">SYN QUEUE · half-open (SYN-RECV)</text>
+<rect id="qu-s0" class="node-dash" x="246" y="80" width="80" height="30" rx="6"/><rect id="qu-s1" class="node-dash" x="332" y="80" width="80" height="30" rx="6"/>
+<text id="qu-st" class="lbl-xs" x="424" y="100"></text>
+<text class="lbl-xs" x="246" y="136">ACCEPT QUEUE · established, not yet accepted</text>
+<rect id="qu-a0" class="node-dash" x="246" y="144" width="80" height="30" rx="6"/><rect id="qu-a1" class="node-dash" x="332" y="144" width="80" height="30" rx="6"/><rect id="qu-a2" class="node-dash" x="418" y="144" width="80" height="30" rx="6"/>
+<text class="lbl-xs" x="286" y="164" text-anchor="middle" id="qu-a0t"></text><text class="lbl-xs" x="372" y="164" text-anchor="middle" id="qu-a1t"></text><text class="lbl-xs" x="458" y="164" text-anchor="middle" id="qu-a2t"></text>
+<text id="qu-at" class="lbl-xs" x="508" y="164"></text>
+<text id="qu-ss" class="wire-mono t-blue" x="246" y="206"></text>
+<path id="qu-in" class="flow" d="M170 90 H242" marker-end="url(#arrow)" style="opacity:.2"/>
+<path id="qu-out" class="flow-g" d="M242 120 H174" marker-end="url(#arrow-g)" style="opacity:.2"/>
+<path id="qu-drop" class="flow-r" d="M170 160 H236" marker-end="url(#arrow-r)" style="opacity:.2"/>
+<rect id="qu-app" class="node-dash" x="520" y="236" width="140" height="34" rx="7"/><text id="qu-appt" class="lbl-xs" x="590" y="257" text-anchor="middle">app: never accepts</text>
+<rect x="20" y="284" width="640" height="156" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="qu-t" class="lbl" x="36" y="310"></text>
+<text id="qu-1" class="lbl-sm" x="36" y="336"></text>
+<text id="qu-2" class="lbl-sm" x="36" y="358"></text>
+<text class="lbl-xs" x="36" y="390">FROM THE LAB</text>
+<text id="qu-lab" class="wire-mono t-blue" x="36" y="410"></text>
+<text id="qu-lab2" class="wire-mono t-blue" x="36" y="428"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 2 — interactive: the kernel accepts for you until the accept queue is full; after that, new SYNs vanish and clients wait out retransmission timers.</figcaption></figure>
+<div class="tradeoff"><table><thead><tr><th>Setting</th><th>Lab value</th><th>What it limits</th></tr></thead><tbody>
+<tr><td><code>listen(fd, backlog)</code></td><td>2 in &sect;02; 128 for the lab's other listeners</td><td>The accept queue. Linux counts it full when it holds more than <code>backlog</code>, so it fits <code>backlog + 1</code></td></tr>
+<tr><td><code>net.core.somaxconn</code></td><td>4096 (it was 128 before Linux 5.4)</td><td>The ceiling: a larger backlog is silently cut to this</td></tr>
+<tr><td><code>net.ipv4.tcp_max_syn_backlog</code></td><td>512 (sized from memory at boot)</td><td>Half-open connections per listener</td></tr>
+<tr><td><code>net.ipv4.tcp_syncookies</code></td><td>1</td><td>When the SYN queue overflows, answer with a SYN cookie instead of storing state</td></tr>
+<tr><td><code>net.ipv4.tcp_abort_on_overflow</code></td><td>0</td><td>If 1, a full accept queue answers the final ACK with a reset instead of dropping it</td></tr>
+</tbody></table></div>
+<p>For a listening socket, <code>ss -ltn</code> reuses its two queue columns: <code>Recv-Q</code> is the number of connections waiting in the accept queue right now and <code>Send-Q</code> is the backlog. <code>Recv-Q</code> sitting at <code>Send-Q</code>+1 means the queue is full, and <code>nstat -az TcpExtListenOverflows TcpExtListenDrops</code> confirms that SYNs are being thrown away. Both counters are per network namespace, so inside a container they describe that container's listeners only.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Clients see connect timeouts but the server logs nothing. Where do you look?&rdquo; At the listener: <code>ss -ltn</code> for <code>Recv-Q</code> against <code>Send-Q</code>, and the overflow counters. The fix is almost never a bigger backlog alone. A full accept queue means the application accepts more slowly than connections arrive: an accept loop blocked behind work, too few worker processes, or a stop-the-world pause. Raise the backlog to absorb bursts, and fix the accept rate. L24 covers <code>SO_REUSEPORT</code>, which spreads accepts over several sockets.</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> The map</div><h2>Eleven states, and who is waiting in each</h2>
+<p>RFC&nbsp;9293 defines a connection's life as a state machine with ten real states plus CLOSED, which is the absence of a connection. Every socket <code>ss</code> lists is in one of them, and <code>ss</code> abbreviates a few: <code>ESTAB</code>, <code>SYN-RECV</code>. The client and server take different paths: one side <strong>actively</strong> opens and, independently, one side actively closes; the other side does each passively.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 440" role="img" aria-label="Static TCP state machine: from CLOSED, connect sends SYN into SYN-SENT and listen enters LISTEN; LISTEN receiving a SYN goes to SYN-RECEIVED; SYN-SENT receiving SYN-ACK and SYN-RECEIVED receiving ACK both reach ESTABLISHED; the active closer goes from ESTABLISHED to FIN-WAIT-1 on close, to FIN-WAIT-2 on the ACK, and to TIME-WAIT on the peer's FIN, or through CLOSING on a simultaneous close; the passive closer goes from ESTABLISHED to CLOSE-WAIT on the peer's FIN, to LAST-ACK when the application calls close, and to CLOSED on the final ACK; TIME-WAIT returns to CLOSED after 60 seconds on Linux">
+<rect class="node" x="270" y="16" width="140" height="32" rx="7"/><text class="lbl" x="340" y="37" text-anchor="middle">CLOSED</text>
+<rect class="node-b" x="40" y="74" width="150" height="32" rx="7"/><text class="lbl" x="115" y="95" text-anchor="middle">SYN-SENT</text>
+<rect class="node-g" x="490" y="74" width="150" height="32" rx="7"/><text class="lbl" x="565" y="95" text-anchor="middle">LISTEN</text>
+<rect class="node-g" x="490" y="140" width="150" height="32" rx="7"/><text class="lbl" x="565" y="161" text-anchor="middle">SYN-RECV</text>
+<rect class="node-o" x="255" y="178" width="170" height="36" rx="8"/><text class="lbl" x="340" y="201" text-anchor="middle">ESTABLISHED</text>
+<rect class="node-b" x="40" y="246" width="150" height="32" rx="7"/><text class="lbl" x="115" y="267" text-anchor="middle">FIN-WAIT-1</text>
+<rect class="node-r" x="490" y="246" width="150" height="32" rx="7"/><text class="lbl" x="565" y="267" text-anchor="middle">CLOSE-WAIT</text>
+<rect class="node-b" x="40" y="318" width="150" height="32" rx="7"/><text class="lbl" x="115" y="339" text-anchor="middle">FIN-WAIT-2</text>
+<rect class="node" x="265" y="290" width="150" height="32" rx="7"/><text class="lbl" x="340" y="311" text-anchor="middle">CLOSING</text>
+<rect class="node-g" x="490" y="318" width="150" height="32" rx="7"/><text class="lbl" x="565" y="339" text-anchor="middle">LAST-ACK</text>
+<rect class="node-a" x="40" y="390" width="150" height="32" rx="7"/><text class="lbl" x="115" y="411" text-anchor="middle">TIME-WAIT</text>
+<rect class="node" x="490" y="390" width="150" height="32" rx="7"/><text class="lbl" x="565" y="411" text-anchor="middle">CLOSED</text>
+<g class="lbl-xs">
+<path class="flow" d="M270 38 C200 40 140 50 120 70" marker-end="url(#arrow)"/><text x="24" y="62">connect(): SYN</text>
+<path class="flow-g" d="M410 38 C480 40 540 50 560 70" marker-end="url(#arrow-g)"/><text x="600" y="62">listen()</text>
+<path class="flow-g" d="M565 106 V136" marker-end="url(#arrow-g)"/><text x="572" y="126">rcv SYN / SYN-ACK</text>
+<path class="flow" d="M150 106 C180 150 220 180 251 192" marker-end="url(#arrow)"/><text x="24" y="150">rcv SYN-ACK / ACK</text>
+<path class="flow-g" d="M490 166 C460 176 450 184 429 192" marker-end="url(#arrow-g)"/><text x="432" y="228">rcv ACK</text>
+<path class="flow" d="M255 206 C210 220 150 230 120 242" marker-end="url(#arrow)"/><text x="24" y="232">close(): FIN</text>
+<path class="flow-r" d="M425 206 C470 220 530 230 560 242" marker-end="url(#arrow-r)"/><text x="580" y="228">rcv FIN / ACK</text>
+<path class="flow" d="M115 278 V314" marker-end="url(#arrow)"/><text x="122" y="300">rcv ACK</text>
+<path class="flow-d" d="M190 270 C220 280 240 290 261 300" marker-end="url(#arrow-s)"/><text x="200" y="262">rcv FIN</text>
+<path class="flow-d" d="M290 322 C240 360 220 380 194 398" marker-end="url(#arrow-s)"/><text x="264" y="372">rcv ACK</text>
+<path class="flow" d="M115 350 V386" marker-end="url(#arrow)"/><text x="122" y="372">rcv FIN / ACK</text>
+<path class="flow-g" d="M565 278 V314" marker-end="url(#arrow-g)"/><text x="572" y="300">close(): FIN</text>
+<path class="flow-g" d="M565 350 V386" marker-end="url(#arrow-g)"/><text x="572" y="372">rcv ACK</text>
+<path class="flow-d" d="M190 406 H486" marker-end="url(#arrow-s)"/><text x="338" y="400" text-anchor="middle">after 60 s on Linux (RFC: 2 × MSL)</text>
+</g>
+<text class="lbl-xs t-blue" x="20" y="436">blue: the side that opens and closes first</text><text class="lbl-xs t-green" x="330" y="436">green: the side that waits</text>
+</svg></div><figcaption>FIG. 3 — the state machine as ss prints it: the active closer ends in TIME-WAIT; the passive closer passes through CLOSE-WAIT, which only the application can leave.</figcaption></figure>
+<div class="tradeoff"><table><thead><tr><th>State in <code>ss</code></th><th>Waiting for</th><th>Many of them usually means</th></tr></thead><tbody>
+<tr><td><code>SYN-SENT</code></td><td>A SYN-ACK from the peer</td><td>The peer or a firewall drops SYNs; connect will time out (&sect;05)</td></tr>
+<tr><td><code>SYN-RECV</code></td><td>The client's final ACK</td><td>A SYN flood, or clients that cannot get their ACKs back</td></tr>
+<tr><td><code>ESTAB</code></td><td>Nothing: data flows</td><td>Normal; compare with your connection-pool sizes</td></tr>
+<tr><td><code>FIN-WAIT-1</code> / <code>FIN-WAIT-2</code></td><td>The peer's ACK, then the peer's FIN</td><td>Peers slow to close; orphaned FIN-WAIT-2 sockets expire after <code>tcp_fin_timeout</code>, 60&nbsp;s</td></tr>
+<tr><td><code>CLOSE-WAIT</code></td><td><strong>Your application</strong> to call <code>close</code></td><td>A leak in your code: connections the peer has finished with and you never closed</td></tr>
+<tr><td><code>LAST-ACK</code></td><td>The ACK of your FIN</td><td>Rarely seen; a lossy path if they persist</td></tr>
+<tr><td><code>TIME-WAIT</code></td><td>Time: 60&nbsp;s on Linux</td><td>Many short connections closed by this side; normal unless ports run out (L24)</td></tr>
+</tbody></table></div>
+<p><code>CLOSING</code> appears only when both sides send FIN at the same moment, a <strong>simultaneous close</strong>; RFC&nbsp;9293 also allows a simultaneous open, two SYNs crossing, which goes from <code>SYN-SENT</code> to <code>SYN-RECV</code> on both sides. You will almost never see either on a server.</p></section>
+
+<section id="s4"><div class="steptag"><b>04</b> The end</div><h2>Closing: FIN, half-close, TIME-WAIT and CLOSE-WAIT ▸</h2>
+<p>Each direction of a TCP connection is closed separately. A FIN means &ldquo;I will send no more&rdquo;, not &ldquo;go away&rdquo;: the other side may keep sending until it sends its own FIN. That is the <strong>half-close</strong>, and the lab's client used it on purpose by calling <code>shutdown(SHUT_WR)</code> after its request, the way some protocols mark the end of a request. Step through the teardown with both sides' states, straight from the lab's <code>ss</code> output.</p>
+<figure><div class="blueprint stepper" id="fig-close"><svg viewBox="0 0 680 440" role="img" aria-label="Interactive teardown of the lab's connection: the client calls shutdown and sends FIN, moving to FIN-WAIT-1; the server's ACK moves it to FIN-WAIT-2 while the server enters CLOSE-WAIT and reads end of file; the server sends 24 more bytes on the half-closed connection; the server's close sends FIN and enters LAST-ACK; the client's ACK closes the server side and puts the client in TIME-WAIT with a 59-second timer; then why TIME-WAIT exists, which side keeps it in the lab's 200-connection test, and what happens when the server never closes">
+<rect id="cl-cbox" class="node-b" x="20" y="22" width="220" height="92" rx="9"/>
+<text class="lbl" x="130" y="46" text-anchor="middle">client :49660</text><text id="cl-cs" class="lbl" x="130" y="74" text-anchor="middle"></text><text id="cl-cn" class="lbl-xs" x="130" y="98" text-anchor="middle"></text>
+<rect id="cl-sbox" class="node-g" x="440" y="22" width="220" height="92" rx="9"/>
+<text class="lbl" x="550" y="46" text-anchor="middle">server :9000</text><text id="cl-ss" class="lbl" x="550" y="74" text-anchor="middle"></text><text id="cl-sn" class="lbl-xs" x="550" y="98" text-anchor="middle"></text>
+<path id="cl-r" class="flow-r" d="M240 52 H436" marker-end="url(#arrow-r)" style="opacity:.2"/>
+<path id="cl-l" class="flow-g" d="M440 86 H244" marker-end="url(#arrow-g)" style="opacity:.2"/>
+<text id="cl-seg" class="lbl-xs" x="340" y="132" text-anchor="middle"></text>
+<rect x="20" y="146" width="640" height="76" rx="8" fill="#FDFBF6" stroke="#4A7BA6" stroke-width="1.2"/>
+<text class="lbl-xs t-blue" x="34" y="164">ss -tano, as each side printed it</text>
+<text id="cl-l1" class="wire-mono" x="34" y="186"></text><text id="cl-l2" class="wire-mono" x="34" y="208"></text>
+<rect x="20" y="236" width="640" height="194" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="cl-t" class="lbl" x="36" y="262"></text>
+<text id="cl-1" class="lbl-sm" x="36" y="288"></text>
+<text id="cl-2" class="lbl-sm" x="36" y="310"></text>
+<text id="cl-3" class="lbl-sm" x="36" y="332"></text>
+<text class="lbl-xs" x="36" y="364">FROM THE LAB</text>
+<text id="cl-lab" class="wire-mono t-blue" x="36" y="386"></text>
+<text id="cl-lab2" class="wire-mono t-blue" x="36" y="406"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 4 — interactive: a FIN closes one direction; TIME-WAIT is the closer's insurance; CLOSE-WAIT is the other side waiting for its own application.</figcaption></figure>
+<h3>TIME-WAIT: why it exists, and who pays for it</h3>
+<p>The side that sends the first FIN ends in <code>TIME-WAIT</code> and stays there after everything is acknowledged. It does so for two reasons. If its final ACK is lost, the peer will retransmit its FIN, and the closer must still be around to answer it with an ACK rather than a reset. And segments from this connection may still be wandering the network; until they have expired, the same 4-tuple must not be reused, or an old segment could be accepted into a new connection. RFC&nbsp;9293 asks for twice the maximum segment lifetime, with MSL taken as two minutes. Linux uses a fixed 60 seconds, <code>TCP_TIMEWAIT_LEN</code> in its source, which is why the lab's timer read 59&nbsp;s just after the close.</p>
+<p>A TIME-WAIT socket is cheap: the kernel replaces the full socket with a small record, and <code>tcp_max_tw_buckets</code> (32,768 here) caps how many it keeps. What it costs is the <em>4-tuple</em>. A client that opens and closes thousands of short connections to one server port holds thousands of local ports in TIME-WAIT, and that is how a client, a proxy or a NAT runs out of ephemeral ports (L20, L21, L24). The lab shows who pays: when the client closed first, 200 connections left 200 TIME-WAIT sockets on the client and none on the server; when the server closed first, the server held all 200. A server that closes every connection itself, as HTTP/1.0 servers did, collects TIME-WAIT; one whose clients close first does not.</p>
+<h3>CLOSE-WAIT: the state only your code can leave</h3>
+<p><code>CLOSE-WAIT</code> means the peer has sent FIN and the kernel has acknowledged it, and the connection is now waiting for the local application to call <code>close</code>. The kernel will wait forever. The lab's leaking server read one byte from each connection and kept the socket: five clients connected and closed, and the server showed five <code>CLOSE-WAIT</code> sockets until the process exited. The clients' halves sat in <code>FIN-WAIT-2</code>, and because the client processes had already gone, the kernel gave those orphans <code>tcp_fin_timeout</code>, 60&nbsp;s, before discarding them. A growing <code>CLOSE-WAIT</code> count is the signature of a code path that forgets to close: an error branch, a response body never read to the end, a connection pool that drops a socket without closing it. It also leaks a file descriptor for each one, so it ends in &ldquo;too many open files&rdquo; (L15).</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;A server has 30,000 sockets in TIME-WAIT. Is that a problem, and should you enable <code>tcp_tw_reuse</code>?&rdquo; Usually not a problem on a server: TIME-WAIT sockets are small, and the server's 4-tuples differ by client address and port. It becomes one on the side that opens many connections to the same destination, because each one ties up a local port for a minute. The first fix is connection reuse, with keep-alive and pools, not a sysctl. <code>tcp_tw_reuse</code> already defaults to 2, loopback only, and its documentation warns against changing it without expert advice; the old <code>tcp_tw_recycle</code> was removed from Linux because it broke clients behind NAT. L24 measures port exhaustion.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> Failure modes</div><h2>Refused, timed out, or reset</h2>
+<p>A connection attempt can fail in two very different ways, and a working connection can be killed in a third. Telling them apart is most of connection debugging, because each one points at a different layer.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 350" role="img" aria-label="Static figure of three failure modes measured in the lab: a SYN to a closed port is answered at once by a reset, so connect fails with ECONNREFUSED after 0.00 seconds; a SYN to a port whose packets are dropped is retransmitted at 1.02, 2.05, 3.07, 4.10, 5.12, 7.17 and 11.20 seconds with TCP_SYNCNT 3, and connect fails with ETIMEDOUT after 19.59 seconds; on an established connection, closing with unread data or with SO_LINGER zero sends a reset, the peer's next call fails with ECONNRESET, and the aborting side keeps no TIME-WAIT socket">
+<text class="lbl t-rust" x="20" y="24">1 · port closed: refused at once</text>
+<rect class="node-o" x="20" y="34" width="100" height="30" rx="6"/><text class="lbl-xs" x="70" y="53" text-anchor="middle">client</text>
+<rect class="node-g" x="300" y="34" width="100" height="30" rx="6"/><text class="lbl-xs" x="350" y="53" text-anchor="middle">server :9999</text>
+<path class="flow" d="M120 42 H296" marker-end="url(#arrow)"/><text class="lbl-xs" x="208" y="38" text-anchor="middle">[S]</text>
+<path class="flow-r" d="M300 58 H124" marker-end="url(#arrow-r)"/><text class="lbl-xs t-rust" x="208" y="76" text-anchor="middle">[R.] no socket here</text>
+<text class="lbl-xs" x="420" y="46">ECONNREFUSED after 0.00 s</text><text class="lbl-xs" x="420" y="62">a host answered: nothing listens</text>
+<line x1="20" y1="92" x2="660" y2="92" stroke="#D2C7B0"/>
+<text class="lbl t-rust" x="20" y="116">2 · SYNs dropped: silence, then a timeout</text>
+<line x1="120" y1="150" x2="640" y2="150" stroke="#5A574E" stroke-width="1.2"/>
+<g class="lbl-xs"><text x="120" y="166" text-anchor="middle">0</text><text x="250" y="166" text-anchor="middle">5</text><text x="380" y="166" text-anchor="middle">10</text><text x="510" y="166" text-anchor="middle">15</text><text x="640" y="166" text-anchor="middle">20 s</text></g>
+<g fill="#1F4E79"><rect x="118" y="134" width="4" height="16"/><rect x="144.5" y="134" width="4" height="16"/><rect x="171.3" y="134" width="4" height="16"/><rect x="197.8" y="134" width="4" height="16"/><rect x="224.6" y="134" width="4" height="16"/><rect x="251.1" y="134" width="4" height="16"/><rect x="304.4" y="134" width="4" height="16"/><rect x="409.2" y="134" width="4" height="16"/></g>
+<rect x="627" y="130" width="6" height="22" fill="#B0532F"/>
+<g class="lbl-xs"><text x="120" y="128">SYN</text><text x="150" y="128">+1 +1 +1 +1 +1</text><text x="296" y="128">+2</text><text x="400" y="128">+4</text><text x="470" y="128">… wait 8 s …</text><text x="658" y="128" class="t-rust" text-anchor="end">ETIMEDOUT 19.59 s</text></g>
+<text class="lbl-xs" x="20" y="190">TCP_SYNCNT = 3 gave 7 retransmissions: Linux adds tcp_syn_linear_timeouts (4) 1-second retries before</text>
+<text class="lbl-xs" x="20" y="206">exponential backoff. Defaults (6 + 4): last SYN at 67 s, failure at 131 s. Firewalls that DROP produce this.</text>
+<line x1="20" y1="222" x2="660" y2="222" stroke="#D2C7B0"/>
+<text class="lbl t-rust" x="20" y="246">3 · reset on an established connection: an abort</text>
+<g class="lbl-xs">
+<rect class="node" x="20" y="258" width="310" height="80" rx="8"/>
+<text x="34" y="278">close() with 7 unread bytes in the buffer</text><text x="34" y="296">→ RST instead of FIN (RFC 2525 §2.17)</text><text x="34" y="314">peer: ConnectionResetError [104]</text><text x="34" y="330">ECONNRESET on its next call</text>
+<rect class="node" x="350" y="258" width="310" height="80" rx="8"/>
+<text x="364" y="278">SO_LINGER {on, 0}, then close()</text><text x="364" y="296">→ RST at once, no FIN exchange</text><text x="364" y="314">aborting side: no socket left,</text><text x="364" y="330">no TIME-WAIT; peer: ECONNRESET</text></g>
+</svg></div><figcaption>FIG. 5 — refused is an answer, a timeout is silence, a reset is an abort: three errors, three different places to look.</figcaption></figure>
+<div class="tradeoff"><table><thead><tr><th>Error</th><th>What the kernel saw</th><th>Usually means</th></tr></thead><tbody>
+<tr><td><code>ECONNREFUSED</code> on connect</td><td>A RST in reply to the SYN</td><td>The host is up, but nothing listens on that address and port: wrong port, service down, bound to 127.0.0.1 (L21)</td></tr>
+<tr><td><code>ETIMEDOUT</code> on connect</td><td>No reply to any SYN</td><td>Packets dropped: a firewall or security group with DROP, a host that is down, a broken route, or a full accept queue (&sect;02)</td></tr>
+<tr><td><code>EHOSTUNREACH</code> / <code>ENETUNREACH</code></td><td>An ICMP unreachable, or no local route</td><td>Routing (L20), or a firewall that rejects with ICMP</td></tr>
+<tr><td><code>ECONNRESET</code></td><td>A RST on an established connection</td><td>The peer aborted: it crashed or closed with unread data, set <code>SO_LINGER</code> 0, or a NAT or load balancer forgot the flow after an idle timeout (L20)</td></tr>
+<tr><td><code>EPIPE</code></td><td>A write after the connection was reset or shut down for writing</td><td>The peer is gone; Python raises <code>BrokenPipeError</code>, and <code>SIGPIPE</code> would kill a C program (L06)</td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Connection refused versus connection timed out: which would you rather debug?&rdquo; Refused, because something answered: the network path works and you only need to find out why nothing is listening. A timeout means nothing answered, so the problem could be anywhere from the client's own firewall to the server's accept queue. Then they ask how long a connect timeout takes by default on Linux: 131 seconds with today's defaults, far longer than any user will wait, which is why every client library should set its own connect timeout.</p></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> Build</div><h2>Two containers, six experiments on the connection lifecycle</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Docker · Debian 13 · Python 3.13 · tcpdump 4.99</span></div><div class="wbody">
+<div class="wname">Open, half-close, overflow, refuse, reset and leak</div><p class="wprompt"><code>tcpconn.py</code> holds one server role and one client role for each experiment, and prints <code>ss</code> lines for its own socket at the moments that matter. <code>l22-lab.sh</code> starts a server container and a client container on one network, captures packets with tcpdump, adds one nftables rule that silently drops port 9100, reads the kernel's counters, and removes everything at the end. Each experiment uses its own port, so leftover TIME-WAIT sockets from one do not show up in the next.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running: which side ends in TIME-WAIT in experiment 1, how many of five connections a <code>backlog = 2</code> listener completes, how many SYNs <code>TCP_SYNCNT = 3</code> sends, and where TIME-WAIT lands when the server closes first.</p></div><div class="ws"><span class="wsk">2 · Run</span><p>Put the two files in one folder and run <code>sh l22-lab.sh</code>. It takes under two minutes.</p></div><div class="ws"><span class="wsk">3 · Explain each line</span><p>Map every tcpdump line to a transition in FIG.&nbsp;3, and every <code>ss</code> line to the party it is waiting for.</p></div></div>
+<p class="codetag">python 3.13 · tcpconn.py · standard library only</p>
+<pre class="code"><code>"""TCP connection lab: one script, several roles. Server roles run in one container, client roles in another."""
+import os
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+PORT = int(os.environ.get("PORT", "9000"))      # each experiment uses its own port
+T0 = time.monotonic()
+
+def say(who, msg):
+    print(f"[{who} +{time.monotonic() - T0:5.2f}s] {msg}", flush=True)
+
+def ss(who, filt):
+    out = subprocess.run(f"ss -tano state all '{filt}'", shell=True, capture_output=True, text=True).stdout
+    lines = out.strip().splitlines()[1:]
+    for line in lines:
+        say(who, "ss: " + " ".join(line.split()))
+    if not lines:
+        say(who, "ss: (no socket left)")
+
+def listener(backlog=128):
+    s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("0.0.0.0", PORT)); s.listen(backlog)
+    return s
+
+# ---- 1: one conversation, with a half-close ----
+def serve_conversation():
+    srv = listener()
+    conn, peer = srv.accept()
+    say("server", f"accepted {peer}; request: {conn.recv(100)!r}")
+    conn.sendall(b"reply 1\n")
+    rest = conn.recv(100)
+    say("server", f"recv returned {rest!r}: the client sent FIN; we may still send")
+    time.sleep(0.3); ss("server", f"sport = :{PORT}")
+    time.sleep(1.5)
+    conn.sendall(b"reply 2, after your FIN\n")
+    conn.close(); say("server", "close(): our FIN goes out")
+    time.sleep(0.1); ss("server", f"sport = :{PORT}")
+
+def client_conversation(host):
+    c = socket.create_connection((host, PORT))
+    say("client", f"connected from {c.getsockname()}"); ss("client", f"dport = :{PORT}")
+    c.sendall(b"request\n")
+    say("client", f"got {c.recv(100)!r}")
+    c.shutdown(socket.SHUT_WR); say("client", "shutdown(SHUT_WR): our FIN goes out, we can still read")
+    time.sleep(0.3); ss("client", f"dport = :{PORT}")
+    say("client", f"got {c.recv(100)!r}")
+    say("client", f"recv returned {c.recv(100)!r}: the server's FIN")
+    c.close(); time.sleep(0.2); ss("client", f"dport = :{PORT}")
+
+# ---- 2: a listener that never calls accept() ----
+def serve_backlog(backlog, seconds):
+    srv = listener(backlog)
+    say("server", f"listen(backlog={backlog}) and never accept()")
+    time.sleep(seconds)
+
+def client_many(host, n, timeout):
+    def one(i):
+        s = socket.socket(); s.settimeout(timeout); t = time.monotonic()
+        try:
+            s.connect((host, PORT)); held.append(s)
+            say("client", f"conn {i}: connect() returned after {time.monotonic() - t:.2f} s")
+        except OSError as err:
+            say("client", f"conn {i}: {type(err).__name__} after {time.monotonic() - t:.2f} s")
+    held = []
+    for i in range(1, n + 1):
+        threading.Thread(target=one, args=(i,)).start(); time.sleep(0.05)
+    time.sleep(timeout + 0.5)
+    ss("client", f"dport = :{PORT}")
+
+# ---- 3: refused, or silently dropped ----
+def client_unreachable(host):
+    for port, syncnt in ((9999, None), (9100, 3)):
+        s = socket.socket()
+        if syncnt:
+            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_SYNCNT, syncnt)
+        t = time.monotonic()
+        try:
+            s.connect((host, port))
+        except OSError as err:
+            say("client", f"port {port}: {type(err).__name__} [{err.errno}] after {time.monotonic() - t:.2f} s"
+                + (f" (TCP_SYNCNT={syncnt})" if syncnt else ""))
+
+# ---- 4: resets ----
+def serve_rst():
+    srv = listener()
+    a, _ = srv.accept()                     # case A: close with unread data
+    time.sleep(0.5); a.close(); say("server", "closed a socket with 7 unread bytes")
+    b, _ = srv.accept()                     # case B: the client will abort with SO_LINGER 0
+    say("server", f"case B recv: {b.recv(100)!r}")
+    try:
+        b.recv(100)
+    except OSError as err:
+        say("server", f"case B next recv: {type(err).__name__}: {err}")
+    ss("server", f"sport = :{PORT}")
+
+def client_rst(host):
+    a = socket.create_connection((host, PORT)); a.sendall(b"unread!")
+    time.sleep(1.0)
+    try:
+        a.sendall(b"more"); time.sleep(0.2); a.recv(100)
+    except OSError as err:
+        say("client", f"case A: {type(err).__name__}: {err}")
+    b = socket.create_connection((host, PORT)); b.sendall(b"bye")
+    b.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+    port = b.getsockname()[1]
+    time.sleep(0.3); b.close(); say("client", f"case B: close() with SO_LINGER {{on, 0}} on local port {port}")
+    time.sleep(0.2); ss("client", f"sport = :{port}")
+
+# ---- 5: who keeps TIME-WAIT, and a CLOSE-WAIT leak ----
+def serve_churn(server_closes_first, leak):
+    srv = listener(); kept = []
+    while True:
+        c, _ = srv.accept()
+        c.recv(10)
+        if leak:
+            kept.append(c)                  # bug: never close() after the peer's FIN
+        elif server_closes_first:
+            c.close()
+        else:
+            c.recv(10); c.close()           # wait for the client's FIN, then close
+
+def client_churn(host, n, client_closes_first):
+    for _ in range(n):
+        c = socket.create_connection((host, PORT)); c.sendall(b"x")
+        if client_closes_first:
+            c.close()
+        else:
+            c.recv(10); c.close()           # wait for the server's FIN first
+    time.sleep(0.5)
+
+if __name__ == "__main__":
+    role, args = sys.argv[1], sys.argv[2:]
+    {"serve-conversation": lambda: serve_conversation(),
+     "client-conversation": lambda: client_conversation(args[0]),
+     "serve-backlog": lambda: serve_backlog(int(args[0]), float(args[1])),
+     "client-many": lambda: client_many(args[0], int(args[1]), float(args[2])),
+     "client-unreachable": lambda: client_unreachable(args[0]),
+     "serve-rst": lambda: serve_rst(),
+     "client-rst": lambda: client_rst(args[0]),
+     "serve-churn": lambda: serve_churn(args[0] == "server-first", args[0] == "leak"),
+     "client-churn": lambda: client_churn(args[0], int(args[1]), args[2] == "client-first"),
+     }[role]()</code></pre>
+<p class="codetag">Dockerfile.l22</p>
+<pre class="code"><code>FROM debian:trixie-slim
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends python3 iproute2 tcpdump nftables procps &amp;&amp; rm -rf /var/lib/apt/lists/*</code></pre>
+<p class="codetag">shell · l22-lab.sh · needs Docker</p>
+<pre class="code"><code>#!/bin/sh
+# TCP connections between two containers: handshake, half-close, states, the accept queue,
+# refused versus dropped, resets, TIME-WAIT and CLOSE-WAIT. Needs Docker; run from the folder
+# holding Dockerfile.l22 and tcpconn.py. Creates and removes one network and two containers.
+# Each experiment uses its own port, 9000 to 9005, so leftover TIME-WAIT sockets do not mix.
+set -eu
+docker build -q -t osn-l22 -f Dockerfile.l22 . &gt;/dev/null
+docker network create l22net &gt;/dev/null
+for n in srv cli; do
+  docker run -d --name l22-$n --network l22net --cap-add NET_ADMIN --cap-add NET_RAW \
+    -v "$PWD":/lab -w /lab osn-l22 sleep 900 &gt;/dev/null
+done
+S() { docker exec l22-srv "$@"; }
+C() { docker exec l22-cli "$@"; }
+BG() { docker exec -d l22-srv sh -c "$1 &gt; /tmp/srv.log 2&gt;&amp;1"; sleep 0.7; }   # a server role, logged
+STOP() { S pkill -f 'tcpconn.py serve' || true; sleep 0.3; }
+S sh -c 'uname -r; python3 -V; ss -V; tcpdump --version | head -1; nft --version'
+S sysctl net.core.somaxconn net.ipv4.tcp_max_syn_backlog net.ipv4.tcp_syncookies net.ipv4.tcp_abort_on_overflow \
+  net.ipv4.tcp_syn_retries net.ipv4.tcp_syn_linear_timeouts net.ipv4.tcp_synack_retries net.ipv4.tcp_fin_timeout \
+  net.ipv4.tcp_tw_reuse net.ipv4.tcp_max_tw_buckets
+
+echo "## 1 · one conversation: handshake, data, half-close, teardown"
+docker exec -d l22-srv tcpdump -i eth0 -nn -l -w /tmp/c1.pcap 'tcp port 9000'; sleep 1
+BG "python3 tcpconn.py serve-conversation"
+C python3 tcpconn.py client-conversation l22-srv; sleep 1
+S cat /tmp/srv.log; S pkill tcpdump; sleep 0.5; S tcpdump -nn -r /tmp/c1.pcap 2&gt;/dev/null
+
+echo "## 2 · listen(backlog=2) on a server that never calls accept()"
+BG "PORT=9001 python3 tcpconn.py serve-backlog 2 8"
+docker exec -e PORT=9001 l22-cli python3 tcpconn.py client-many l22-srv 5 3 &amp; sleep 1.5
+S sh -c 'ss -ltn "sport = :9001"; nstat -az TcpExtListenOverflows TcpExtListenDrops | tail -n +2'; wait; STOP
+
+echo "## 3 · nobody listening, or packets silently dropped"
+S nft add table inet lab
+S nft add chain inet lab input '{ type filter hook input priority 0; }'
+S nft add rule inet lab input tcp dport 9100 drop
+docker exec -d l22-cli tcpdump -i eth0 -nn -l -w /tmp/u.pcap 'tcp port 9100 or tcp port 9999'; sleep 1
+C python3 tcpconn.py client-unreachable l22-srv; C pkill tcpdump; sleep 0.5
+C sh -c "tcpdump -nn -r /tmp/u.pcap 2&gt;/dev/null | cut -d, -f1"
+
+echo "## 4 · resets: closing with unread data, and SO_LINGER 0"
+docker exec -d l22-srv tcpdump -i eth0 -nn -l -w /tmp/r.pcap 'tcp port 9002 and tcp[tcpflags] &amp; (tcp-rst|tcp-fin) != 0'; sleep 1
+BG "PORT=9002 python3 tcpconn.py serve-rst"
+docker exec -e PORT=9002 l22-cli python3 tcpconn.py client-rst l22-srv; sleep 0.5; S cat /tmp/srv.log; STOP
+S pkill tcpdump; sleep 0.5; S sh -c "tcpdump -nn -r /tmp/r.pcap 2&gt;/dev/null | cut -d, -f1-2"
+
+echo "## 5 · whoever closes first keeps TIME-WAIT"
+for spec in client-first:9003 server-first:9004; do
+  mode=${spec%:*} port=${spec#*:}
+  BG "PORT=$port python3 tcpconn.py serve-churn $mode"
+  docker exec -e PORT=$port l22-cli python3 tcpconn.py client-churn l22-srv 200 $mode
+  echo "$mode, 200 connections to port $port: TIME-WAIT on client $(C sh -c "ss -tan state time-wait '( dport = :$port )' | tail -n +2 | wc -l"), on server $(S sh -c "ss -tan state time-wait '( sport = :$port )' | tail -n +2 | wc -l")"
+  STOP
+done
+S sh -c "ss -tano state time-wait '( sport = :9004 )' | sed -n 2p"
+
+echo "## 6 · a server that never closes: CLOSE-WAIT"
+BG "PORT=9005 python3 tcpconn.py serve-churn leak"
+docker exec -e PORT=9005 l22-cli python3 tcpconn.py client-churn l22-srv 5 client-first
+S sh -c "ss -tan state close-wait | sed -n 1,2p; echo \"CLOSE-WAIT on server: \$(ss -tan state close-wait | tail -n +2 | wc -l)\""
+C sh -c "ss -tano state fin-wait-2 | sed -n 1,2p; echo \"FIN-WAIT-2 on client: \$(ss -tan state fin-wait-2 | tail -n +2 | wc -l)\""
+STOP; sleep 0.5
+S sh -c "echo \"after the server process exits: CLOSE-WAIT on server \$(ss -tan state close-wait | tail -n +2 | wc -l)\""
+
+docker rm -f l22-srv l22-cli &gt;/dev/null; docker network rm l22net &gt;/dev/null</code></pre>
+<p class="codetag">output from the verification run · long tcpdump lines kept whole in experiment 1, cut after the flags elsewhere</p>
+<pre class="code"><code>6.10.14-linuxkit
+Python 3.13.5
+ss utility, iproute2-6.15.0
+tcpdump version 4.99.5
+nftables v1.1.3 (Commodore Bullmoose #4)
+net.core.somaxconn = 4096
+net.ipv4.tcp_max_syn_backlog = 512
+net.ipv4.tcp_syncookies = 1
+net.ipv4.tcp_abort_on_overflow = 0
+net.ipv4.tcp_syn_retries = 6
+net.ipv4.tcp_syn_linear_timeouts = 4
+net.ipv4.tcp_synack_retries = 5
+net.ipv4.tcp_fin_timeout = 60
+net.ipv4.tcp_tw_reuse = 2
+net.ipv4.tcp_max_tw_buckets = 32768
+## 1 · one conversation: handshake, data, half-close, teardown
+[client + 0.00s] connected from ('172.24.0.3', 49660)
+[client + 0.02s] ss: ESTAB 0 0 172.24.0.3:49660 172.24.0.2:9000
+[client + 0.02s] got b'reply 1\n'
+[client + 0.02s] shutdown(SHUT_WR): our FIN goes out, we can still read
+[client + 0.34s] ss: FIN-WAIT-2 0 0 172.24.0.3:49660 172.24.0.2:9000
+[client + 1.85s] got b'reply 2, after your FIN\n'
+[client + 1.85s] recv returned b'': the server's FIN
+[client + 2.07s] ss: TIME-WAIT 0 0 172.24.0.3:49660 172.24.0.2:9000 timer:(timewait,59sec,0)
+[server + 0.87s] accepted ('172.24.0.3', 49660); request: b'request\n'
+[server + 0.87s] recv returned b'': the client sent FIN; we may still send
+[server + 1.20s] ss: LISTEN 0 128 0.0.0.0:9000 0.0.0.0:*
+[server + 1.20s] ss: CLOSE-WAIT 0 0 172.24.0.2:9000 172.24.0.3:49660
+[server + 2.70s] close(): our FIN goes out
+[server + 2.82s] ss: LISTEN 0 128 0.0.0.0:9000 0.0.0.0:*
+03:59:52.438567 IP 172.24.0.3.49660 &gt; 172.24.0.2.9000: Flags [S], seq 2062447753, win 64240, options [mss 1460,sackOK,TS val 763441944 ecr 0,nop,wscale 7], length 0
+03:59:52.438604 IP 172.24.0.2.9000 &gt; 172.24.0.3.49660: Flags [S.], seq 2770712714, ack 2062447754, win 65160, options [mss 1460,sackOK,TS val 1235400048 ecr 763441944,nop,wscale 7], length 0
+03:59:52.438621 IP 172.24.0.3.49660 &gt; 172.24.0.2.9000: Flags [.], ack 1, win 502, options [nop,nop,TS val 763441945 ecr 1235400048], length 0
+03:59:52.449634 IP 172.24.0.3.49660 &gt; 172.24.0.2.9000: Flags [P.], seq 1:9, ack 1, win 502, options [nop,nop,TS val 763441956 ecr 1235400048], length 8
+03:59:52.449645 IP 172.24.0.2.9000 &gt; 172.24.0.3.49660: Flags [.], ack 9, win 509, options [nop,nop,TS val 1235400059 ecr 763441956], length 0
+03:59:52.449728 IP 172.24.0.2.9000 &gt; 172.24.0.3.49660: Flags [P.], seq 1:9, ack 9, win 509, options [nop,nop,TS val 1235400059 ecr 763441956], length 8
+03:59:52.449742 IP 172.24.0.3.49660 &gt; 172.24.0.2.9000: Flags [.], ack 9, win 502, options [nop,nop,TS val 763441956 ecr 1235400059], length 0
+03:59:52.449768 IP 172.24.0.3.49660 &gt; 172.24.0.2.9000: Flags [F.], seq 9, ack 9, win 502, options [nop,nop,TS val 763441956 ecr 1235400059], length 0
+03:59:52.492839 IP 172.24.0.2.9000 &gt; 172.24.0.3.49660: Flags [.], ack 10, win 509, options [nop,nop,TS val 1235400102 ecr 763441956], length 0
+03:59:54.280809 IP 172.24.0.2.9000 &gt; 172.24.0.3.49660: Flags [P.], seq 9:33, ack 10, win 509, options [nop,nop,TS val 1235401890 ecr 763441956], length 24
+03:59:54.281296 IP 172.24.0.3.49660 &gt; 172.24.0.2.9000: Flags [.], ack 33, win 502, options [nop,nop,TS val 763443787 ecr 1235401890], length 0
+03:59:54.281683 IP 172.24.0.2.9000 &gt; 172.24.0.3.49660: Flags [F.], seq 33, ack 10, win 509, options [nop,nop,TS val 1235401891 ecr 763443787], length 0
+03:59:54.281812 IP 172.24.0.3.49660 &gt; 172.24.0.2.9000: Flags [.], ack 34, win 502, options [nop,nop,TS val 763443788 ecr 1235401891], length 0
+## 2 · listen(backlog=2) on a server that never calls accept()
+[client + 0.00s] conn 1: connect() returned after 0.00 s
+[client + 0.05s] conn 2: connect() returned after 0.00 s
+[client + 0.11s] conn 3: connect() returned after 0.00 s
+State  Recv-Q Send-Q Local Address:Port Peer Address:Port
+LISTEN 3      2            0.0.0.0:9001      0.0.0.0:*   
+TcpExtListenOverflows           4                  0.0
+TcpExtListenDrops               4                  0.0
+[client + 3.17s] conn 4: TimeoutError after 3.01 s
+[client + 3.22s] conn 5: TimeoutError after 3.01 s
+[client + 3.79s] ss: ESTAB 0 0 172.24.0.3:58308 172.24.0.2:9001
+[client + 3.79s] ss: ESTAB 0 0 172.24.0.3:58292 172.24.0.2:9001
+[client + 3.79s] ss: ESTAB 0 0 172.24.0.3:58310 172.24.0.2:9001
+## 3 · nobody listening, or packets silently dropped
+[client + 0.00s] port 9999: ConnectionRefusedError [111] after 0.00 s
+[client +19.59s] port 9100: TimeoutError [110] after 19.59 s (TCP_SYNCNT=3)
+04:00:03.279220 IP 172.24.0.3.59516 &gt; 172.24.0.2.9999: Flags [S]
+04:00:03.279410 IP 172.24.0.2.9999 &gt; 172.24.0.3.59516: Flags [R.]
+04:00:03.279993 IP 172.24.0.3.49894 &gt; 172.24.0.2.9100: Flags [S]
+04:00:04.304337 IP 172.24.0.3.49894 &gt; 172.24.0.2.9100: Flags [S]
+04:00:05.330050 IP 172.24.0.3.49894 &gt; 172.24.0.2.9100: Flags [S]
+04:00:06.350635 IP 172.24.0.3.49894 &gt; 172.24.0.2.9100: Flags [S]
+04:00:07.381526 IP 172.24.0.3.49894 &gt; 172.24.0.2.9100: Flags [S]
+04:00:08.402681 IP 172.24.0.3.49894 &gt; 172.24.0.2.9100: Flags [S]
+04:00:10.450224 IP 172.24.0.3.49894 &gt; 172.24.0.2.9100: Flags [S]
+04:00:14.482042 IP 172.24.0.3.49894 &gt; 172.24.0.2.9100: Flags [S]
+## 4 · resets: closing with unread data, and SO_LINGER 0
+[client + 1.01s] case A: ConnectionResetError: [Errno 104] Connection reset by peer
+[client + 1.31s] case B: close() with SO_LINGER {on, 0} on local port 59910
+[client + 1.53s] ss: (no socket left)
+[server + 1.35s] closed a socket with 7 unread bytes
+[server + 1.85s] case B recv: b'bye'
+[server + 2.15s] case B next recv: ConnectionResetError: [Errno 104] Connection reset by peer
+[server + 2.16s] ss: LISTEN 0 128 0.0.0.0:9002 0.0.0.0:*
+04:00:26.385368 IP 172.24.0.2.9002 &gt; 172.24.0.3.59896: Flags [R.], seq 672431135
+04:00:27.189014 IP 172.24.0.3.59910 &gt; 172.24.0.2.9002: Flags [R.], seq 1865537547
+## 5 · whoever closes first keeps TIME-WAIT
+client-first, 200 connections to port 9003: TIME-WAIT on client 200, on server 0
+server-first, 200 connections to port 9004: TIME-WAIT on client 0, on server 200
+0      0         172.24.0.2:9004   172.24.0.3:60478 timer:(timewait,58sec,0)
+## 6 · a server that never closes: CLOSE-WAIT
+Recv-Q Send-Q Local Address:Port Peer Address:Port 
+0      0         172.24.0.2:9005   172.24.0.3:56718
+CLOSE-WAIT on server: 5
+Recv-Q Send-Q Local Address:Port  Peer Address:Port                         
+0      0         172.24.0.3:56754   172.24.0.2:9005 timer:(timewait,59sec,0)
+FIN-WAIT-2 on client: 5
+after the server process exits: CLOSE-WAIT on server 0</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li>The SYN and SYN-ACK carry the options, the acknowledgement numbers are each ISN plus one, and the client's FIN is acknowledged as <code>ack 10</code> although it carried no data.</li>
+<li>The client is in <code>FIN-WAIT-2</code> while the server is in <code>CLOSE-WAIT</code>, the server can still send after the client's FIN, and the client ends in <code>TIME-WAIT</code> with a timer just under 60&nbsp;s.</li>
+<li>Three connections complete against <code>backlog = 2</code>, the other two time out, and <code>ListenOverflows</code> counts their dropped SYNs while nothing reaches the application.</li>
+<li>The closed port answers with a reset in well under a millisecond; the dropped port's SYNs are spaced 1, 1, 1, 1, 1, 2 and 4 seconds apart.</li>
+<li>TIME-WAIT appears only on whichever side closed first, and <code>SO_LINGER</code> 0 leaves no socket at all.</li>
+</ul>
+<p>Two results were not what the lab first expected. With the accept queue full, Linux did not complete the handshake and then drop the client's ACK; it dropped the SYN itself, before creating any half-open state, so no <code>SYN-RECV</code> sockets appeared and the clients never reached <code>ESTABLISHED</code>. The source shows both checks: a SYN that arrives while the queue is full is dropped, and a final ACK that arrives while it is full is dropped and answered later by a retransmitted SYN-ACK, unless <code>tcp_abort_on_overflow</code> is set. And <code>TCP_SYNCNT = 3</code> produced seven retransmissions, not three: in the SYN-SENT state the kernel's retry limit is the configured count plus <code>tcp_syn_linear_timeouts</code>, the same arithmetic that gives the documented 131&nbsp;seconds for the default of six. The server's ACK of the client's FIN came 43&nbsp;ms after it, a delayed acknowledgement, which L24 covers.</p>
+<p><strong>Local verification:</strong> the script above was run unchanged on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64) on 30 November 2026, and the listing is that run's output. The state machine, the accept-queue checks, the 60-second TIME-WAIT, abort-on-close and the SYN retry arithmetic were checked in the 6.18.65 source and behave the same on 7.3.6. Sysctls such as <code>tcp_max_syn_backlog</code> and <code>tcp_max_tw_buckets</code> are sized from memory, so expect other values. This run was not a test boot of either kernel.</p>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;A TCP connection is state on both kernels. The handshake is SYN, SYN-ACK, ACK: each side picks a random-looking initial sequence number and sees the other acknowledge it, and options like MSS, window scaling and SACK are agreed only there. A listening socket completes handshakes without the application and queues finished connections; backlog sizes that queue, capped by somaxconn. When it's full, Linux drops new SYNs, so clients retransmit after a second and the counters ListenOverflows and ListenDrops go up. Closing is per direction: a FIN means no more data from me. The side that closes first ends in TIME-WAIT for 60 seconds on Linux, so a late FIN can still be acknowledged and old segments die out before the 4-tuple is reused. The other side sits in CLOSE-WAIT until its application calls close, so piles of CLOSE-WAIT are always an application leak. Refused means a reset came back, a timeout means nothing did, and a reset mid-connection is an abort.&rdquo;</p><p class="plain">Follow-ups: why three segments, SYN cookies, Recv-Q and Send-Q on a listener, who holds TIME-WAIT and why, tcp_tw_reuse, CLOSE-WAIT leaks, and refused versus timed out.</p></div></div></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b>Run <code>l22-lab.sh</code>. Then, on any Linux server you can reach, run <code>ss -tan | awk 'NR&gt;1 {print $1}' | sort | uniq -c</code> and <code>ss -ltn</code>, and explain every state with more than a handful of sockets and every listener whose <code>Recv-Q</code> is not zero. Finally capture one <code>curl</code> to a site with <code>tcpdump -nn 'tcp[tcpflags] &amp; (tcp-syn|tcp-fin|tcp-rst) != 0'</code> and say which side closed first.</div>
+<div class="rung"><b>Diagnose · 15 minutes</b>Three reports. (a) After a deploy, a Java service's <code>CLOSE-WAIT</code> count grows by a few hundred an hour until it fails with &ldquo;too many open files&rdquo;. (b) Clients see connect times of 1.0, 2.0 and 3.0 seconds during traffic spikes, while the servers' CPUs are 40% busy. (c) A batch client making 5,000 short HTTPS calls a second to one partner starts failing with <code>Cannot assign requested address</code>. For each, name the state or queue involved, the command that proves it, and the fix.</div>
+<div class="rung"><b>Design · 20 minutes</b>You are writing the connection layer of an HTTP client library. Choose its connect timeout, decide whether it closes idle pooled connections itself or waits for the server to, say which side will then hold TIME-WAIT, and decide how it should report refused, timed out and reset to its callers so that their logs point at the right layer.</div>
+</div><div class="callout tip"><span class="k">Practise with ss</span><p>Read <code>ss -tan</code> output as sentences: &ldquo;this socket is waiting for the peer's ACK&rdquo;, &ldquo;this one is waiting for our application to close&rdquo;, &ldquo;this one is waiting for time&rdquo;. If you can say who each state is waiting for, you can usually say whose bug it is.</p></div></section>
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>Three to open</b><span>SYN, SYN-ACK, ACK: both ISNs acknowledged, and MSS, window scale, SACK and timestamps agreed only here.</span></div>
+<div class="tk"><span class="num">02</span><b>The kernel accepts for you</b><span>Finished handshakes wait in the accept queue: backlog + 1 slots, capped by somaxconn 4096.</span></div>
+<div class="tk"><span class="num">03</span><b>Full queue, dropped SYNs</b><span>Clients retransmit at whole seconds; check Recv-Q against Send-Q and ListenOverflows.</span></div>
+<div class="tk"><span class="num">04</span><b>A FIN closes one direction</b><span>Half-close is legal: the other side may keep sending until its own FIN.</span></div>
+<div class="tk"><span class="num">05</span><b>TIME-WAIT for the first closer</b><span>60 s on Linux, to answer a late FIN and let old segments die; it costs a 4-tuple, not much memory.</span></div>
+<div class="tk"><span class="num">06</span><b>CLOSE-WAIT is your bug</b><span>Only the application can leave it; a growing count is a missing close().</span></div>
+</div></section>
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. What does each segment of the three-way handshake carry, and what is agreed only during it?</summary><p>The SYN carries the client's ISN and its options; the SYN-ACK carries the server's ISN, acknowledges the client's ISN plus one, and returns the server's options; the ACK acknowledges the server's ISN plus one. The maximum segment size, window scaling, SACK permission and timestamps can only be negotiated on the SYN and SYN-ACK.</p></details>
+<details class="self-test-question"><summary>2. A server calls listen(fd, 2) and never calls accept. Five clients connect. What happens to each, and what does ss -ltn show?</summary><p>Three handshakes complete and wait in the accept queue, because Linux treats the queue as full only when it holds more than the backlog. The fourth and fifth SYNs are dropped silently, so those clients retransmit and eventually time out; <code>ListenOverflows</code> and <code>ListenDrops</code> count the drops. <code>ss -ltn</code> shows <code>Recv-Q 3</code> and <code>Send-Q 2</code>.</p></details>
+<details class="self-test-question"><summary>3. Which side of a connection ends up in TIME-WAIT, for how long on Linux, and why does the state exist?</summary><p>The side that sent the first FIN, the active closer. Linux keeps it for a fixed 60 seconds; RFC 9293 asks for twice the maximum segment lifetime. It exists so that a retransmitted FIN from the peer can still be acknowledged if the final ACK was lost, and so that delayed segments from this connection expire before the same 4-tuple can be reused.</p></details>
+<details class="self-test-question"><summary>4. A service shows 4,000 sockets in CLOSE-WAIT and the number keeps rising. What is happening, and what will eventually fail?</summary><p>Peers have closed their side and the kernel has acknowledged their FINs, but the application never called <code>close</code> on those sockets. Only the application can move them on. Each one also holds a file descriptor, so the process will eventually hit its descriptor limit and fail with &ldquo;too many open files&rdquo;. Find the code path that drops connections without closing them.</p></details>
+<details class="self-test-question"><summary>5. Why does connecting to a closed port fail in microseconds, while connecting through a firewall that drops packets takes minutes?</summary><p>A host with no listener answers the SYN with a reset, so <code>connect</code> fails at once with <code>ECONNREFUSED</code>. A firewall that drops sends nothing back, so the client keeps retransmitting the SYN: on current Linux defaults, four extra 1-second retries plus six exponential ones, the last at 67 seconds and the failure at 131. That is why clients should set their own connect timeouts.</p></details>
+<details class="self-test-question"><summary>6. Name two ways a process can end a connection with a reset instead of a FIN, and one thing that differs afterwards.</summary><p>Closing a socket while received data is still unread, and closing with <code>SO_LINGER</code> enabled and a zero timeout. Either sends a RST, the peer's next call fails with <code>ECONNRESET</code>, and the aborting side keeps no TIME-WAIT socket because the connection is destroyed at once. Data still in flight may be lost.</p></details>
+</section>
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9293">RFC 9293 — Transmission Control Protocol</a>: the handshake, ISN selection, the state machine, half-close, TIME-WAIT and 2 × MSL, resets</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6528">RFC 6528 — defending against sequence number attacks</a>; <a href="https://www.rfc-editor.org/rfc/rfc4987">RFC 4987 — TCP SYN flooding attacks and common mitigations, including SYN cookies</a>; <a href="https://www.rfc-editor.org/rfc/rfc2525">RFC 2525 — known TCP implementation problems, §2.17 on resets after unread data</a></li>
+<li><a href="https://docs.kernel.org/networking/ip-sysctl.html">Linux kernel documentation — ip-sysctl: somaxconn, tcp_max_syn_backlog, tcp_syncookies, tcp_abort_on_overflow, tcp_syn_retries, tcp_syn_linear_timeouts, tcp_fin_timeout, tcp_tw_reuse, tcp_max_tw_buckets</a></li>
+<li>Linux 6.18.65 source: <a href="https://github.com/gregkh/linux/blob/v6.18.65/include/net/tcp.h">include/net/tcp.h — TCP_TIMEWAIT_LEN</a>; <a href="https://github.com/gregkh/linux/blob/v6.18.65/net/ipv4/tcp_input.c">tcp_input.c — tcp_conn_request() and the accept-queue check</a>; <a href="https://github.com/gregkh/linux/blob/v6.18.65/net/ipv4/tcp_minisocks.c">tcp_minisocks.c — listen overflow on the final ACK</a>; <a href="https://github.com/gregkh/linux/blob/v6.18.65/net/ipv4/tcp.c">tcp.c — __tcp_close() and abort on unread data</a>; <a href="https://github.com/gregkh/linux/blob/v6.18.65/net/ipv4/tcp_timer.c">tcp_timer.c — SYN retries plus linear timeouts</a></li>
+<li><a href="https://man7.org/linux/man-pages/man2/listen.2.html">listen(2)</a> — the backlog and somaxconn; <a href="https://man7.org/linux/man-pages/man7/tcp.7.html">tcp(7)</a> — TCP_SYNCNT and the TCP sysctls; <a href="https://man7.org/linux/man-pages/man7/socket.7.html">socket(7)</a> — SO_LINGER; <a href="https://man7.org/linux/man-pages/man2/shutdown.2.html">shutdown(2)</a></li>
+<li><a href="https://man7.org/linux/man-pages/man8/ss.8.html">ss(8)</a> — states, timers and listener queues; <a href="https://man7.org/linux/man-pages/man8/nstat.8.html">nstat(8)</a> — kernel network counters</li>
+<li><a href="https://www.tcpdump.org/manpages/tcpdump.1.html">tcpdump(1)</a> — flag notation [S], [S.], [F.], [R.] and relative sequence numbers</li>
+<li><a href="https://www.kernel.org/">Linux Kernel Archives — stable 7.3.6 and longterm 6.18.65 on 30 November 2026</a></li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-21-sockets-tcp-udp-and-unix-domain-sockets.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="index.html">Next: course index &rarr;</a></nav>
+<footer>LESSON 22 &middot; TCP CONNECTIONS: HANDSHAKE, TEARDOWN &amp; THE STATE MACHINE &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+
+  /* FIG 2 — the listener's two queues, backlog 2, from the lab */
+  var Q_PATHS=['qu-in','qu-out','qu-drop'];
+  makeStepper(_g('fig-queues'), [
+    {text:'The server calls listen(fd, 2). The kernel creates the listener\'s queues; the application then never calls accept().',
+     c:['','','','',''], syn:['d','d'], acc:['d','d','d'], accT:['','',''], st:'', at:'', ss:'LISTEN 0 2 0.0.0.0:9001', app:'node-dash', appt:'app: never accepts',
+     t:'listen(): the kernel will accept on your behalf', a:'Backlog 2 sizes the accept queue; it is capped at net.core.somaxconn, 4096 here.', b:'From now on the kernel answers SYNs without involving the process at all.', lab:'[server + 0.00s] listen(backlog=2) and never accept()', lab2:''},
+    {text:'Client 1\'s SYN arrives. The accept queue has room, so the kernel stores a small request socket and answers with a SYN-ACK.', path:'qu-in',
+     c:['conn 1: SYN-SENT','','','',''], syn:['b','d'], acc:['d','d','d'], accT:['','',''], st:'conn 1 · SYN-RECV', at:'', ss:'', app:'node-dash', appt:'app: never accepts',
+     t:'A SYN becomes a half-open request socket', a:'The request socket holds the client\'s ISN and options; the SYN-ACK carries the server\'s.', b:'This SYN queue is bounded by tcp_max_syn_backlog: 512 on this machine.', lab:'[S] then [S.]: the same exchange as FIG. 1, handled entirely in the kernel', lab2:''},
+    {text:'The client receives the SYN-ACK, so its connect() returns. Its ACK turns the request into a full socket in the accept queue.', path:'qu-out',
+     c:['conn 1: ESTAB','','','',''], syn:['d','d'], acc:['g','d','d'], accT:['conn 1','',''], st:'', at:'', ss:'LISTEN 1 2 0.0.0.0:9001', app:'node-dash', appt:'app: never accepts',
+     t:'Established before anyone accepts', a:'connect() returns on the SYN-ACK; the server side is ESTABLISHED once the ACK arrives.', b:'The connection now waits for accept(). The client may already be sending data.', lab:'[client + 0.00s] conn 1: connect() returned after 0.00 s', lab2:''},
+    {text:'Clients 2 and 3 do the same. The accept queue now holds three connections: Linux calls it full only when it holds more than the backlog.',
+     c:['conn 1: ESTAB','conn 2: ESTAB','conn 3: ESTAB','',''], syn:['d','d'], acc:['g','g','g'], accT:['conn 1','conn 2','conn 3'], st:'', at:'full: 3 > 2', ss:'LISTEN 3 2 0.0.0.0:9001', app:'node-dash', appt:'app: never accepts',
+     t:'backlog + 1 connections fit', a:'For a listener, ss shows the accept queue\'s length as Recv-Q and the backlog as Send-Q.', b:'Recv-Q above Send-Q means the queue is full and new SYNs are being refused entry.', lab:'State  Recv-Q Send-Q Local Address:Port Peer Address:Port', lab2:'LISTEN 3      2            0.0.0.0:9001      0.0.0.0:*'},
+    {text:'Client 4\'s SYN arrives while the accept queue is full. The kernel drops it without a reply and counts the drop.', path:'qu-drop', reject:true,
+     c:['conn 1: ESTAB','conn 2: ESTAB','conn 3: ESTAB','conn 4: SYN-SENT','conn 5: SYN-SENT'], syn:['d','d'], acc:['g','g','g'], accT:['conn 1','conn 2','conn 3'], st:'(nothing stored)', at:'full', ss:'LISTEN 3 2 0.0.0.0:9001', app:'node-dash', appt:'app: never accepts',
+     t:'A full queue drops SYNs silently', a:'No RST: the client cannot tell this from packet loss, so it retransmits its SYN.', b:'Two clients, two SYNs each by the time the counters were read 1.5 s in: four drops.', lab:'TcpExtListenOverflows           4                  0.0', lab2:'TcpExtListenDrops               4                  0.0'},
+    {text:'Clients 4 and 5 keep retransmitting a second apart and give up when their own 3-second timeouts expire.', path:'qu-drop', reject:true,
+     c:['conn 1: ESTAB','conn 2: ESTAB','conn 3: ESTAB','conn 4: timed out','conn 5: timed out'], syn:['d','d'], acc:['g','g','g'], accT:['conn 1','conn 2','conn 3'], st:'', at:'full', ss:'LISTEN 3 2 0.0.0.0:9001', app:'node-dash', appt:'app: never accepts',
+     t:'The client sees a timeout, the server sees nothing', a:'Connect latency clusters at whole seconds: the signature of retransmitted SYNs.', b:'The application logs nothing, because it never learned these connections existed.', lab:'[client + 3.17s] conn 4: TimeoutError after 3.01 s', lab2:'[client + 3.22s] conn 5: TimeoutError after 3.01 s'},
+    {text:'If the application called accept(), it would take conn 1, the oldest, and a slot would open for the next retransmitted SYN.', path:'qu-out',
+     c:['conn 1: ESTAB','conn 2: ESTAB','conn 3: ESTAB','',''], syn:['d','d'], acc:['d','g','g'], accT:['taken','conn 2','conn 3'], st:'', at:'room for one', ss:'LISTEN 2 2 0.0.0.0:9001  (if accepted)', app:'node-g', appt:'accept() = conn 1',
+     t:'The real fix is the accept rate', a:'A bigger backlog absorbs bursts; only a faster accept loop keeps the queue empty.', b:'Look for an accept loop blocked behind work, too few workers, or long pauses.', lab:'(the lab\'s server never accepts; this step shows what accept() would change)', lab2:''},
+    {text:'Two more limits. A SYN flood fills the SYN queue instead; then SYN cookies answer without storing state. A full queue on the final ACK drops the ACK.',
+     c:['','','','',''], syn:['r','r'], acc:['d','d','d'], accT:['','',''], st:'SYN queue full → SYN cookies', at:'', ss:'', app:'node-dash', appt:'',
+     t:'SYN cookies and the final ACK', a:'tcp_syncookies = 1: the SYN-ACK\'s ISN encodes the request, so nothing is stored until the ACK returns.', b:'An ACK that finds the accept queue full is dropped and the SYN-ACK resent, unless tcp_abort_on_overflow = 1.', lab:'net.ipv4.tcp_syncookies = 1', lab2:'net.ipv4.tcp_abort_on_overflow = 0'}
+  ], function(index, s){
+    var CL={d:'node-dash',b:'node-b',g:'node-g',r:'node-r'};
+    for(var k=0;k<5;k++)_g('qu-c'+(k+1)).textContent=s.c[k];
+    _g('qu-s0').setAttribute('class',CL[s.syn[0]]); _g('qu-s1').setAttribute('class',CL[s.syn[1]]);
+    for(var j=0;j<3;j++){_g('qu-a'+j).setAttribute('class',CL[s.acc[j]]); _g('qu-a'+j+'t').textContent=s.accT[j];}
+    _g('qu-st').textContent=s.st; _g('qu-at').textContent=s.at; _g('qu-ss').textContent=s.ss;
+    _g('qu-app').setAttribute('class',s.app); _g('qu-appt').textContent=s.appt;
+    Q_PATHS.forEach(function(p){_g(p).style.opacity=(p===s.path)?'1':'.2';});
+    _g('qu-t').textContent=s.t; _g('qu-1').textContent=s.a; _g('qu-2').textContent=s.b; _g('qu-lab').textContent=s.lab; _g('qu-lab2').textContent=s.lab2;
+  });
+
+  /* FIG 4 — teardown of the lab's connection, both sides' states */
+  makeStepper(_g('fig-close'), [
+    {text:'Both sides are ESTABLISHED. The client has sent its request and read the first reply.',
+     cs:'ESTABLISHED', cn:'request sent, reply 1 read', ss:'ESTABLISHED', sn:'', cb:'node-b', sb:'node-g', seg:'',
+     l1:'client: ESTAB 0 0 172.24.0.3:49660 172.24.0.2:9000', l2:'',
+     t:'Before the close', a:'Each side keeps its own record of the connection: sequence numbers, windows, state.', b:'Closing is done per direction, by each side separately.', c:'', lab:'[client + 0.02s] got b\'reply 1\\n\'', lab2:''},
+    {text:'The client calls shutdown(SHUT_WR). Its kernel sends a FIN: no more data in this direction. The client is in FIN-WAIT-1.', path:'cl-r',
+     cs:'FIN-WAIT-1', cn:'FIN sent, waiting for its ACK', ss:'ESTABLISHED', sn:'', cb:'node-a', sb:'node-g', seg:'[F.] seq 9: the FIN takes one sequence number',
+     l1:'', l2:'',
+     t:'Active close: send FIN', a:'close() would send the same FIN; shutdown(SHUT_WR) also keeps the socket open for reading.', b:'The side that sends the first FIN is the active closer, and will hold TIME-WAIT.', c:'', lab:'03:59:52.449768 IP 172.24.0.3.49660 > 172.24.0.2.9000: Flags [F.], seq 9, ack 9', lab2:''},
+    {text:'The server\'s kernel acknowledges the FIN. The client moves to FIN-WAIT-2; the server is in CLOSE-WAIT and its recv() returns end of file.', path:'cl-l',
+     cs:'FIN-WAIT-2', cn:'waiting for the server\'s FIN', ss:'CLOSE-WAIT', sn:'recv() returned b\'\': end of file', cb:'node-a', sb:'node-r', seg:'[.] ack 10, 43 ms later: a delayed ACK',
+     l1:'client: FIN-WAIT-2 0 0 172.24.0.3:49660 172.24.0.2:9000', l2:'server: CLOSE-WAIT 0 0 172.24.0.2:9000 172.24.0.3:49660',
+     t:'FIN-WAIT-2 and CLOSE-WAIT', a:'The client waits for the server. The server\'s kernel waits for the server\'s code.', b:'Nothing will move the server out of CLOSE-WAIT except its own call to close().', c:'', lab:'[server + 0.87s] recv returned b\'\': the client sent FIN; we may still send', lab2:''},
+    {text:'Half-closed: the server\'s direction is still open, so it sends 24 more bytes 1.8 s later, and the client, still reading, receives them.', path:'cl-l',
+     cs:'FIN-WAIT-2', cn:'still reading', ss:'CLOSE-WAIT', sn:'still sending', cb:'node-a', sb:'node-r', seg:'[P.] seq 9:33 "reply 2, after your FIN"',
+     l1:'', l2:'',
+     t:'A FIN closes one direction only', a:'"No more data from me" is all a FIN says. The peer may finish its answer first.', b:'Protocols use this to mark the end of a request without ending the connection.', c:'', lab:'[client + 1.85s] got b\'reply 2, after your FIN\\n\'', lab2:''},
+    {text:'The server calls close(). Its kernel sends its own FIN, and the server waits for the last ACK in LAST-ACK.', path:'cl-l',
+     cs:'FIN-WAIT-2', cn:'receives the FIN: end of file', ss:'LAST-ACK', sn:'FIN sent', cb:'node-a', sb:'node-g', seg:'[F.] seq 33',
+     l1:'', l2:'',
+     t:'Passive close: the second FIN', a:'The client\'s recv() now returns b\'\', so it knows the server is done too.', b:'LAST-ACK lasts one round trip here, too short for ss to catch.', c:'', lab:'[server + 2.70s] close(): our FIN goes out', lab2:'[client + 1.85s] recv returned b\'\': the server\'s FIN'},
+    {text:'The client acknowledges the server\'s FIN. The server\'s connection is gone; the client enters TIME-WAIT with a 60-second timer.', path:'cl-r',
+     cs:'TIME-WAIT', cn:'timer: 59 s left', ss:'(closed)', sn:'only the listener remains', cb:'node-a', sb:'node', seg:'[.] ack 34',
+     l1:'client: TIME-WAIT 0 0 172.24.0.3:49660 172.24.0.2:9000 timer:(timewait,59sec,0)', l2:'server: LISTEN 0 128 0.0.0.0:9000 0.0.0.0:*',
+     t:'The active closer keeps TIME-WAIT', a:'Linux holds it for a fixed 60 s (TCP_TIMEWAIT_LEN); RFC 9293 asks for 2 × MSL.', b:'The 4-tuple 172.24.0.3:49660 ↔ 172.24.0.2:9000 cannot be reused meanwhile.', c:'', lab:'03:59:54.281812 IP 172.24.0.3.49660 > 172.24.0.2.9000: Flags [.], ack 34', lab2:''},
+    {text:'Why wait? If that last ACK were lost, the server would resend its FIN, and the client must answer with an ACK, not a reset. Old segments must also expire.',
+     cs:'TIME-WAIT', cn:'answers a resent FIN with ACK', ss:'LAST-ACK?', sn:'if the ACK were lost: resend FIN', cb:'node-a', sb:'node-g', seg:'',
+     l1:'', l2:'',
+     t:'Two reasons for TIME-WAIT', a:'1. Reliable close: the last ACK cannot be retransmitted on its own, only re-elicited by a resent FIN.', b:'2. Clean reuse: delayed segments of this 4-tuple die out before a new connection can use it.', c:'The cost is the 4-tuple for 60 s, not memory: the kernel keeps only a small record.', lab:'', lab2:''},
+    {text:'Who pays depends only on who closes first. Two hundred short connections put all 200 TIME-WAIT sockets on whichever side sent the first FIN.',
+     cs:'200 TIME-WAIT', cn:'if the client closes first', ss:'200 TIME-WAIT', sn:'if the server closes first', cb:'node-a', sb:'node-a', seg:'',
+     l1:'client-first, 200 connections to port 9003: TIME-WAIT on client 200, on server 0', l2:'server-first, 200 connections to port 9004: TIME-WAIT on client 0, on server 200',
+     t:'TIME-WAIT follows the first FIN', a:'Clients that open many short connections to one destination tie up local ports (L24).', b:'Connection reuse removes the problem at its source; sysctls only move it.', c:'', lab:'', lab2:''},
+    {text:'If the server never calls close(), its sockets stay in CLOSE-WAIT for as long as the process lives. The clients\' halves expire after tcp_fin_timeout.',
+     cs:'FIN-WAIT-2 × 5', cn:'orphans: freed after 60 s', ss:'CLOSE-WAIT × 5', sn:'until the process closes or exits', cb:'node-a', sb:'node-r', seg:'',
+     l1:'CLOSE-WAIT on server: 5', l2:'FIN-WAIT-2 on client: 5   timer:(timewait,59sec,0)',
+     t:'CLOSE-WAIT is an application leak', a:'Each one also holds a file descriptor, so a slow leak ends in "too many open files".', b:'When the lab\'s leaking server exited, the kernel closed them all: 0 left.', c:'', lab:'after the server process exits: CLOSE-WAIT on server 0', lab2:''}
+  ], function(index, s){
+    _g('cl-cs').textContent=s.cs; _g('cl-cn').textContent=s.cn; _g('cl-ss').textContent=s.ss; _g('cl-sn').textContent=s.sn;
+    _g('cl-cbox').setAttribute('class',s.cb); _g('cl-sbox').setAttribute('class',s.sb); _g('cl-seg').textContent=s.seg;
+    _g('cl-r').style.opacity=s.path==='cl-r'?'1':'.2'; _g('cl-l').style.opacity=s.path==='cl-l'?'1':'.2';
+    _g('cl-l1').textContent=s.l1; _g('cl-l2').textContent=s.l2;
+    _g('cl-t').textContent=s.t; _g('cl-1').textContent=s.a; _g('cl-2').textContent=s.b; _g('cl-3').textContent=s.c; _g('cl-lab').textContent=s.lab; _g('cl-lab2').textContent=s.lab2;
+  });
+</script></body></html>
