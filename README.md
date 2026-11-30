@@ -78,8 +78,8 @@ prep, hosted as static HTML on GitHub Pages.
   concurrency & synchronization, virtual memory, files, the page cache & `epoll`/`io_uring`,
   network foundations (layers, IP & CIDR, routing & NAT), TCP and congestion control, DNS,
   HTTP/2, TLS 1.3, QUIC & HTTP/3, load balancers & CDNs, WebSockets & gRPC streaming,
-  containers & Kubernetes networking, production debugging, and an interview capstone. Thirteen
-  lessons are live and interactive (13 of 37): all four Phase 0 lessons — why OS & networking
+  containers & Kubernetes networking, production debugging, and an interview capstone. Fourteen
+  lessons are live and interactive (14 of 37): all four Phase 0 lessons — why OS & networking
   matter to a backend engineer, the kernel boundary (user space, kernel space & system calls),
   the latency ladder (what every operation costs), and a hands-on lab watching one request
   with `strace`, `ss` & `tcpdump` — then all four Phase 1 lessons, processes (`fork`,
@@ -92,10 +92,12 @@ prep, hosted as static HTML on GitHub Pages.
   network-foundations lessons: layers & encapsulation (Ethernet frames, MAC addresses & ARP,
   the MTU), IP addressing, subnets & CIDR (subnet math, private ranges, IPv6 and sizing a
   VPC), and routing & NAT (longest-prefix match, TTL & `traceroute`, NAT and connection
-  tracking, cloud NAT gateway limits, BGP at a glance) — and the first two transport lessons,
+  tracking, cloud NAT gateway limits, BGP at a glance) — and the first three transport lessons,
   sockets (the socket API, the 4-tuple and ephemeral ports, UDP datagrams, Unix domain
   sockets) and TCP connections (the three-way handshake, SYN and accept queues, the state
-  machine, `TIME-WAIT` and `CLOSE-WAIT`, refused vs timed out vs reset). The rest are mapped.
+  machine, `TIME-WAIT` and `CLOSE-WAIT`, refused vs timed out vs reset), and how TCP stays
+  reliable (ACKs, SACK & RACK, retransmission timeouts, flow vs congestion control, slow start,
+  Reno, CUBIC & BBR, why warm connections win). The rest are mapped.
 
 ## How to use
 

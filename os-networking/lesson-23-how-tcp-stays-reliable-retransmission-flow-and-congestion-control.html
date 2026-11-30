@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept 23 — How TCP Stays Reliable: Retransmission, Flow &amp; Congestion Control (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 6</div>
+<div class="brandtitle">How TCP Stays Reliable: Retransmission, Flow &amp; Congestion Control</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>Fast pipe, slow requests</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>Numbered bytes, cumulative ACKs</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>Timeouts and backoff ▸</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>Flow control: rwnd</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>Congestion control ▸</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>Why warm connections win</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>Build: a router in the middle</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">23</span><span>Concept &middot; Phase 6 &middot; OS &amp; Networking</span></div>
+<h1>How TCP Stays Reliable: Retransmission, Flow &amp; Congestion Control</h1><p class="lede">IP may drop, duplicate or reorder any packet, yet a TCP connection hands your application every byte exactly once and in order. This chapter shows how: bytes are numbered and acknowledged, and anything not acknowledged is sent again, either when acknowledgements reveal a gap or when a timer runs out. It then covers the two limits on how fast a sender may go, the receiver's window and the congestion window, how CUBIC and BBR grow and cut the second one, and why a connection that has already learned its path is worth far more than a new one.</p><div class="disclaimer"><strong>Original study chapter &middot; Concept.</strong> Protocol behaviour follows RFC&nbsp;9293 (TCP), RFC&nbsp;6298 (the retransmission timer), RFC&nbsp;5681 (congestion control), RFC&nbsp;6928 (the initial window of ten segments), RFC&nbsp;2018 and RFC&nbsp;8985 (SACK and RACK-TLP), RFC&nbsp;7323 (window scaling and timestamps), RFC&nbsp;9438 (CUBIC) and the IETF draft <code>draft-ietf-ccwg-bbr-07</code> (BBRv3). Kernel behaviour targets <strong>Linux 7.3.6 stable</strong> and <strong>6.18 LTS</strong> (6.18.65), checked on 30 November 2026 against kernel.org, the <code>ip-sysctl</code> documentation and the source (<code>TCP_INIT_CWND</code>, the RTO limits, <code>tcp_cwnd_restart()</code>, CUBIC's &beta; and the BBR module). The lab sends between Debian 13 containers through a router container that adds 50&nbsp;ms each way, under Docker Desktop's <code>6.10.14-linuxkit</code> kernel, which offers Reno and CUBIC but not BBR. Every trace and timing comes from one run of the &sect;06 script. Contains <strong>five original SVG figures, two interactive</strong>. L22 covers the handshake and teardown, L24 Nagle, delayed ACKs and keepalives, L26 connection pools, L27 TLS round trips and L28 QUIC.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>A fast pipe, and requests that take six round trips</h2>
+<p>A service fetches a 256&nbsp;KB document from a partner's API in another region, 100&nbsp;ms away, once per user request. The link between the two data centres carries gigabits per second, so moving 256&nbsp;KB should take a couple of milliseconds plus one round trip. It takes about 650&nbsp;ms. Someone adds connection reuse and it drops to about 110&nbsp;ms; then, at quiet times of day, requests are slow again.</p>
+<p>The bandwidth was never the limit. A new TCP connection does not know how fast its path is, so it starts by sending ten segments, about 14&nbsp;KB, and doubles that each round trip as acknowledgements come back. With the handshake in front, 256&nbsp;KB on a fresh connection costs six round trips. A reused connection has already grown its <strong>congestion window</strong>, and sends the whole document in one. Linux deliberately shrinks that window again when a connection has been idle for longer than its retransmission timeout. The lab measured all three at a 100&nbsp;ms round trip: 637&ndash;656&nbsp;ms on new connections, 107&ndash;120&nbsp;ms on a warm one, and 428&ndash;448&nbsp;ms on the same warm connection after one second of idleness.</p>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>TCP numbers every byte, acknowledges cumulatively, and sends again whatever is not acknowledged: soon, when acknowledgements reveal a gap, or late, when a timer expires. How much it may have in flight is the smaller of two windows: the receiver's window, which protects the receiver's buffer, and the congestion window, the sender's running estimate of what the path can carry. That estimate starts small, is learned one round trip at a time, and is cut on every sign of loss.</strong> A connection's speed is something it learns and can lose.</p></div>
+<p>The chapter builds up the machinery in the order the kernel uses it: sequence numbers and acknowledgements, the retransmission timer, the receiver's window, and the congestion window, then puts numbers on why warm connections win. Every measurement comes from one lab with a router in the middle that adds delay, a bottleneck, loss or an outage.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The bookkeeping</div><h2>Numbered bytes, cumulative acknowledgements and SACK</h2>
+<p>Every byte a TCP sender transmits has a <strong>sequence number</strong>, starting from the ISN agreed in the handshake (L22). The receiver answers with an <strong>acknowledgement number</strong>: the next byte it expects, which means it has everything before it. That makes acknowledgements <strong>cumulative</strong>. A lost ACK does no harm, because the next one covers the same bytes, but a cumulative ACK cannot say &ldquo;I have everything except segment 3&rdquo;. <strong>Selective acknowledgement</strong> (SACK, RFC&nbsp;2018), agreed in the handshake and enabled by default on Linux, adds blocks to each ACK that list the ranges received beyond the gap.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 400" role="img" aria-label="Static ladder diagram: the sender transmits segments 1 to 6; segment 3 is lost; the receiver acknowledges 2 and 3 for the first two segments, then keeps acknowledging 3 while its SACK blocks grow to cover 4, 4 to 5 and 4 to 6; the sender detects the loss from the SACK information and retransmits segment 3 without waiting for a timer; the receiver then acknowledges 7, covering everything">
+<text class="lbl" x="150" y="22" text-anchor="middle">sender</text><text class="lbl" x="530" y="22" text-anchor="middle">receiver</text>
+<g stroke="#5A574E" stroke-width="1.3"><line x1="150" y1="30" x2="150" y2="360"/><line x1="530" y1="30" x2="530" y2="360"/></g>
+<g class="lbl-xs">
+<path class="flow" d="M152 44 L526 70" marker-end="url(#arrow)"/><text x="144" y="42" text-anchor="end">seg 1</text>
+<path class="flow" d="M152 74 L526 100" marker-end="url(#arrow)"/><text x="144" y="72" text-anchor="end">seg 2</text>
+<path class="flow-r" d="M152 104 L330 116"/><text x="144" y="102" text-anchor="end" class="t-rust">seg 3</text><text x="334" y="122" class="t-rust">✗ lost</text>
+<path class="flow" d="M152 134 L526 160" marker-end="url(#arrow)"/><text x="144" y="132" text-anchor="end">seg 4</text>
+<path class="flow" d="M152 164 L526 190" marker-end="url(#arrow)"/><text x="144" y="162" text-anchor="end">seg 5</text>
+<path class="flow" d="M152 194 L526 220" marker-end="url(#arrow)"/><text x="144" y="192" text-anchor="end">seg 6</text>
+<path class="flow-g" d="M528 72 L154 96" marker-end="url(#arrow-g)"/><text x="540" y="76">ACK 2</text>
+<path class="flow-g" d="M528 102 L154 126" marker-end="url(#arrow-g)"/><text x="540" y="106">ACK 3</text>
+<path class="flow-g" d="M528 162 L154 186" marker-end="url(#arrow-g)"/><text x="540" y="166">ACK 3 · SACK 4</text>
+<path class="flow-g" d="M528 192 L154 216" marker-end="url(#arrow-g)"/><text x="540" y="196">ACK 3 · SACK 4–5</text>
+<path class="flow-g" d="M528 222 L154 246" marker-end="url(#arrow-g)"/><text x="540" y="226">ACK 3 · SACK 4–6</text>
+<path class="flow-r" d="M152 262 L526 288" marker-end="url(#arrow-r)"/><text x="144" y="258" text-anchor="end" class="t-rust">seg 3 again</text>
+<path class="flow-g" d="M528 292 L154 316" marker-end="url(#arrow-g)"/><text x="540" y="296">ACK 7: all of 1–6</text>
+<text x="20" y="214">gap seen:</text><text x="20" y="228">ACKs stop moving,</text><text x="20" y="242">SACK shows 4–6</text>
+<text x="20" y="282" class="t-rust">retransmit 3 now,</text><text x="20" y="296" class="t-rust">within about an RTT</text></g>
+<rect x="20" y="330" width="640" height="62" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="350">Real ACKs count bytes, not segments: "ACK 3" means "send me byte 2 × 1448 + 1 next".</text>
+<text x="34" y="366">Classic rule (RFC 5681): three duplicate ACKs trigger a fast retransmit. Linux uses RACK-TLP</text>
+<text x="34" y="382">(RFC 8985): a segment is lost if a later one was delivered more than a reordering window ago.</text></g>
+</svg></div><figcaption>FIG. 1 — one lost segment: cumulative ACKs stall, SACK blocks show what arrived, and the sender repairs the hole without a timeout.</figcaption></figure>
+<p>A gap does not have to wait for a timer. The classic rule, <strong>fast retransmit</strong>, resends a segment after three duplicate acknowledgements. Linux now detects loss by time instead: with <strong>RACK</strong> (<code>tcp_recovery = 1</code>, the default) a segment is considered lost when a segment sent after it has been acknowledged and more than a small reordering window has passed. Its companion, the <strong>tail loss probe</strong> (<code>tcp_early_retrans = 3</code>), handles the case with no later segments to reveal a gap, such as the last segment of a response, by sending a probe about two round trips after the last transmission instead of waiting for the full timeout. In the lab's random-loss runs the router dropped 21 to 29 segments per transfer, and the sender retransmitted exactly that many, no more: every loss was detected and repaired once.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;How does TCP deal with duplicated or reordered packets?&rdquo; The receiver places every segment by its sequence number. A duplicate covers bytes it already has and is discarded; a segment that arrives early waits in the out-of-order queue until the gap before it is filled, and only then is anything passed to the application. That is also TCP's head-of-line blocking: one missing segment holds back everything behind it, which is the problem QUIC's independent streams remove (L28).</p></div></section>
+
+<section id="s2"><div class="steptag"><b>02</b> The last resort</div><h2>Retransmission timeouts and exponential backoff ▸</h2>
+<p>When no acknowledgements arrive at all, nothing can reveal a gap, and the sender falls back on its <strong>retransmission timer</strong> (RTO). RFC&nbsp;6298 sets it from two running estimates: the smoothed round-trip time <code>SRTT</code> and its variation <code>RTTVAR</code>, giving <code>RTO = SRTT + 4 &times; RTTVAR</code>. The initial value is 1&nbsp;second. The RFC recommends a floor of 1&nbsp;second too, but Linux uses 200&nbsp;ms (<code>tcp_rto_min_us</code>), and caps the timer at 120&nbsp;seconds. Each time the timer fires without an answer, the timeout doubles. Step through what happened when the lab's router dropped every packet for four seconds in the middle of a transfer.</p>
+<figure><div class="blueprint stepper" id="fig-rto"><svg viewBox="0 0 680 440" role="img" aria-label="Interactive timeline from the lab: a CUBIC transfer with cwnd 260 and RTO 350 ms loses its path at about 1.1 seconds; the RTO fires at 1.59 s, cwnd falls to 1, ssthresh to 182, and the RTO doubles to 700 ms, then 1,400 and 2,800 ms; the path returns after four seconds but the sender waits for its next scheduled retry at about 6.6 s; the retransmission gets through, Linux undoes the cut, a stale RTT sample pushes the RTO to 6.4 s, and it decays back to about half a second">
+<text class="lbl-xs" x="20" y="22">SENDER TIMELINE · seconds since the transfer started</text>
+<line x1="60" y1="70" x2="650" y2="70" stroke="#5A574E" stroke-width="1.3"/>
+<g class="lbl-xs"><text x="60" y="88" text-anchor="middle">0</text><text x="144" y="88" text-anchor="middle">1</text><text x="228" y="88" text-anchor="middle">2</text><text x="312" y="88" text-anchor="middle">3</text><text x="396" y="88" text-anchor="middle">4</text><text x="480" y="88" text-anchor="middle">5</text><text x="564" y="88" text-anchor="middle">6</text><text x="648" y="88" text-anchor="middle">7 s</text></g>
+<rect id="rt-dark" x="152" y="40" width="353" height="22" fill="#F6E7DE" stroke="#B0532F" stroke-dasharray="4 3" style="opacity:.25"/>
+<text id="rt-darkt" class="lbl-xs t-rust" x="160" y="55"></text>
+<g id="rt-marks"></g>
+<rect id="rt-st" class="node" x="20" y="104" width="200" height="74" rx="8"/>
+<text class="lbl-xs" x="32" y="122">SENDER STATE</text><text id="rt-s1" class="lbl" x="32" y="144"></text><text id="rt-s2" class="lbl-xs" x="32" y="164"></text>
+<rect class="node" x="236" y="104" width="424" height="74" rx="8"/>
+<text class="lbl-xs" x="248" y="122">FROM TCP_INFO</text><text id="rt-i1" class="wire-mono t-blue" x="248" y="144"></text><text id="rt-i2" class="wire-mono t-blue" x="248" y="164"></text>
+<rect x="20" y="196" width="640" height="234" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="rt-t" class="lbl" x="36" y="222"></text>
+<text id="rt-1" class="lbl-sm" x="36" y="248"></text>
+<text id="rt-2" class="lbl-sm" x="36" y="270"></text>
+<text id="rt-3" class="lbl-sm" x="36" y="292"></text>
+<text class="lbl-xs" x="36" y="324">THE LAB'S TRACE LINE</text>
+<text id="rt-lab" class="wire-mono t-blue" x="36" y="346"></text>
+<text id="rt-4" class="lbl-xs t-rust" x="36" y="380"></text>
+<text id="rt-5" class="lbl-xs" x="36" y="400"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 2 — interactive: each unanswered timeout doubles the next one, so a sender recovers late from an outage it cannot see end.</figcaption></figure>
+<p>Two consequences matter for services. First, a timeout is expensive: the sender waits at least 200&nbsp;ms, usually much more, then restarts from a congestion window of one segment. A request that hits one has a latency far beyond its normal tail, which is why the fast mechanisms of &sect;01 matter so much. Second, the backoff that protects the network from a sender hammering a dead path also delays recovery: in the lab, the path came back but the sender stayed silent for about another second, until its next scheduled retry. If the path never returns, an established connection gives up only after <code>tcp_retries2</code> = 15 retransmissions, which the kernel documents as at least 924.6&nbsp;seconds.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;The other side's machine lost power mid-transfer. How long until our side notices?&rdquo; If we are sending, about fifteen minutes of doubling timeouts with the defaults. If we are only waiting to receive, never: nothing is in flight to time out. That is why long-lived connections need application heartbeats, TCP keepalive or the <code>TCP_USER_TIMEOUT</code> option, all in L24, and why every client should put its own deadline on a request.</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> The receiver's limit</div><h2>Flow control: the receive window</h2>
+<p>A sender must not overrun the receiver's buffer. Every ACK carries a <strong>receive window</strong> (<code>rwnd</code>): how many more bytes the receiver can accept beyond what it has acknowledged. It shrinks as data waits unread in the socket's receive buffer and grows as the application reads. The 16-bit window field would cap this at 64&nbsp;KB, so the <strong>window scale</strong> option from the handshake (RFC&nbsp;7323) multiplies it; with the lab's scale of 7, a field of 502 means 64,256 bytes, and the largest shift, 14, allows about 1&nbsp;GB. Linux grows each connection's receive buffer automatically, up to <code>tcp_rmem</code>'s maximum, 6&nbsp;MB on the lab's machine.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 340" role="img" aria-label="Static figure of the two windows: the sender's byte stream divided into acknowledged, in flight, allowed but not yet sent, and not yet allowed, with the amount in flight limited by the smaller of the congestion window and the receiver's window; the receiver's buffer divided into data read by the application, data received but unread, and free space advertised as the window; the bandwidth-delay product of a 20 Mbit/s, 100 ms path, 250 KB or about 172 segments; and the lab's zero-window measurement with 196,992 unread bytes at the receiver, 738,416 bytes waiting at the sender and rwnd_limited 85.5 percent">
+<text class="lbl t-blue" x="20" y="24">sender's byte stream</text>
+<g class="lbl-xs">
+<rect x="20" y="34" width="150" height="34" fill="#EAF3E4" stroke="#69B34C"/><text x="95" y="56" text-anchor="middle">acknowledged</text>
+<rect x="170" y="34" width="220" height="34" fill="#E9EFF5" stroke="#1F4E79"/><text x="280" y="56" text-anchor="middle">in flight: sent, not yet ACKed</text>
+<rect x="390" y="34" width="120" height="34" fill="#FDFBF6" stroke="#4A7BA6" stroke-dasharray="4 3"/><text x="450" y="56" text-anchor="middle">may send now</text>
+<rect x="510" y="34" width="150" height="34" fill="#F6E7DE" stroke="#B0532F"/><text x="585" y="56" text-anchor="middle">not allowed yet</text>
+<path class="flow-d" d="M170 78 H510"/><text x="340" y="94" text-anchor="middle" class="t-blue">window = min(cwnd, rwnd)</text></g>
+<text class="lbl t-green" x="20" y="130">receiver's socket buffer</text>
+<g class="lbl-xs">
+<rect x="20" y="140" width="150" height="34" fill="#ECE8DF" stroke="#D2C7B0"/><text x="95" y="162" text-anchor="middle">read by the app</text>
+<rect x="170" y="140" width="240" height="34" fill="#F6ECD8" stroke="#C98A2B"/><text x="290" y="162" text-anchor="middle">received, waiting for recv()</text>
+<rect x="410" y="140" width="250" height="34" fill="#EAF3E4" stroke="#69B34C"/><text x="535" y="162" text-anchor="middle">free: advertised as rwnd</text>
+<text x="20" y="196">If the app stops reading, the free part shrinks to zero: "win 0". The sender then sends only small</text>
+<text x="20" y="212">window probes, on a backing-off timer, until a window update reopens the stream.</text></g>
+<rect x="20" y="228" width="300" height="104" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="32" y="248" class="t-rust">BANDWIDTH-DELAY PRODUCT</text><text x="32" y="268">20 Mbit/s × 100 ms = 250 KB in flight</text><text x="32" y="284">= about 172 segments of 1,448 bytes</text><text x="32" y="304">Less in flight leaves the link idle;</text><text x="32" y="320">more just queues in some buffer.</text></g>
+<rect x="340" y="228" width="320" height="104" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="352" y="248" class="t-rust">LAB · RECEIVER STOPPED READING FOR 4 s</text><text x="352" y="268">receiver Recv-Q 196,992 bytes unread</text><text x="352" y="284">sender notsent 738,416 bytes waiting</text><text x="352" y="300">ss -ti: rwnd_limited 2639 ms (85.5%)</text><text x="352" y="316">win 0 ACKs at +0, +0.45 s, +1.24 s</text></g>
+</svg></div><figcaption>FIG. 3 — two windows bound every sender: the receiver's buffer through rwnd, and the path through cwnd; the bandwidth-delay product says how much in flight the path needs.</figcaption></figure>
+<p>The lab stopped a receiver from reading for four seconds in the middle of a 3&nbsp;MB transfer. Its kernel kept acknowledging what arrived until the buffer was full, then advertised a window of zero; the receiver held 196,992 unread bytes and the sender 738,416 bytes it was not allowed to send. <code>ss -ti</code> on the sender reported <code>rwnd_limited:2639ms(85.5%)</code>: for most of the connection's busy time, the receiver's window, not the network, was the limit. The sender kept probing the closed window, and the receiver's <code>win 0</code> answers came 0.45&nbsp;s and then 0.79&nbsp;s apart, backing off like the retransmission timer. When reading resumed, data flowed again within a round trip.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;What is the difference between flow control and congestion control?&rdquo; Flow control protects the <em>receiver</em>: its buffer, advertised explicitly in every ACK. Congestion control protects the <em>network</em>, which advertises nothing, so the sender has to infer its capacity from loss and delay. A slow consumer shows up as <code>rwnd_limited</code> time and a full <code>Recv-Q</code> on the receiving socket, which is an application problem; a congested path shows up as retransmissions and a small <code>cwnd</code>.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> The network's limit</div><h2>Congestion control: slow start, Reno, CUBIC and BBR ▸</h2>
+<p>The network gives a sender no explicit limit, so TCP keeps a second window, the <strong>congestion window</strong> (<code>cwnd</code>), and adjusts it from evidence. A new connection starts with ten segments (RFC&nbsp;6928). In <strong>slow start</strong> it adds one segment for every segment acknowledged, which doubles <code>cwnd</code> each round trip. When it sees loss, it records a <strong>slow-start threshold</strong> (<code>ssthresh</code>) below the current window and switches to <strong>congestion avoidance</strong>, growing much more slowly. Different algorithms differ in how they grow and how hard they cut. Step through the lab's traces, all at a 100&nbsp;ms round trip.</p>
+<figure><div class="blueprint stepper" id="fig-cwnd"><svg viewBox="0 0 680 450" role="img" aria-label="Interactive chart of congestion windows measured in the lab: slow start doubling from 10 to 2,280 segments in 0.9 seconds until the router's queue overflowed; Reno through a 20 Mbit/s bottleneck overshooting to 535, losing 276 segments, then cutting to 279 and 142 and growing by about one segment per round trip; CUBIC leaving slow start at 136 through HyStart, growing to 292, cutting to 208, a factor of 0.7, and flattening near 280 with the round trip rising to 173 ms; both algorithms at 1 percent random loss reaching only 1.5 to 1.7 Mbit/s; and how BBR differs">
+<text id="cc-title" class="lbl t-blue" x="20" y="20"></text>
+<line x1="70" y1="232" x2="650" y2="232" stroke="#5A574E" stroke-width="1.2"/><line x1="70" y1="40" x2="70" y2="232" stroke="#5A574E" stroke-width="1.2"/>
+<g class="lbl-xs"><text x="70" y="248" text-anchor="middle">0</text><text x="147" y="248" text-anchor="middle">1</text><text x="225" y="248" text-anchor="middle">2</text><text x="302" y="248" text-anchor="middle">3</text><text x="379" y="248" text-anchor="middle">4</text><text x="457" y="248" text-anchor="middle">5</text><text x="534" y="248" text-anchor="middle">6</text><text x="611" y="248" text-anchor="middle">7 s</text></g>
+<text class="lbl-xs" x="76" y="36">cwnd, segments</text><text id="cc-ymax" class="lbl-xs" x="64" y="44" text-anchor="end"></text><text id="cc-ymid" class="lbl-xs" x="64" y="140" text-anchor="end"></text><text class="lbl-xs" x="64" y="232" text-anchor="end">0</text>
+<path id="cc-bdp" d="M70 232 H650" stroke="#6E59A5" stroke-width="1.4" stroke-dasharray="5 4" fill="none" style="opacity:0"/>
+<text id="cc-bdpt" class="lbl-xs t-violet" x="600" y="0"></text>
+<polyline id="cc-l2" points="" fill="none" stroke="#C98A2B" stroke-width="2.4"/>
+<polyline id="cc-l1" points="" fill="none" stroke="#1F4E79" stroke-width="2.4"/>
+<text id="cc-k1" class="lbl-xs t-blue" x="420" y="56"></text><text id="cc-k2" class="lbl-xs" x="420" y="72" style="fill:#9a6515"></text>
+<rect x="20" y="262" width="640" height="178" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="cc-t" class="lbl" x="36" y="288"></text>
+<text id="cc-1" class="lbl-sm" x="36" y="314"></text>
+<text id="cc-2" class="lbl-sm" x="36" y="336"></text>
+<text id="cc-3" class="lbl-sm" x="36" y="358"></text>
+<text class="lbl-xs" x="36" y="388">FROM THE LAB</text>
+<text id="cc-lab" class="wire-mono t-blue" x="36" y="408"></text>
+<text id="cc-lab2" class="wire-mono t-blue" x="36" y="426"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 4 — interactive: slow start doubles until something breaks; loss-based algorithms then saw-tooth below the loss point, and differ in how deep and how fast.</figcaption></figure>
+<div class="tradeoff"><table><thead><tr><th>Algorithm</th><th>Grows by</th><th>On loss</th><th>Lab result</th></tr></thead><tbody>
+<tr><td>Reno (RFC&nbsp;5681)</td><td>About one segment per round trip</td><td>Halves <code>cwnd</code> (&beta; = 0.5)</td><td>Median <code>ssthresh</code>/<code>cwnd</code> 0.50 at every cut; recovering from 142 segments took many seconds at one segment per round trip</td></tr>
+<tr><td>CUBIC (RFC&nbsp;9438), Linux's default</td><td>A cubic function of time since the last cut: fast while far below the old maximum, flat near it, fast again beyond it; independent of RTT</td><td>Multiplies <code>cwnd</code> by 0.7</td><td>Medians 0.67&ndash;0.70; HyStart left slow start at 136 segments before any loss, so the bottleneck dropped 17 segments instead of Reno's 276</td></tr>
+<tr><td>BBR (Linux <code>tcp_bbr</code>)</td><td>Not a loss response at all: measures the bottleneck's delivery rate and the minimum RTT, paces at that rate and keeps about two BDPs in flight</td><td>Does not cut on each loss; probes bandwidth in cycles and re-measures the minimum RTT every 10&nbsp;s</td><td>Not measured: the lab's kernel was built without it</td></tr>
+</tbody></table></div>
+<p>Two results from the bottleneck runs deserve a closer look. The algorithm that held more data in flight got slightly more throughput, 17.5 against 16.4&nbsp;Mbit/s, but paid for it in delay: CUBIC sat near 280 segments, well above the path's 172-segment bandwidth-delay product, and the round trip rose from 105&nbsp;ms to as much as 173&nbsp;ms as the router's queue filled. Loss-based algorithms fill buffers until they overflow, and the extra delay is <strong>bufferbloat</strong>. Second, random loss that has nothing to do with congestion is devastating to them: at 1% loss both managed only 1.5&ndash;1.7&nbsp;Mbit/s on a path that otherwise carried 45&nbsp;Mbit/s, close to the classic estimate for Reno of <code>(MSS / RTT) &times; 1.22 / &radic;p</code> = 1.41&nbsp;Mbit/s. BBR was designed for exactly these two problems: it does not treat every loss as congestion, and it aims to keep the queue small. Linux, including 7.3, ships the original BBR; the IETF's current draft describes BBRv3, which Google maintains outside the mainline kernel.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Should we switch our servers to BBR?&rdquo; Often worth testing for long-distance or lossy client paths, such as mobile users, where loss is not always congestion. Measure throughput and retransmissions per path before and after, use it with pacing (the <code>fq</code> queueing discipline), and be aware that BBR and CUBIC flows sharing a bottleneck do not always split it evenly. Inside a data centre with sub-millisecond RTTs, slow start and the initial window matter more than the steady-state algorithm.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> Use it</div><h2>Why a warm connection beats a new one</h2>
+<p>Everything above adds up to a simple rule for services: a connection's throughput is learned, so keep connections that have learned it. A new connection pays one round trip for the TCP handshake, one more for TLS&nbsp;1.3 (L27), and then a slow-start round trip for every doubling it needs. A reused connection pays none of that, as long as it has not been idle too long.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 300" role="img" aria-label="Static bar chart of the lab's 256 KB fetches at a 100 ms round trip: a new connection for each request took 637 to 656 ms; the third request on a reused connection 107 to 120 ms; a reused connection after one second idle with Linux's default restart took 428 to 448 ms, with cwnd cut from 193 to 17 and 25 segments; and with tcp_slow_start_after_idle set to 0 the third request took 110 to 113 ms">
+<text class="lbl-xs" x="20" y="20">256 KB AT A 100 ms ROUND TRIP · ranges over three rounds (§06, experiment 1)</text>
+<line x1="250" y1="30" x2="250" y2="232" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="250" y="248" text-anchor="middle">0</text><text x="374" y="248" text-anchor="middle">200</text><text x="498" y="248" text-anchor="middle">400</text><text x="622" y="248" text-anchor="middle">600 ms</text></g>
+<text class="lbl-sm" x="20" y="52">new connection</text><text class="lbl-xs" x="20" y="66">every request</text>
+<rect x="250" y="42" width="395" height="22" fill="#B0532F"/><text class="lbl-xs" x="420" y="57" style="fill:#fff">637–656 ms · handshake + 5 rounds</text>
+<text class="lbl-sm" x="20" y="102">reused, warm</text><text class="lbl-xs" x="20" y="116">third request</text>
+<rect x="250" y="92" width="70" height="22" fill="#69B34C"/><text class="lbl-xs" x="328" y="107">107–120 ms · cwnd 364: one round trip</text>
+<text class="lbl-sm" x="20" y="152">reused after 1 s idle</text><text class="lbl-xs" x="20" y="166">default restart</text>
+<rect x="250" y="142" width="273" height="22" fill="#C98A2B"/><text class="lbl-xs" x="530" y="157">428–448 ms</text><text class="lbl-xs" x="256" y="180">cwnd 193 → 17, then 25 at the start of each response</text>
+<text class="lbl-sm" x="20" y="208">reused after 1 s idle</text><text class="lbl-xs" x="20" y="222">restart disabled</text>
+<rect x="250" y="198" width="69" height="22" fill="#4A7BA6"/><text class="lbl-xs" x="328" y="213">110–113 ms · tcp_slow_start_after_idle = 0</text>
+<text class="lbl-xs" x="20" y="272">The first request on any connection took 637–755 ms. Linux halves cwnd for every RTO of idle time</text>
+<text class="lbl-xs" x="20" y="288">(tcp_cwnd_restart()), down to the initial window; RFC 2861 behaviour, on by default.</text>
+</svg></div><figcaption>FIG. 5 — the same 256 KB, four ways: the handshake and slow start cost a new connection five extra round trips; idleness costs a warm one most of them back.</figcaption></figure>
+<div class="vs"><div class="col"><h4>Keep connections warm</h4><ul><li>Pool and reuse connections: HTTP keep-alive, database pools, gRPC and HTTP/2 channels (L26).</li><li>Multiplex many requests over one connection so its window stays large and busy.</li><li>For long-haul, bursty traffic, consider <code>tcp_slow_start_after_idle = 0</code> on the senders, knowing it trades fairness to other flows after a pause for latency.</li></ul></div><div class="col"><h4>What it does not fix</h4><ul><li>A path that is genuinely congested or lossy: the window will shrink again on loss.</li><li>The receiver's window: a slow consumer caps a warm connection just as hard (&sect;03).</li><li>The first request after a deploy or failover, which always starts cold; warm pools before taking traffic.</li></ul></div></div>
+<p>Two more knobs exist and are best left alone until measured. The initial window can be raised per route (<code>ip route &hellip; initcwnd 20</code>), which helps first requests and hurts if many flows start at once on a thin link. And the receive buffer limits in <code>tcp_rmem</code> cap how far a single connection can scale on a high bandwidth-delay path, which matters for bulk transfers between regions, not for typical API calls.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Why does HTTP/2 often beat six parallel HTTP/1.1 connections?&rdquo; Six connections run six separate slow starts and six congestion controllers that compete with one another, while one HTTP/2 connection grows a single window and keeps it busy. The catch is TCP's head-of-line blocking: one lost segment stalls every stream on that connection, which is why HTTP/3 moved to QUIC (L28).</p></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> Build</div><h2>A router in the middle: delay, bottleneck, loss and an outage</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Docker · Debian 13 · Python 3.13 · tc netem · nftables</span></div><div class="wbody">
+<div class="wname">Six experiments on one 100 ms path</div><p class="wprompt"><code>reliable.py</code> reads the sender's congestion state straight from the kernel with <code>getsockopt(TCP_INFO)</code>: <code>cwnd</code>, <code>ssthresh</code>, RTT, RTO, backoff and retransmissions, sampled every 10&nbsp;ms and printed on a schedule and at every change of <code>ssthresh</code>. <code>l23-lab.sh</code> places a router container between two networks, adds 50&nbsp;ms each way with <code>tc netem</code>, and changes the router's outgoing queue per experiment: plain delay, a 20&nbsp;Mbit/s bottleneck, 1% random loss, or a four-second outage with nftables.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running: how many round trips a 256&nbsp;KB response needs on a new connection, how far slow start gets in one second, which algorithm loses more at the bottleneck, and how long the sender waits after the outage ends.</p></div><div class="ws"><span class="wsk">2 · Run</span><p>Put the three files in one folder and run <code>sh l23-lab.sh</code>. It takes about four minutes, most of it in the random-loss runs.</p></div><div class="ws"><span class="wsk">3 · Read the traces</span><p>For every line marked &darr;, say whether it was a loss, a delay-based exit from slow start, or a restart after idle, using the state column and the retransmission count.</p></div></div>
+<p class="codetag">python 3.13 · reliable.py · standard library only</p>
+<pre class="code"><code>"""TCP reliability lab: a sender that reports its congestion state from TCP_INFO, and a receiver that
+fetches over fresh or reused connections, or stops reading. Roles run in two containers."""
+import os
+import socket
+import struct
+import sys
+import threading
+import time
+
+PORT = int(os.environ.get("PORT", "9000"))
+CA = {0: "Open", 1: "Disorder", 2: "CWR", 3: "Recovery", 4: "Loss"}
+
+def info(s):
+    """Decode the parts of struct tcp_info (linux/tcp.h) this lab uses."""
+    b = s.getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, 256)
+    state, ca_state, retransmits, probes, backoff = struct.unpack_from("5B", b, 0)
+    u = struct.unpack_from("24I", b, 8)
+    rto, unacked, rtt, rttvar, ssthresh, cwnd, total_retrans = u[0], u[4], u[15], u[16], u[17], u[18], u[23]
+    bytes_acked = struct.unpack_from("Q", b, 120)[0]
+    delivery_rate = struct.unpack_from("Q", b, 160)[0]
+    return dict(ca=CA.get(ca_state, ca_state), backoff=backoff, rto_ms=rto / 1000, rtt_ms=rtt / 1000,
+                rttvar_ms=rttvar / 1000, ssthresh="inf" if ssthresh &gt;= 0x7fffffff else ssthresh, cwnd=cwnd,
+                unacked=unacked, retrans=total_retrans, acked=bytes_acked, rate=delivery_rate)
+
+def listener():
+    s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    if os.environ.get("CC"):
+        s.setsockopt(socket.IPPROTO_TCP, socket.TCP_CONGESTION, os.environ["CC"].encode())
+    s.bind(("0.0.0.0", PORT)); s.listen(16)
+    return s
+
+def recv_line(c):
+    line = b""
+    while not line.endswith(b"\n"):
+        part = c.recv(1)
+        if not part:
+            return None
+        line += part
+    return line
+
+def serve():
+    """Answer 'N\\n' with N bytes, on as many requests per connection as the client sends."""
+    srv = listener()
+    while True:
+        c, _ = srv.accept()
+        c.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)   # do not hold the rest behind that byte
+        while (req := recv_line(c)) is not None:
+            n = int(req)
+            c.sendall(b"x")                      # the first byte after idle is when Linux restarts cwnd
+            i0 = info(c)
+            c.sendall(b"x" * (n - 1))
+            print(f"  sender: {n} bytes, cwnd at the start of the response {i0['cwnd']:&gt;3} segments", flush=True)
+        c.close()
+
+def fetch(host, sizes, mode, idle):
+    """Request each size in turn; 'fresh' opens a new connection per request, 'reuse' keeps one."""
+    c = None
+    for k, n in enumerate(sizes):
+        if k and idle:
+            time.sleep(idle)
+        t0 = time.monotonic()
+        if c is None or mode == "fresh":
+            if c:
+                c.close()
+            c = socket.create_connection((host, PORT))
+        c.sendall(f"{n}\n".encode())
+        got = 0
+        while got &lt; n:
+            got += len(c.recv(1 &lt;&lt; 20))
+        print(f"  receiver: {mode:5} connection, request {k + 1}: {n} bytes in {1000 * (time.monotonic() - t0):6.0f} ms", flush=True)
+    c.close()
+
+def trace(n, every):
+    """Send n bytes to the first client. Print the congestion state every `every` seconds, and every
+    time ssthresh changes, which is the moment the sender reacted to a loss."""
+    srv = listener()
+    c, _ = srv.accept()
+    done = threading.Event(); t0 = time.monotonic(); cuts = []
+    def line(i, mark=" "):
+        print(f" {mark}t={time.monotonic() - t0:5.2f}s cwnd {i['cwnd']:&gt;4} ssthresh {str(i['ssthresh']):&gt;4} {i['ca']:&gt;8}"
+              f" rtt {i['rtt_ms']:6.1f} ms rto {i['rto_ms']:5.0f} ms backoff {i['backoff']} retrans {i['retrans']:&gt;3}"
+              f" acked {i['acked'] / 1e6:5.2f} MB", flush=True)
+    def sample():
+        last, prev, next_print = None, None, 0.0
+        while not done.is_set():
+            i = info(c); now = time.monotonic() - t0
+            if last is not None and i["ssthresh"] != last["ssthresh"] and i["ssthresh"] != "inf":
+                line(i, "↓"); cuts.append((prev or last)["cwnd"] and i["ssthresh"] / max((prev or last)["cwnd"], 1))
+            elif now &gt;= next_print:
+                line(i); next_print += every
+            prev, last = last, i
+            time.sleep(0.01)
+    th = threading.Thread(target=sample); th.start()
+    c.sendall(b"x" * n)
+    while info(c)["unacked"]:
+        time.sleep(0.01)
+    done.set(); th.join()
+    i = info(c); secs = time.monotonic() - t0
+    msg = f"  sent {n / 1e6:.1f} MB in {secs:.2f} s = {n * 8 / secs / 1e6:.1f} Mbit/s, {i['retrans']} segments retransmitted"
+    if cuts:
+        msg += f", {len(cuts)} cuts, median ssthresh/cwnd {sorted(cuts)[len(cuts) // 2]:.2f}"
+    print(msg, flush=True)
+    c.close()
+
+def sink(host, stop_reading_after=None, read_again=None):
+    """Read everything; or read some, stop for a while, then read the rest."""
+    c = socket.create_connection((host, PORT)); got = 0; t0 = time.monotonic()
+    while True:
+        if stop_reading_after is not None and got &gt;= stop_reading_after and time.monotonic() - t0 &lt; read_again:
+            time.sleep(0.05); continue
+        part = c.recv(1 &lt;&lt; 16)
+        if not part:
+            break
+        got += len(part)
+    print(f"  receiver: read {got} bytes in {time.monotonic() - t0:.2f} s", flush=True)
+
+if __name__ == "__main__":
+    role, a = sys.argv[1], sys.argv[2:]
+    if role == "serve": serve()
+    elif role == "fetch": fetch(a[0], [int(x) for x in a[3:]], a[1], float(a[2]))
+    elif role == "trace": trace(int(a[0]), float(a[1]))
+    elif role == "sink": sink(a[0], int(a[1]) if len(a) &gt; 1 else None, float(a[2]) if len(a) &gt; 2 else None)</code></pre>
+<p class="codetag">Dockerfile.l23</p>
+<pre class="code"><code>FROM debian:trixie-slim
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends python3 iproute2 tcpdump nftables procps ethtool &amp;&amp; rm -rf /var/lib/apt/lists/*</code></pre>
+<p class="codetag">shell · l23-lab.sh · needs Docker</p>
+<pre class="code"><code>#!/bin/sh
+# How TCP stays reliable, measured through a router container that adds 50 ms each way (RTT 100 ms)
+# and, per experiment, a bottleneck, random loss or a blackout. Needs Docker; run from the folder
+# holding Dockerfile.l23 and reliable.py. Creates and removes two networks and four containers.
+set -eu
+docker build -q -t osn-l23 -f Dockerfile.l23 . &gt;/dev/null
+net() { docker network create -o com.docker.network.bridge.enable_ip_masquerade=false --subnet "$1" "$2" &gt;/dev/null; }
+net 10.23.1.0/24 l23a                      # the senders' side
+net 10.23.2.0/24 l23b                      # the receiver's side
+run() { name=$1 netw=$2 ip=$3; shift 3
+  docker run -d --name "$name" --network "$netw" --ip "$ip" --cap-add NET_ADMIN --cap-add NET_RAW "$@" \
+    -v "$PWD":/lab -w /lab osn-l23 sleep 1800 &gt;/dev/null; }
+run l23-rtr l23a 10.23.1.254 --sysctl net.ipv4.ip_forward=1
+docker network connect --ip 10.23.2.254 l23b l23-rtr
+run l23-snd l23a 10.23.1.10                                                # sender, default sysctls
+run l23-snd0 l23a 10.23.1.11 --sysctl net.ipv4.tcp_slow_start_after_idle=0 # sender that keeps cwnd across idle
+run l23-rcv l23b 10.23.2.10                                                # receiver
+for c in l23-snd l23-snd0; do docker exec $c ip route replace 10.23.2.0/24 via 10.23.1.254; done
+docker exec l23-rcv ip route replace 10.23.1.0/24 via 10.23.2.254
+for c in l23-snd l23-snd0 l23-rcv l23-rtr; do         # one segment per packet everywhere, so the router
+  for i in $(docker exec $c ls /sys/class/net | grep eth); do  # delays and drops segments, not 64 KB batches
+    docker exec $c ethtool -K $i tso off gso off gro off &gt;/dev/null; done; done
+RT() { docker exec l23-rtr "$@"; }
+TO_RCV=$(RT ip -o -4 addr show to 10.23.2.254 | awk '{print $2}')
+TO_SND=$(RT ip -o -4 addr show to 10.23.1.254 | awk '{print $2}')
+RT tc qdisc add dev "$TO_SND" root netem delay 50ms
+RT tc qdisc add dev "$TO_RCV" root netem delay 50ms
+PATHQ() { RT tc qdisc change dev "$TO_RCV" root netem delay 50ms "$@"; }   # shape the data direction
+DROPS() { RT tc -s qdisc show dev "$TO_RCV" | grep -o 'dropped [0-9]*' | cut -d' ' -f2; }
+S() { docker exec l23-snd "$@"; }
+R() { docker exec l23-rcv "$@"; }
+SEND() { S pkill -f 'reliable.py' || true; sleep 0.3; docker exec -d l23-snd sh -c "$1 &gt; /tmp/t.log 2&gt;&amp;1"; sleep 0.7; }
+S sh -c 'uname -r; python3 -V; tc -V'
+S sysctl net.ipv4.tcp_congestion_control net.ipv4.tcp_available_congestion_control net.ipv4.tcp_slow_start_after_idle \
+  net.ipv4.tcp_sack net.ipv4.tcp_recovery net.ipv4.tcp_early_retrans net.ipv4.tcp_rmem net.ipv4.tcp_wmem
+
+echo "## 1 · 256 KB three times: new connections, one reused connection, reused after 1 s idle (3 rounds)"
+for h in l23-snd l23-snd0; do docker exec -d $h sh -c 'python3 reliable.py serve &gt; /tmp/s.log 2&gt;&amp;1'; done; sleep 0.7
+for round in 1 2 3; do
+  echo "-- round $round"
+  R python3 reliable.py fetch 10.23.1.10 fresh 0 262144 262144 262144
+  R python3 reliable.py fetch 10.23.1.10 reuse 0 262144 262144 262144
+  R python3 reliable.py fetch 10.23.1.10 reuse 1 262144 262144 262144
+  R sh -c 'echo "  (next: the sender with tcp_slow_start_after_idle=0)"; python3 reliable.py fetch 10.23.1.11 reuse 1 262144 262144 262144'
+done
+echo "-- the sender's view, round 3: fresh, reused, idle with restart, idle without restart"
+S tail -9 /tmp/s.log; docker exec l23-snd0 tail -3 /tmp/s.log
+
+echo "## 2 · slow start with no added loss, until the router's 1000-packet queue overflows: 8 MB, sampled every 0.1 s"
+SEND "python3 reliable.py trace 8000000 0.1"
+R python3 reliable.py sink 10.23.1.10; sleep 0.5; S cat /tmp/t.log
+
+echo "## 3 · a 20 Mbit/s bottleneck with a 200-packet queue: Reno against CUBIC, 15 MB each"
+PATHQ rate 20mbit limit 200
+for cc in reno cubic; do
+  d0=$(DROPS); SEND "CC=$cc python3 reliable.py trace 15000000 0.5"
+  R python3 reliable.py sink 10.23.1.10 &gt;/dev/null; sleep 0.5
+  echo "-- $cc: the router dropped $(( $(DROPS) - d0 )) packets"; S cat /tmp/t.log
+done
+
+echo "## 4 · 1% random loss, no bottleneck: Reno against CUBIC, 4 MB each, twice"
+PATHQ loss 1%
+for rep in 1 2; do for cc in reno cubic; do
+  d0=$(DROPS); SEND "CC=$cc python3 reliable.py trace 4000000 60"
+  R python3 reliable.py sink 10.23.1.10 &gt;/dev/null; sleep 0.5
+  echo "-- $cc, run $rep: the router dropped $(( $(DROPS) - d0 )) packets"; S sh -c 'grep "↓" /tmp/t.log | head -2; tail -1 /tmp/t.log'
+done; done
+PATHQ
+
+echo "## 5 · the path goes dark for 4 s in the middle of a 20 MB transfer"
+RT sh -c 'nft add table inet lab; nft add chain inet lab blackhole "{ type filter hook forward priority 0; }"'
+SEND "python3 reliable.py trace 20000000 0.25"
+docker exec -d l23-rcv python3 reliable.py sink 10.23.1.10; sleep 1.0
+RT nft add rule inet lab blackhole drop; sleep 4; RT nft flush chain inet lab blackhole; sleep 3
+S cat /tmp/t.log
+
+echo "## 6 · flow control: the receiver stops reading for 4 s"
+docker exec -d l23-rcv tcpdump -i eth0 -nn -l -w /tmp/z.pcap 'tcp port 9000'; sleep 1
+SEND "python3 reliable.py trace 3000000 0.5"
+docker exec -d l23-rcv sh -c 'python3 reliable.py sink 10.23.1.10 100000 4 &gt; /tmp/k.log'; sleep 2.5
+R sh -c "ss -tn 'dport = :9000'"; S sh -c "ss -tin 'sport = :9000' | sed -n 2,3p | tr -s ' \t' ' ' | fold -w 150"; sleep 3.5
+R pkill tcpdump; sleep 0.5
+R sh -c 'tcpdump -nn -r /tmp/z.pcap 2&gt;/dev/null | grep "win 0," | cut -d, -f1-3; cat /tmp/k.log'; S cat /tmp/t.log
+
+docker rm -f l23-snd l23-snd0 l23-rcv l23-rtr &gt;/dev/null; docker network rm l23a l23b &gt;/dev/null</code></pre>
+<p class="codetag">output from the verification run · experiment 6's ss -ti line folded at 150 characters</p>
+<pre class="code"><code>6.10.14-linuxkit
+Python 3.13.5
+tc utility, iproute2-6.15.0, libbpf 1.5.0
+net.ipv4.tcp_congestion_control = cubic
+net.ipv4.tcp_available_congestion_control = reno cubic
+net.ipv4.tcp_slow_start_after_idle = 1
+net.ipv4.tcp_sack = 1
+net.ipv4.tcp_recovery = 1
+net.ipv4.tcp_early_retrans = 3
+net.ipv4.tcp_rmem = 4096	131072	6291456
+net.ipv4.tcp_wmem = 4096	16384	4194304
+## 1 · 256 KB three times: new connections, one reused connection, reused after 1 s idle (3 rounds)
+-- round 1
+  receiver: fresh connection, request 1: 262144 bytes in    755 ms
+  receiver: fresh connection, request 2: 262144 bytes in    637 ms
+  receiver: fresh connection, request 3: 262144 bytes in    654 ms
+  receiver: reuse connection, request 1: 262144 bytes in    639 ms
+  receiver: reuse connection, request 2: 262144 bytes in    213 ms
+  receiver: reuse connection, request 3: 262144 bytes in    120 ms
+  receiver: reuse connection, request 1: 262144 bytes in    656 ms
+  receiver: reuse connection, request 2: 262144 bytes in    428 ms
+  receiver: reuse connection, request 3: 262144 bytes in    448 ms
+  (next: the sender with tcp_slow_start_after_idle=0)
+  receiver: reuse connection, request 1: 262144 bytes in    697 ms
+  receiver: reuse connection, request 2: 262144 bytes in    218 ms
+  receiver: reuse connection, request 3: 262144 bytes in    111 ms
+-- round 2
+  receiver: fresh connection, request 1: 262144 bytes in    656 ms
+  receiver: fresh connection, request 2: 262144 bytes in    646 ms
+  receiver: fresh connection, request 3: 262144 bytes in    648 ms
+  receiver: reuse connection, request 1: 262144 bytes in    651 ms
+  receiver: reuse connection, request 2: 262144 bytes in    219 ms
+  receiver: reuse connection, request 3: 262144 bytes in    107 ms
+  receiver: reuse connection, request 1: 262144 bytes in    637 ms
+  receiver: reuse connection, request 2: 262144 bytes in    438 ms
+  receiver: reuse connection, request 3: 262144 bytes in    433 ms
+  (next: the sender with tcp_slow_start_after_idle=0)
+  receiver: reuse connection, request 1: 262144 bytes in    650 ms
+  receiver: reuse connection, request 2: 262144 bytes in    216 ms
+  receiver: reuse connection, request 3: 262144 bytes in    113 ms
+-- round 3
+  receiver: fresh connection, request 1: 262144 bytes in    644 ms
+  receiver: fresh connection, request 2: 262144 bytes in    652 ms
+  receiver: fresh connection, request 3: 262144 bytes in    648 ms
+  receiver: reuse connection, request 1: 262144 bytes in    646 ms
+  receiver: reuse connection, request 2: 262144 bytes in    214 ms
+  receiver: reuse connection, request 3: 262144 bytes in    109 ms
+  receiver: reuse connection, request 1: 262144 bytes in    658 ms
+  receiver: reuse connection, request 2: 262144 bytes in    432 ms
+  receiver: reuse connection, request 3: 262144 bytes in    433 ms
+  (next: the sender with tcp_slow_start_after_idle=0)
+  receiver: reuse connection, request 1: 262144 bytes in    652 ms
+  receiver: reuse connection, request 2: 262144 bytes in    215 ms
+  receiver: reuse connection, request 3: 262144 bytes in    110 ms
+-- the sender's view, round 3: fresh, reused, idle with restart, idle without restart
+  sender: 262144 bytes, cwnd at the start of the response  10 segments
+  sender: 262144 bytes, cwnd at the start of the response  10 segments
+  sender: 262144 bytes, cwnd at the start of the response  10 segments
+  sender: 262144 bytes, cwnd at the start of the response  10 segments
+  sender: 262144 bytes, cwnd at the start of the response 193 segments
+  sender: 262144 bytes, cwnd at the start of the response 364 segments
+  sender: 262144 bytes, cwnd at the start of the response  10 segments
+  sender: 262144 bytes, cwnd at the start of the response  17 segments
+  sender: 262144 bytes, cwnd at the start of the response  25 segments
+  sender: 262144 bytes, cwnd at the start of the response  10 segments
+  sender: 262144 bytes, cwnd at the start of the response 193 segments
+  sender: 262144 bytes, cwnd at the start of the response 326 segments
+## 2 · slow start with no added loss, until the router's 1000-packet queue overflows: 8 MB, sampled every 0.1 s
+  receiver: read 8000000 bytes in 1.52 s
+  t= 0.00s cwnd   10 ssthresh  inf     Open rtt  107.7 ms rto   336 ms backoff 0 retrans   0 acked  0.00 MB
+  t= 0.11s cwnd   10 ssthresh  inf     Open rtt  107.7 ms rto   336 ms backoff 0 retrans   0 acked  0.00 MB
+  t= 0.21s cwnd   20 ssthresh  inf     Open rtt  104.9 ms rto   321 ms backoff 0 retrans   0 acked  0.01 MB
+  t= 0.31s cwnd   40 ssthresh  inf     Open rtt  104.2 ms rto   316 ms backoff 0 retrans   0 acked  0.04 MB
+  t= 0.41s cwnd   80 ssthresh  inf     Open rtt  103.3 ms rto   312 ms backoff 0 retrans   0 acked  0.10 MB
+  t= 0.50s cwnd  160 ssthresh  inf     Open rtt  106.5 ms rto   313 ms backoff 0 retrans   0 acked  0.22 MB
+  t= 0.61s cwnd  320 ssthresh  inf     Open rtt  107.2 ms rto   313 ms backoff 0 retrans   0 acked  0.45 MB
+  t= 0.70s cwnd  640 ssthresh  inf     Open rtt  105.0 ms rto   309 ms backoff 0 retrans   0 acked  0.91 MB
+  t= 0.80s cwnd 1280 ssthresh  inf     Open rtt  111.2 ms rto   314 ms backoff 0 retrans   0 acked  1.84 MB
+  t= 0.91s cwnd 2280 ssthresh  inf     Open rtt  102.7 ms rto   305 ms backoff 0 retrans   0 acked  3.29 MB
+ ↓t= 0.97s cwnd 1596 ssthresh 1596 Recovery rtt  104.2 ms rto   307 ms backoff 0 retrans 280 acked  3.29 MB
+  t= 1.00s cwnd 1596 ssthresh 1596 Recovery rtt  104.2 ms rto   307 ms backoff 0 retrans 280 acked  3.29 MB
+  t= 1.11s cwnd 1010 ssthresh 1596 Recovery rtt  106.4 ms rto   308 ms backoff 0 retrans 1280 acked  5.14 MB
+  t= 1.21s cwnd 1596 ssthresh 1596     Open rtt  109.1 ms rto   311 ms backoff 0 retrans 1280 acked  7.05 MB
+ ↓t= 1.30s cwnd  649 ssthresh 1117 Recovery rtt  110.5 ms rto   313 ms backoff 0 retrans 1290 acked  7.05 MB
+  t= 1.31s cwnd  649 ssthresh 1117 Recovery rtt  110.5 ms rto   313 ms backoff 0 retrans 1290 acked  7.05 MB
+  sent 8.0 MB in 1.41 s = 45.4 Mbit/s, 1290 segments retransmitted, 2 cuts, median ssthresh/cwnd 0.70
+## 3 · a 20 Mbit/s bottleneck with a 200-packet queue: Reno against CUBIC, 15 MB each
+-- reno: the router dropped 276 packets
+  t= 0.01s cwnd   10 ssthresh  inf     Open rtt  104.4 ms rto   333 ms backoff 0 retrans   0 acked  0.00 MB
+  t= 0.50s cwnd   84 ssthresh  inf     Open rtt  108.8 ms rto   313 ms backoff 0 retrans   0 acked  0.11 MB
+ ↓t= 0.86s cwnd  535 ssthresh  279 Recovery rtt  171.3 ms rto   374 ms backoff 0 retrans   5 acked  0.79 MB
+  t= 1.01s cwnd  279 ssthresh  279 Recovery rtt  172.2 ms rto   375 ms backoff 0 retrans 231 acked  0.79 MB
+  t= 1.51s cwnd  280 ssthresh  279     Open rtt  164.9 ms rto   367 ms backoff 0 retrans 275 acked  2.37 MB
+  t= 2.01s cwnd  283 ssthresh  279     Open rtt  172.2 ms rto   373 ms backoff 0 retrans 275 acked  3.55 MB
+ ↓t= 2.06s cwnd  278 ssthresh  142 Recovery rtt  173.8 ms rto   375 ms backoff 0 retrans 276 acked  3.68 MB
+  t= 2.51s cwnd  144 ssthresh  142     Open rtt  109.4 ms rto   310 ms backoff 0 retrans 276 acked  4.64 MB
+  t= 3.00s cwnd  149 ssthresh  142     Open rtt  110.1 ms rto   311 ms backoff 0 retrans 276 acked  5.60 MB
+  t= 3.51s cwnd  153 ssthresh  142     Open rtt  104.5 ms rto   305 ms backoff 0 retrans 276 acked  6.63 MB
+  t= 4.00s cwnd  158 ssthresh  142     Open rtt  107.3 ms rto   308 ms backoff 0 retrans 276 acked  7.66 MB
+  t= 4.50s cwnd  163 ssthresh  142     Open rtt  108.8 ms rto   309 ms backoff 0 retrans 276 acked  8.71 MB
+  t= 5.01s cwnd  167 ssthresh  142     Open rtt  107.1 ms rto   308 ms backoff 0 retrans 276 acked  9.79 MB
+  t= 5.51s cwnd  172 ssthresh  142     Open rtt  105.3 ms rto   306 ms backoff 0 retrans 276 acked 10.91 MB
+  t= 6.02s cwnd  176 ssthresh  142     Open rtt  118.3 ms rto   319 ms backoff 0 retrans 276 acked 12.01 MB
+  t= 6.50s cwnd  180 ssthresh  142     Open rtt  115.5 ms rto   316 ms backoff 0 retrans 276 acked 13.13 MB
+  t= 7.00s cwnd  185 ssthresh  142     Open rtt  118.3 ms rto   319 ms backoff 0 retrans 276 acked 14.29 MB
+  sent 15.0 MB in 7.32 s = 16.4 Mbit/s, 276 segments retransmitted, 2 cuts, median ssthresh/cwnd 0.53
+-- cubic: the router dropped 17 packets
+  t= 0.00s cwnd   10 ssthresh  inf     Open rtt  106.3 ms rto   333 ms backoff 0 retrans   0 acked  0.00 MB
+ ↓t= 0.49s cwnd  136 ssthresh  136     Open rtt  121.7 ms rto   328 ms backoff 0 retrans   0 acked  0.19 MB
+  t= 0.51s cwnd  137 ssthresh  136     Open rtt  130.6 ms rto   336 ms backoff 0 retrans   0 acked  0.22 MB
+  t= 1.00s cwnd  166 ssthresh  136     Open rtt  110.0 ms rto   312 ms backoff 0 retrans   0 acked  1.08 MB
+  t= 1.50s cwnd  207 ssthresh  136     Open rtt  116.9 ms rto   318 ms backoff 0 retrans   0 acked  2.25 MB
+  t= 2.01s cwnd  249 ssthresh  136     Open rtt  143.5 ms rto   344 ms backoff 0 retrans   0 acked  3.47 MB
+  t= 2.51s cwnd  291 ssthresh  136     Open rtt  165.7 ms rto   366 ms backoff 0 retrans   0 acked  4.67 MB
+ ↓t= 2.62s cwnd  292 ssthresh  208 Recovery rtt  172.9 ms rto   373 ms backoff 0 retrans   2 acked  4.89 MB
+  t= 3.00s cwnd  212 ssthresh  208     Open rtt  133.4 ms rto   334 ms backoff 0 retrans  14 acked  5.83 MB
+  t= 3.50s cwnd  232 ssthresh  208     Open rtt  135.2 ms rto   336 ms backoff 0 retrans  14 acked  7.02 MB
+  t= 4.00s cwnd  248 ssthresh  208     Open rtt  145.2 ms rto   346 ms backoff 0 retrans  14 acked  8.20 MB
+  t= 4.51s cwnd  262 ssthresh  208     Open rtt  156.4 ms rto   357 ms backoff 0 retrans  14 acked  9.42 MB
+  t= 5.01s cwnd  272 ssthresh  208     Open rtt  162.3 ms rto   363 ms backoff 0 retrans  14 acked 10.53 MB
+  t= 5.51s cwnd  281 ssthresh  208     Open rtt  169.6 ms rto   370 ms backoff 0 retrans  14 acked 11.82 MB
+ ↓t= 5.86s cwnd  281 ssthresh  200 Recovery rtt  171.3 ms rto   372 ms backoff 0 retrans  15 acked 12.63 MB
+  t= 6.00s cwnd  210 ssthresh  200 Recovery rtt  171.3 ms rto   372 ms backoff 0 retrans  17 acked 12.63 MB
+  t= 6.51s cwnd  210 ssthresh  200     Open rtt  125.2 ms rto   326 ms backoff 0 retrans  17 acked 14.21 MB
+  sent 15.0 MB in 6.85 s = 17.5 Mbit/s, 17 segments retransmitted, 3 cuts, median ssthresh/cwnd 0.70
+## 4 · 1% random loss, no bottleneck: Reno against CUBIC, 4 MB each, twice
+-- reno, run 1: the router dropped 21 packets
+ ↓t= 0.56s cwnd  201 ssthresh  104 Recovery rtt  116.7 ms rto   318 ms backoff 0 retrans   1 acked  0.29 MB
+ ↓t= 0.81s cwnd   98 ssthresh   52 Recovery rtt  113.7 ms rto   315 ms backoff 0 retrans   2 acked  0.75 MB
+  sent 4.0 MB in 18.98 s = 1.7 Mbit/s, 21 segments retransmitted, 19 cuts, median ssthresh/cwnd 0.50
+-- cubic, run 1: the router dropped 29 packets
+ ↓t= 0.52s cwnd   73 ssthresh   53 Recovery rtt  114.8 ms rto   321 ms backoff 0 retrans   1 acked  0.10 MB
+ ↓t= 0.71s cwnd   49 ssthresh   37 Recovery rtt  104.5 ms rto   309 ms backoff 0 retrans   2 acked  0.21 MB
+  sent 4.0 MB in 21.39 s = 1.5 Mbit/s, 29 segments retransmitted, 21 cuts, median ssthresh/cwnd 0.67
+-- reno, run 2: the router dropped 26 packets
+ ↓t= 0.52s cwnd  154 ssthresh   77 Recovery rtt  125.7 ms rto   332 ms backoff 0 retrans   1 acked  0.21 MB
+ ↓t= 0.77s cwnd   72 ssthresh   38 Recovery rtt  104.0 ms rto   309 ms backoff 0 retrans   5 acked  0.53 MB
+  sent 4.0 MB in 19.29 s = 1.7 Mbit/s, 26 segments retransmitted, 17 cuts, median ssthresh/cwnd 0.50
+-- cubic, run 2: the router dropped 22 packets
+ ↓t= 0.23s cwnd   34 ssthresh   25 Recovery rtt  107.1 ms rto   312 ms backoff 0 retrans   1 acked  0.04 MB
+ ↓t= 0.43s cwnd   25 ssthresh   17 Recovery rtt  103.4 ms rto   308 ms backoff 0 retrans   4 acked  0.09 MB
+  sent 4.0 MB in 18.33 s = 1.7 Mbit/s, 22 segments retransmitted, 15 cuts, median ssthresh/cwnd 0.68
+## 5 · the path goes dark for 4 s in the middle of a 20 MB transfer
+  t= 0.00s cwnd   10 ssthresh  inf     Open rtt  103.3 ms rto   354 ms backoff 0 retrans   0 acked  0.00 MB
+  t= 0.26s cwnd   20 ssthresh  inf     Open rtt  104.7 ms rto   312 ms backoff 0 retrans   0 acked  0.01 MB
+  t= 0.50s cwnd  122 ssthresh  inf     Open rtt  115.2 ms rto   318 ms backoff 0 retrans   0 acked  0.16 MB
+ ↓t= 0.63s cwnd  228 ssthresh  228     Open rtt  125.5 ms rto   328 ms backoff 0 retrans   0 acked  0.34 MB
+  t= 0.75s cwnd  238 ssthresh  228     Open rtt  132.3 ms rto   334 ms backoff 0 retrans   0 acked  0.61 MB
+  t= 1.01s cwnd  259 ssthresh  228     Open rtt  148.5 ms rto   350 ms backoff 0 retrans   0 acked  1.23 MB
+  t= 1.25s cwnd  260 ssthresh  228     Open rtt  148.1 ms rto   350 ms backoff 0 retrans   0 acked  1.27 MB
+  t= 1.51s cwnd  260 ssthresh  228     Open rtt  148.1 ms rto   350 ms backoff 0 retrans   0 acked  1.27 MB
+ ↓t= 1.59s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto   700 ms backoff 1 retrans   1 acked  1.27 MB
+  t= 1.75s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto   700 ms backoff 1 retrans   1 acked  1.27 MB
+  t= 2.01s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto   700 ms backoff 1 retrans   1 acked  1.27 MB
+  t= 2.26s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto   700 ms backoff 1 retrans   1 acked  1.27 MB
+  t= 2.50s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  1400 ms backoff 2 retrans   2 acked  1.27 MB
+  t= 2.75s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  1400 ms backoff 2 retrans   2 acked  1.27 MB
+  t= 3.00s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  1400 ms backoff 2 retrans   2 acked  1.27 MB
+  t= 3.26s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  1400 ms backoff 2 retrans   2 acked  1.27 MB
+  t= 3.51s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  1400 ms backoff 2 retrans   2 acked  1.27 MB
+  t= 3.75s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  2800 ms backoff 3 retrans   3 acked  1.27 MB
+  t= 4.01s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  2800 ms backoff 3 retrans   3 acked  1.27 MB
+  t= 4.26s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  2800 ms backoff 3 retrans   3 acked  1.27 MB
+  t= 4.51s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  2800 ms backoff 3 retrans   3 acked  1.27 MB
+  t= 4.76s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  2800 ms backoff 3 retrans   3 acked  1.27 MB
+  t= 5.01s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  2800 ms backoff 3 retrans   3 acked  1.27 MB
+  t= 5.25s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  2800 ms backoff 3 retrans   3 acked  1.27 MB
+  t= 5.51s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  2800 ms backoff 3 retrans   3 acked  1.27 MB
+  t= 5.76s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  2800 ms backoff 3 retrans   3 acked  1.27 MB
+  t= 6.01s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  2800 ms backoff 3 retrans   3 acked  1.27 MB
+  t= 6.25s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  2800 ms backoff 3 retrans   3 acked  1.27 MB
+  t= 6.51s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  2800 ms backoff 3 retrans   3 acked  1.27 MB
+ ↓t= 6.67s cwnd  317 ssthresh  228     Open rtt  839.7 ms rto  6375 ms backoff 0 retrans   4 acked  1.52 MB
+  t= 6.76s cwnd  317 ssthresh  228     Open rtt  839.7 ms rto  6375 ms backoff 0 retrans   4 acked  1.52 MB
+ ↓t= 6.77s cwnd  226 ssthresh  221 Recovery rtt  357.1 ms rto  5893 ms backoff 0 retrans  10 acked  1.52 MB
+  t= 7.00s cwnd  222 ssthresh  221     Open rtt  131.7 ms rto  5506 ms backoff 0 retrans  92 acked  2.08 MB
+  t= 7.26s cwnd  233 ssthresh  221     Open rtt  138.5 ms rto  3249 ms backoff 0 retrans  92 acked  2.69 MB
+  t= 7.51s cwnd  243 ssthresh  221     Open rtt  141.2 ms rto  1979 ms backoff 0 retrans  92 acked  3.28 MB
+  t= 7.76s cwnd  252 ssthresh  221     Open rtt  148.5 ms rto  1577 ms backoff 0 retrans  92 acked  3.90 MB
+  t= 8.02s cwnd  261 ssthresh  221     Open rtt  154.2 ms rto  1045 ms backoff 0 retrans  92 acked  4.51 MB
+  t= 8.26s cwnd  268 ssthresh  221     Open rtt  157.2 ms rto   746 ms backoff 0 retrans  92 acked  5.09 MB
+  t= 8.51s cwnd  275 ssthresh  221     Open rtt  162.3 ms rto   654 ms backoff 0 retrans  92 acked  5.68 MB
+  t= 8.75s cwnd  282 ssthresh  221     Open rtt  168.0 ms rto   532 ms backoff 0 retrans  92 acked  6.27 MB
+## 6 · flow control: the receiver stops reading for 4 s
+State Recv-Q Send-Q Local Address:Port  Peer Address:Port
+ESTAB 196992 0         10.23.2.10:57010   10.23.1.10:9000
+ESTAB 0 738416 10.23.1.10:9000 10.23.2.10:57010
+ cubic wscale:7,7 rto:337 backoff:2 rtt:136.086/24.177 mss:1448 pmtu:1500 rcvmss:536 advmss:1448 cwnd:160 bytes_sent:298352 bytes_acked:298352 segs_ou
+t:211 segs_in:67 data_segs_out:209 send 13619623bps lastsnd:1775 lastrcv:3089 lastack:436 pacing_rate 27239064bps delivery_rate 112392bps delivered:21
+0 busy:3087ms rwnd_limited:2639ms(85.5%) rcv_space:14600 rcv_ssthresh:64076 notsent:738416 minrtt:102.099 rcv_wnd:65280
+04:35:23.993187 IP 10.23.2.10.57010 &gt; 10.23.1.10.9000: Flags [.], ack 298353, win 0
+04:35:24.441986 IP 10.23.2.10.57010 &gt; 10.23.1.10.9000: Flags [.], ack 298353, win 0
+04:35:25.229106 IP 10.23.2.10.57010 &gt; 10.23.1.10.9000: Flags [.], ack 298353, win 0
+  receiver: read 3000000 bytes in 6.34 s
+  t= 0.00s cwnd   10 ssthresh  inf     Open rtt  102.1 ms rto   564 ms backoff 0 retrans   0 acked  0.00 MB
+  t= 0.51s cwnd  160 ssthresh  inf     Open rtt  123.2 ms rto   326 ms backoff 0 retrans   0 acked  0.22 MB
+  t= 1.00s cwnd  160 ssthresh  inf     Open rtt  140.8 ms rto   342 ms backoff 0 retrans   0 acked  0.30 MB
+  t= 1.50s cwnd  160 ssthresh  inf     Open rtt  136.1 ms rto   337 ms backoff 0 retrans   0 acked  0.30 MB
+  t= 2.00s cwnd  160 ssthresh  inf     Open rtt  136.1 ms rto   337 ms backoff 1 retrans   0 acked  0.30 MB
+  t= 2.51s cwnd  160 ssthresh  inf     Open rtt  136.1 ms rto   337 ms backoff 1 retrans   0 acked  0.30 MB
+  t= 3.01s cwnd  160 ssthresh  inf     Open rtt  136.1 ms rto   337 ms backoff 2 retrans   0 acked  0.30 MB
+  t= 3.50s cwnd  160 ssthresh  inf     Open rtt  136.1 ms rto   337 ms backoff 2 retrans   0 acked  0.30 MB
+  t= 4.00s cwnd  160 ssthresh  inf     Open rtt  136.1 ms rto   337 ms backoff 2 retrans   0 acked  0.30 MB
+ ↓t= 4.37s cwnd   72 ssthresh   72     Open rtt  118.2 ms rto   319 ms backoff 0 retrans   0 acked  0.40 MB
+  t= 4.50s cwnd   76 ssthresh   72     Open rtt  121.4 ms rto   322 ms backoff 0 retrans   0 acked  0.50 MB
+  t= 5.00s cwnd   93 ssthresh   72     Open rtt  103.9 ms rto   304 ms backoff 0 retrans   0 acked  1.01 MB
+  t= 5.51s cwnd  117 ssthresh   72     Open rtt  106.1 ms rto   307 ms backoff 0 retrans   0 acked  1.71 MB
+  t= 6.01s cwnd  147 ssthresh   72     Open rtt  105.0 ms rto   306 ms backoff 0 retrans   0 acked  2.57 MB
+  sent 3.0 MB in 6.24 s = 3.8 Mbit/s, 0 segments retransmitted, 1 cuts, median ssthresh/cwnd 1.50</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li>Every new connection starts at a <code>cwnd</code> of 10, and slow start roughly doubles it every 0.1&nbsp;s, one round trip.</li>
+<li>A reused connection's later responses start with a <code>cwnd</code> of hundreds and finish in about one round trip, unless the sender has been idle for longer than its RTO.</li>
+<li>At the bottleneck, Reno's cuts are close to 0.5 and CUBIC's close to 0.7, and the round trip grows while CUBIC holds a large window.</li>
+<li>With random loss, the router's drop count equals the retransmission count and throughput collapses for both algorithms.</li>
+<li>During the outage the RTO doubles at each attempt, and nothing is sent between attempts.</li>
+<li>The non-reading receiver advertises <code>win 0</code>, and the sender's <code>ss -ti</code> reports most of its busy time as <code>rwnd_limited</code>.</li>
+</ul>
+<p>Getting clean numbers took two attempts, and the reasons are worth knowing. The first version shaped traffic on the sender's own interface. There, netem's loss interacted with segmentation offload, so a &ldquo;1%&rdquo; setting dropped between 0 and 12 of about 2,800 segments, and a full queue was reported straight back to the local TCP stack as congestion without any retransmission, which a real network never does. Moving every impairment to a separate router and turning off TSO, GSO and GRO on all interfaces made the router's drop counter match the retransmission count exactly. Three lines in the final run also need a gloss. In experiment 2 the &ldquo;clean&rdquo; path still had a 1000-packet queue at the router, and slow start overshot it at 2,280 segments, losing 1,290; that burst loss is the classic cost of slow start's last doubling. In experiment 5 the first retransmission after the outage was followed by an <em>undo</em>: Linux restored a larger window and briefly took an 840&nbsp;ms RTT sample, which pushed the RTO to 6.4&nbsp;s before new samples pulled it back to about 0.5&nbsp;s. And in experiment 6 the &darr; at 4.37&nbsp;s is not a loss but the idle restart of &sect;05: the sender had sent nothing for longer than its RTO while the window was closed.</p>
+<p><strong>Local verification:</strong> the script above was run unchanged on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64) on 30 November 2026, and the listing is that run's output. Timings through netem on a virtual machine show the mechanisms, not production numbers. The initial window, RTO limits, idle restart, CUBIC's &beta; and RACK-TLP defaults were checked in the 6.18.65 source and documentation and are the same on 7.3.6; BBR comes from the 7.3.6 <code>tcp_bbr.c</code> and the IETF draft, not from a measurement. This run was not a test boot of either kernel.</p>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;TCP numbers bytes, the receiver acknowledges cumulatively, and SACK reports what arrived beyond a gap. Linux detects loss by time with RACK and repairs it within about a round trip; only when acknowledgements stop entirely does the retransmission timer fire, at SRTT plus four RTTVAR with a 200 millisecond floor on Linux, doubling every time. The sender's in-flight data is bounded by the smaller of the receiver's advertised window, which is flow control, and its congestion window. The congestion window starts at ten segments and doubles per round trip in slow start, then grows slowly and is cut on loss: Reno halves it, CUBIC multiplies it by 0.7 and regrows along a cubic curve. Both read every loss as congestion, so random loss collapses them, and both fill buffers. BBR instead models bottleneck bandwidth and minimum RTT. Because the window is learned, a warm connection sends in one round trip what a new one needs five or six for, so I pool connections and watch for idle restarts.&rdquo;</p><p class="plain">Follow-ups: fast retransmit versus timeout, RTO calculation and backoff, flow versus congestion control, the bandwidth-delay product, CUBIC versus BBR, bufferbloat, and slow start after idle.</p></div></div></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b>Run <code>l23-lab.sh</code>. Then change experiment 3's bottleneck queue from <code>limit 200</code> to <code>limit 120</code> and to <code>limit 600</code>, predict how CUBIC's RTT and Reno's throughput will change, and check. Finally, on any Linux server with live traffic, run <code>ss -ti state established</code> and find one connection limited by <code>rwnd</code>, one by its congestion window, and one that has retransmitted.</div>
+<div class="rung"><b>Diagnose · 15 minutes</b>Three reports. (a) A nightly copy between regions never exceeds 80&nbsp;Mbit/s on a 1&nbsp;Gbit/s link with a 150&nbsp;ms RTT, and <code>ss -ti</code> shows <code>rwnd_limited</code> near 100%. (b) A mobile API's p99 latency is dominated by requests that took more than one second, and the server's retransmission counters rise with them. (c) After a client library upgrade disabled connection pooling, a 300&nbsp;KB response from a nearby region got five times slower. For each, name the window or timer responsible, the evidence that proves it, and the fix.</div>
+<div class="rung"><b>Design · 20 minutes</b>A service in one region calls three dependencies: one in the same zone (0.5&nbsp;ms RTT), one in another region (80&nbsp;ms), and a third-party API over the internet with occasional loss. For each, decide the connection reuse strategy, whether idle restart matters, and whether you would try BBR, and say which <code>TCP_INFO</code> or <code>ss -ti</code> fields you would export as metrics.</div>
+</div><div class="callout tip"><span class="k">Practise the arithmetic</span><p>Rounds of slow start for a response of <em>S</em> bytes starting from ten segments: the smallest <em>k</em> with 14.5&nbsp;KB &times; (2<sup><em>k</em></sup> &minus; 1) &ge; <em>S</em>. For 256&nbsp;KB that is 5; add one round trip for the TCP handshake, one for TLS&nbsp;1.3, and multiply by the RTT. That one calculation answers most &ldquo;why is this request slow across regions?&rdquo; questions.</p></div></section>
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>Number, acknowledge, resend</b><span>Cumulative ACKs plus SACK show what arrived; whatever is missing is sent again.</span></div>
+<div class="tk"><span class="num">02</span><b>Fast repair, slow timeout</b><span>RACK-TLP fixes isolated losses within about an RTT; a timeout waits at least 200 ms and doubles each time.</span></div>
+<div class="tk"><span class="num">03</span><b>Two windows</b><span>In flight ≤ min(cwnd, rwnd): rwnd protects the receiver, cwnd protects the network.</span></div>
+<div class="tk"><span class="num">04</span><b>Slow start doubles</b><span>From 10 segments, ×2 per RTT, until loss, a delay signal or the receiver stops it.</span></div>
+<div class="tk"><span class="num">05</span><b>Loss-based cuts: 0.5 or 0.7</b><span>Reno halves, CUBIC keeps 70%; both fill buffers and collapse under random loss; BBR models the path instead.</span></div>
+<div class="tk"><span class="num">06</span><b>Keep connections warm</b><span>A learned window turns six round trips into one; idle restarts give most of that back.</span></div>
+</div></section>
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. One segment in the middle of a window is lost. How does a Linux sender find out, and how quickly does it resend?</summary><p>Later segments still arrive, so the receiver keeps acknowledging the byte before the gap while its SACK blocks list the ranges received after it. Linux's RACK marks the missing segment lost once a later segment has been acknowledged and a small reordering window has passed, and retransmits it, typically within about one round trip and without waiting for the retransmission timer. The classic equivalent is fast retransmit after three duplicate ACKs.</p></details>
+<details class="self-test-question"><summary>2. How is the retransmission timeout computed, and what happens to it when retransmissions go unanswered?</summary><p>From the smoothed RTT and its variation: RTO = SRTT + 4 × RTTVAR, starting at 1 second, never below 200 ms on Linux and never above 120 seconds. Each time it fires without an answer it doubles: the lab saw 350, 700, 1,400 and 2,800 ms. The congestion window drops to one segment, and an established connection gives up only after <code>tcp_retries2</code> retransmissions, at least 924.6 seconds by default.</p></details>
+<details class="self-test-question"><summary>3. What is the difference between the receive window and the congestion window, and which one limits a transfer to a slow consumer?</summary><p>The receive window is advertised by the receiver in every ACK and reflects free space in its socket buffer; the congestion window is the sender's private estimate of what the path can carry. The sender may have at most the smaller of the two in flight. A consumer that reads slowly fills its buffer, shrinks the advertised window, possibly to zero, and that limits the transfer; <code>ss -ti</code> shows it as <code>rwnd_limited</code> time.</p></details>
+<details class="self-test-question"><summary>4. Why does a 256 KB response take about six round trips on a new connection but one on a warm one?</summary><p>A new connection spends one round trip on the handshake and starts with a congestion window of ten segments, about 14.5 KB, doubling each round trip: 10, 20, 40, 80 and 160 segments cover 256 KB in five rounds. A warm connection's window has already grown past the 181 segments the response needs, so it is sent in one round trip. If the warm connection has been idle longer than its RTO, Linux halves its window per RTO of idleness, and much of the advantage is lost.</p></details>
+<details class="self-test-question"><summary>5. How do Reno and CUBIC respond to a loss, and why do both perform badly on a path with 1% random loss?</summary><p>Reno halves its window and then adds about one segment per round trip; CUBIC multiplies it by 0.7 and regrows along a cubic function of time since the cut. Both treat every loss as a sign of congestion, so frequent random losses keep cutting the window before it can grow: in the lab both reached only 1.5–1.7 Mbit/s at 1% loss and 100 ms, close to the Reno estimate of MSS/RTT × 1.22/√p.</p></details>
+<details class="self-test-question"><summary>6. What does BBR do differently, and what should you check before deploying it?</summary><p>It estimates the bottleneck bandwidth from the delivery rate and the minimum RTT, paces packets at that rate and keeps about two bandwidth-delay products in flight, instead of reacting to each loss. That helps on lossy or long paths and keeps queues short. Before deploying, measure throughput and retransmissions per path, use pacing with the <code>fq</code> qdisc, and watch fairness against CUBIC flows sharing the same bottleneck. Mainline Linux ships the original BBR; BBRv3 is an IETF draft maintained outside the mainline kernel.</p></details>
+</section>
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9293">RFC 9293 — TCP: sequence numbers, acknowledgements and the window</a>; <a href="https://www.rfc-editor.org/rfc/rfc6298">RFC 6298 — computing TCP's retransmission timer</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc5681">RFC 5681 — TCP congestion control: slow start, congestion avoidance, fast retransmit and recovery</a>; <a href="https://www.rfc-editor.org/rfc/rfc6928">RFC 6928 — increasing TCP's initial window to ten segments</a>; <a href="https://www.rfc-editor.org/rfc/rfc2861">RFC 2861 — congestion window validation after idle periods</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc2018">RFC 2018 — selective acknowledgement</a>; <a href="https://www.rfc-editor.org/rfc/rfc8985">RFC 8985 — the RACK-TLP loss detection algorithm</a>; <a href="https://www.rfc-editor.org/rfc/rfc7323">RFC 7323 — window scaling and timestamps</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9438">RFC 9438 — CUBIC for fast and long-distance networks</a>; <a href="https://datatracker.ietf.org/doc/draft-ietf-ccwg-bbr/">draft-ietf-ccwg-bbr — BBR congestion control (BBRv3), work in progress</a></li>
+<li><a href="https://docs.kernel.org/networking/ip-sysctl.html">Linux kernel documentation — ip-sysctl: tcp_slow_start_after_idle, tcp_recovery, tcp_early_retrans, tcp_rto_min_us, tcp_retries2, tcp_rmem, tcp_wmem, tcp_congestion_control</a></li>
+<li>Linux source: <a href="https://github.com/gregkh/linux/blob/v6.18.65/include/net/tcp.h">include/net/tcp.h — TCP_INIT_CWND, TCP_RTO_MIN, TCP_RTO_MAX</a>; <a href="https://github.com/gregkh/linux/blob/v6.18.65/net/ipv4/tcp_output.c">tcp_output.c — tcp_cwnd_restart()</a>; <a href="https://github.com/gregkh/linux/blob/v6.18.65/net/ipv4/tcp_cubic.c">tcp_cubic.c — beta 717/1024, HyStart</a>; <a href="https://github.com/gregkh/linux/blob/v7.3.6/net/ipv4/tcp_bbr.c">tcp_bbr.c (7.3.6) — the BBR model and state machine</a></li>
+<li><a href="https://man7.org/linux/man-pages/man7/tcp.7.html">tcp(7)</a> — TCP_INFO, TCP_CONGESTION, TCP_USER_TIMEOUT; <a href="https://man7.org/linux/man-pages/man8/ss.8.html">ss(8)</a> — <code>-i</code> internal TCP information; <a href="https://man7.org/linux/man-pages/man8/tc-netem.8.html">tc-netem(8)</a> — delay, rate and loss emulation; <a href="https://man7.org/linux/man-pages/man8/ip-route.8.html">ip-route(8)</a> — <code>initcwnd</code></li>
+<li><a href="https://www.kernel.org/">Linux Kernel Archives — stable 7.3.6 and longterm 6.18.65 on 30 November 2026</a></li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-22-tcp-connections-handshake-teardown-and-the-state-machine.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="index.html">Next: course index &rarr;</a></nav>
+<footer>LESSON 23 &middot; HOW TCP STAYS RELIABLE: RETRANSMISSION, FLOW &amp; CONGESTION CONTROL &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+  var SVGNS='http://www.w3.org/2000/svg';
+
+  /* FIG 2 — the lab's 4-second outage: RTO and backoff from TCP_INFO */
+  function tx(t){return 60+t*84;}
+  function marks(list){var g=_g('rt-marks');while(g.firstChild)g.removeChild(g.firstChild);
+    list.forEach(function(m){var r=document.createElementNS(SVGNS,'rect');
+      r.setAttribute('x',tx(m[0])-2);r.setAttribute('y',m[1]?44:48);r.setAttribute('width',4);r.setAttribute('height',m[1]?20:14);
+      r.setAttribute('fill',m[1]?'#B0532F':'#1F4E79');g.appendChild(r);});}
+  var BASE=[[0.2,0],[0.4,0],[0.6,0],[0.8,0],[1.0,0]];
+  makeStepper(_g('fig-rto'), [
+    {text:'A CUBIC transfer is running: cwnd 260 segments, a round trip of 148 ms through the router\'s queue, and an RTO of 350 ms.', dark:0, m:BASE,
+     st:'node-g', s1:'Open · sending', s2:'ACKs arriving every few ms', i1:'cwnd 260  ssthresh 228  rtt 148.1 ms', i2:'rto 350 ms  backoff 0  retrans 0',
+     t:'Before: the timer is armed but never fires', a:'RTO = SRTT + 4 × RTTVAR, from RFC 6298; Linux floors it at 200 ms, caps it at 120 s.', b:'Every ACK that acknowledges new data restarts the timer, so while ACKs flow it never expires.', c:'', lab:'t= 1.51s cwnd  260 ssthresh  228     Open rtt  148.1 ms rto   350 ms backoff 0', n4:'', n5:''},
+    {text:'At about 1.1 s the router starts dropping everything. Data and ACKs vanish; the sender cannot tell and keeps waiting.', dark:1, m:BASE,
+     st:'node-a', s1:'Open · waiting', s2:'no ACKs: no gap to detect', i1:'cwnd 260  (data in flight, unacknowledged)', i2:'rto 350 ms  backoff 0',
+     t:'The path goes dark', a:'RACK and SACK need acknowledgements to detect loss. With none arriving, only the timer is left.', b:'Nothing at all is sent until it expires.', c:'', lab:'nft add rule inet lab blackhole drop      # on the router', n4:'', n5:''},
+    {text:'At 1.59 s the RTO expires. The sender resends the oldest unacknowledged segment, drops cwnd to 1 and ssthresh to 182, and doubles the RTO to 700 ms.', dark:1, m:BASE.concat([[1.59,1]]),
+     st:'node-r', s1:'Loss · first timeout', s2:'cwnd 1, backoff 1', i1:'cwnd 1  ssthresh 182  (0.7 × 260: CUBIC)', i2:'rto 700 ms  backoff 1  retrans 1',
+     t:'First timeout: retransmit, collapse, back off', a:'A timeout means the window\'s worth of data may all be gone, so cwnd restarts at one segment.', b:'ssthresh remembers 70% of the old window; slow start will race back up to it later.', c:'', lab:'↓t= 1.59s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto   700 ms backoff 1 retrans 1', n4:'', n5:''},
+    {text:'No answer. At about 2.3 s it tries again and doubles to 1,400 ms; at about 3.7 s again, doubling to 2,800 ms.', dark:1, m:BASE.concat([[1.59,1],[2.29,1],[3.69,1]]),
+     st:'node-r', s1:'Loss · backing off', s2:'1 segment per attempt', i1:'cwnd 1  ssthresh 182', i2:'rto 1400 → 2800 ms  backoff 2 → 3  retrans 3',
+     t:'Exponential backoff', a:'Each unanswered attempt doubles the next wait: 0.35, 0.7, 1.4, 2.8 s.', b:'It keeps a sender from flooding a path that cannot deliver anything.', c:'One segment per attempt: the cost of probing a dead path is tiny.', lab:'t= 3.75s cwnd    1 ssthresh  182     Loss rtt  148.1 ms rto  2800 ms backoff 3 retrans 3', n4:'', n5:''},
+    {text:'About four seconds after it failed, the path works again. The sender does not know, and its next attempt is not due until about 6.5 s.', dark:2, m:BASE.concat([[1.59,1],[2.29,1],[3.69,1]]),
+     st:'node-a', s1:'Loss · timer running', s2:'path fine, nobody sending', i1:'cwnd 1  ssthresh 182', i2:'rto 2800 ms  backoff 3',
+     t:'The cost of backoff: dead time after the outage', a:'Nothing tells a TCP sender that a path has recovered; only its own next attempt can find out.', b:'Here that meant about a second of silence on a working path.', c:'Longer outages mean longer waits: the next would have been 5.6 s, then 11.2 s.', lab:'nft flush chain inet lab blackhole      # on the router, 4 s later', n4:'', n5:''},
+    {text:'At 6.67 s the retransmission gets through. Acknowledgements return, Linux undoes the cut, and the transfer resumes with cwnd 317.', dark:2, m:BASE.concat([[1.59,1],[2.29,1],[3.69,1],[6.55,1],[6.7,0],[6.8,0],[6.9,0]]),
+     st:'node-g', s1:'Open · resumed', s2:'reduction undone', i1:'cwnd 317  ssthresh 228  rtt 839.7 ms', i2:'rto 6375 ms  backoff 0  retrans 4',
+     t:'Recovery, and an undo', a:'The returning ACKs showed much of the in-flight data had arrived, so Linux restored a larger window.', b:'One RTT sample spanned the outage, 840 ms, and inflated the RTO to 6.4 s.', c:'Data flows again at once; the timer\'s estimate takes longer to heal.', lab:'↓t= 6.67s cwnd  317 ssthresh  228     Open rtt  839.7 ms rto  6375 ms backoff 0 retrans 4', n4:'', n5:''},
+    {text:'As normal samples arrive, the RTO decays back: 5.5 s at 7.0 s, 1.0 s at 8.0 s, 0.53 s at 8.75 s.', dark:2, m:BASE.concat([[1.59,1],[2.29,1],[3.69,1],[6.55,1],[6.7,0],[6.8,0],[6.9,0]]),
+     st:'node-g', s1:'Open', s2:'RTO estimate healing', i1:'cwnd 222 → 282  rtt 131.7 → 168.0 ms', i2:'rto 5506 → 1045 → 532 ms',
+     t:'A stale estimate heals over a few round trips', a:'SRTT and RTTVAR are moving averages, so one huge sample lingers for a while.', b:'A second outage in that window would have waited far longer for its first retry.', c:'', lab:'t= 8.75s cwnd  282 ssthresh  221     Open rtt  168.0 ms rto   532 ms backoff 0', n4:'', n5:''},
+    {text:'Contrast: with isolated losses and ACKs still flowing, no timer is needed. The random-loss runs repaired every drop with RACK and SACK.', dark:0, m:[[0.2,0],[0.4,0],[0.5,1],[0.6,0],[0.8,0],[1.0,0],[1.2,1],[1.4,0]],
+     st:'node-g', s1:'Recovery, not Loss', s2:'repair within about an RTT', i1:'retransmitted = dropped by the router', i2:'21/21 · 29/29 · 26/26 · 22/22',
+     t:'Timeouts are the exception, and the expensive one', a:'Fast recovery keeps cwnd at 50% or 70% and retransmits within a round trip.', b:'A timeout costs at least 200 ms, a cwnd of 1, and doubling waits if it repeats.', c:'Tail losses get a probe (TLP) instead of a timeout, about two RTTs after the last send.', lab:'-- reno, run 1: the router dropped 21 packets … 21 segments retransmitted', n4:'', n5:''}
+  ], function(index, s){
+    marks(s.m);
+    _g('rt-dark').style.opacity=s.dark?'1':'.25';
+    _g('rt-darkt').textContent=s.dark===1?'router drops every packet':(s.dark===2?'path restored (about 4 s later)':'');
+    _g('rt-st').setAttribute('class',s.st); _g('rt-s1').textContent=s.s1; _g('rt-s2').textContent=s.s2;
+    _g('rt-i1').textContent=s.i1; _g('rt-i2').textContent=s.i2;
+    _g('rt-t').textContent=s.t; _g('rt-1').textContent=s.a; _g('rt-2').textContent=s.b; _g('rt-3').textContent=s.c;
+    _g('rt-lab').textContent=s.lab; _g('rt-4').textContent=s.n4; _g('rt-5').textContent=s.n5;
+  });
+
+  /* FIG 4 — congestion windows from the lab's traces */
+  function pts(list, ymax){return list.map(function(p){var x=70+p[0]*77.33, y=232-Math.min(p[1],ymax)/ymax*192;
+    return x.toFixed(1)+','+y.toFixed(1);}).join(' ');}
+  var SS=[[0,10],[0.11,10],[0.21,20],[0.31,40],[0.41,80],[0.50,160],[0.61,320],[0.70,640],[0.80,1280],[0.91,2280]];
+  var SS2=SS.concat([[0.97,1596],[1.11,1010],[1.21,1596],[1.30,649]]);
+  var RENO=[[0.01,10],[0.5,84],[0.86,535],[1.01,279],[1.51,280],[2.01,283],[2.06,278],[2.51,144],[3.0,149],[3.51,153],[4.0,158],[4.5,163],[5.01,167],[5.51,172],[6.02,176],[6.5,180],[7.0,185]];
+  var CUBIC=[[0,10],[0.49,136],[0.51,137],[1.0,166],[1.5,207],[2.01,249],[2.51,291],[2.62,292],[3.0,212],[3.5,232],[4.0,248],[4.51,262],[5.01,272],[5.51,281],[5.86,281],[6.0,210],[6.51,210]];
+  var RLOSS=[[0,10],[0.56,201],[0.57,104],[0.81,98],[0.82,52]], CLOSS=[[0,10],[0.52,73],[0.53,53],[0.71,49],[0.72,37]];
+  makeStepper(_g('fig-cwnd'), [
+    {text:'Slow start on a path with no added loss: cwnd starts at 10 segments and doubles every round trip, about every 0.1 s.', l1:SS, l2:[], ymax:2400, bdp:0,
+     title:'Experiment 2 · CUBIC · slow start', k1:'cwnd', k2:'',
+     t:'Slow start: ×2 per round trip', a:'Each ACKed segment adds one to cwnd, so a full window of ACKs doubles it: 10, 20, 40, 80, 160 …', b:'"Slow" only compared with sending everything at once: it reaches 2,280 segments in 0.9 s.', c:'', lab:'t= 0.50s cwnd  160 … t= 0.80s cwnd 1280 … t= 0.91s cwnd 2280', lab2:''},
+    {text:'The last doubling overshot the router\'s 1000-packet queue. Hundreds of segments were dropped at once, and CUBIC cut to 0.7 of the window.', l1:SS2, l2:[], ymax:2400, bdp:0,
+     title:'Experiment 2 · slow start overshoot', k1:'cwnd', k2:'',
+     t:'Slow start ends in a burst of loss', a:'Doubling per round trip means the final round sends twice what the path can hold.', b:'The 8 MB transfer still averaged 45 Mbit/s, after 1,290 retransmissions.', c:'', lab:'↓t= 0.97s cwnd 1596 ssthresh 1596 Recovery … retrans 280', lab2:'sent 8.0 MB in 1.41 s = 45.4 Mbit/s, 1290 segments retransmitted'},
+    {text:'Reno through a 20 Mbit/s bottleneck: slow start overshoots to 535, loses 276 segments, then halves to 279 and later to 142, growing by about one segment per RTT.', l1:RENO, l2:[], ymax:600, bdp:172,
+     title:'Experiment 3 · Reno · 20 Mbit/s bottleneck', k1:'Reno cwnd', k2:'',
+     t:'Reno: halve on loss, add one per round trip', a:'Additive increase, multiplicative decrease: β = 0.5, then +1 segment per RTT.', b:'At 142 it sat below the path\'s 172-segment BDP, so the link was briefly underused.', c:'', lab:'↓t= 2.06s cwnd  278 ssthresh  142 Recovery …', lab2:'sent 15.0 MB in 7.32 s = 16.4 Mbit/s, 276 segments retransmitted … median 0.53'},
+    {text:'CUBIC on the same bottleneck: HyStart leaves slow start at 136 segments before any loss; the window climbs to 292, is cut to 208 (×0.7), and flattens near 280.', l1:CUBIC, l2:RENO, ymax:600, bdp:172,
+     title:'Experiment 3 · CUBIC (blue) against Reno (amber)', k1:'CUBIC cwnd', k2:'Reno cwnd',
+     t:'CUBIC: cut to 70%, regrow along a curve', a:'HyStart watches RTT and leaves slow start when delay rises: 17 drops instead of 276.', b:'After a cut, growth is fast far from the old maximum and flat near it.', c:'', lab:'↓t= 0.49s cwnd  136 ssthresh  136     Open … retrans 0', lab2:'↓t= 2.62s cwnd  292 ssthresh  208 Recovery …   (208 / 292 = 0.71)'},
+    {text:'Holding ~280 segments against a 172-segment BDP gave CUBIC slightly more throughput, and a fuller queue: its RTT rose from 105 to 173 ms.', l1:CUBIC, l2:RENO, ymax:600, bdp:172,
+     title:'Experiment 3 · throughput against delay', k1:'CUBIC 17.5 Mbit/s', k2:'Reno 16.4 Mbit/s',
+     t:'More in flight than the BDP only fills the queue', a:'Above the BDP line, extra segments wait in the router\'s buffer: bufferbloat.', b:'Loss-based algorithms keep growing until that buffer overflows.', c:'', lab:'t= 2.62s … rtt 172.9 ms   (CUBIC, queue nearly full)', lab2:'sent 15.0 MB in 6.85 s = 17.5 Mbit/s, 17 segments retransmitted'},
+    {text:'Now 1% random loss with no bottleneck. Both algorithms are cut again and again and average about 15 segments in flight.', l1:CLOSS, l2:RLOSS, ymax:300, bdp:0,
+     title:'Experiment 4 · 1% random loss, first second', k1:'CUBIC', k2:'Reno',
+     t:'Random loss looks like congestion', a:'Every loss cuts the window, so cwnd never grows: 1.5–1.7 Mbit/s on a path that carried 45.', b:'1.6 Mbit/s × 105 ms ≈ 15 segments in flight on average. Reno estimate: 1.41 Mbit/s.', c:'Cuts measured: Reno 0.50, 0.50; CUBIC 0.67, 0.68.', lab:'-- reno, run 1: … 1.7 Mbit/s, 21 segments retransmitted, 19 cuts, median 0.50', lab2:'-- cubic, run 1: … 1.5 Mbit/s, 29 segments retransmitted, 21 cuts, median 0.67'},
+    {text:'BBR, not measurable on the lab\'s kernel, replaces the loss response with a model: bottleneck bandwidth and minimum RTT, paced sending, about two BDPs in flight.', l1:[], l2:[], ymax:600, bdp:172,
+     title:'BBR · from the 7.3.6 source and the IETF draft', k1:'', k2:'',
+     t:'BBR: model the path instead of reacting to loss', a:'bandwidth = max delivery rate over ~10 RTTs; min_rtt = min RTT over 10 s.', b:'Pace at gain × bandwidth (1.25 probing, 0.75 draining); cwnd = 2 × bandwidth × min_rtt.', c:'Mainline Linux ships the original BBR; BBRv3 is draft-ietf-ccwg-bbr-07.', lab:'net.ipv4.tcp_available_congestion_control = reno cubic', lab2:'(the lab kernel was built without tcp_bbr)'},
+    {text:'Summary: slow start learns the path quickly and overshoots; loss-based avoidance saw-tooths below the loss point; how deep the cut is and how fast the regrowth decides throughput.', l1:CUBIC, l2:RENO, ymax:600, bdp:172,
+     title:'What the window is doing, in one picture', k1:'CUBIC', k2:'Reno',
+     t:'Three phases to recognise in any trace', a:'Doubling per RTT: slow start. Sawtooth: congestion avoidance after loss.', b:'cwnd 1 with growing RTO and backoff: timeouts (FIG. 2).', c:'Read them live with ss -ti or TCP_INFO: cwnd, ssthresh, retrans, rtt.', lab:'', lab2:''}
+  ], function(index, s){
+    _g('cc-title').textContent=s.title;
+    _g('cc-l1').setAttribute('points',pts(s.l1,s.ymax)); _g('cc-l2').setAttribute('points',pts(s.l2,s.ymax));
+    _g('cc-ymax').textContent=s.ymax; _g('cc-ymid').textContent=s.ymax/2;
+    if(s.bdp){var y=232-s.bdp/s.ymax*192; _g('cc-bdp').setAttribute('d','M70 '+y.toFixed(1)+' H650'); _g('cc-bdp').style.opacity='1';
+      _g('cc-bdpt').setAttribute('y',(y-4).toFixed(1)); _g('cc-bdpt').textContent='BDP 172';}
+    else{_g('cc-bdp').style.opacity='0'; _g('cc-bdpt').textContent='';}
+    _g('cc-k1').textContent=s.k1?('— '+s.k1):''; _g('cc-k2').textContent=s.k2?('— '+s.k2):'';
+    _g('cc-t').textContent=s.t; _g('cc-1').textContent=s.a; _g('cc-2').textContent=s.b; _g('cc-3').textContent=s.c;
+    _g('cc-lab').textContent=s.lab; _g('cc-lab2').textContent=s.lab2;
+  });
+</script></body></html>
