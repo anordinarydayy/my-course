@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Build 24 — Tuning &amp; Debugging TCP in Production (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 6</div>
+<div class="brandtitle">Build: Tuning &amp; Debugging TCP in Production</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>Four tickets, one transport</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>Symptom, mechanism, proof</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>Nagle meets delayed ACK ▸</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>Peers that vanish</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>Backlog and SO_REUSEPORT ▸</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>Ports and TIME-WAIT</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>Build: five failures, measured</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">24</span><span>Build &middot; Phase 6 &middot; OS &amp; Networking</span></div>
+<h1>Build: Tuning &amp; Debugging TCP in Production</h1><p class="lede">TCP's defaults are sensible for the workloads they were designed around and wrong for some of yours. This chapter reproduces five production failures that come from defaults doing their jobs: a 40&nbsp;ms stall from Nagle's algorithm meeting delayed acknowledgements, connections to a dead host that hang for minutes, clients that connect and then wait forever because the accept queue overflowed, one stuck worker behind <code>SO_REUSEPORT</code>, and a client that runs out of ephemeral ports. Each comes with the counter or capture that proves it and the fix to try first.</p><div class="disclaimer"><strong>Original study chapter &middot; Build.</strong> Protocol behaviour follows RFC&nbsp;9293 (TCP), RFC&nbsp;1122 (delayed ACKs and keep-alives), RFC&nbsp;896 (Nagle's algorithm), RFC&nbsp;4987 (SYN cookies) and RFC&nbsp;7323 (timestamps). Kernel behaviour targets <strong>Linux 7.3.7 stable</strong> and <strong>6.18 LTS</strong> (6.18.66), checked on 1 December 2026 against kernel.org, the <code>ip-sysctl</code> documentation, the man pages (man-pages 6.19) and the 6.18.66 source: the delayed-ACK and keep-alive constants in <code>include/net/tcp.h</code>, the listen-queue checks in <code>tcp_input.c</code> and <code>inet_connection_sock.h</code>, and <code>tcp_tw_reuse_delay</code> in <code>tcp_ipv4.c</code>. The lab runs Python 3.13 in Debian 13 containers on one Docker network under Docker Desktop's <code>6.10.14-linuxkit</code> kernel, which predates <code>tcp_tw_reuse_delay</code>; the chapter says where that matters. Every number comes from one run of the &sect;06 script. Contains <strong>five original SVG figures, two interactive</strong>. L21 covers the socket calls and the 4-tuple, L22 the handshake, the listen queues and TIME-WAIT, L23 retransmission and congestion control, L20 NAT idle timeouts, and L26 connection pools.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>Four tickets, one transport layer</h2>
+<p>A platform team's queue holds four tickets in the same week. A new internal client takes 42&nbsp;ms per call to a service that answers in microseconds. After a database host lost power, the workers that held connections to it hung for many minutes instead of failing over. During a deploy, a burst of clients reported &ldquo;connected&rdquo; and then waited until their own timeouts fired. And a nightly batch job died with <code>connect: Cannot assign requested address</code> although the target was healthy.</p>
+<p>None of these is a bug in TCP. Each is a default doing what it was designed to do on a workload it was not designed for, and each leaves a precise trace. The lab reproduces all of them: two small writes per request cost a 42.7&nbsp;ms median against 0.02&nbsp;ms with <code>TCP_NODELAY</code>; an idle connection to a vanished peer showed no error after 12&nbsp;s, while keep-alive found it dead in 4.1&nbsp;s; with a backlog of 8, 266 of 300 clients completed <code>connect()</code> and were never answered; and a client with 500 ephemeral ports failed on its 500th short connection.</p>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>Nagle assumes small writes can wait for an acknowledgement; delayed ACKs assume a reply is coming soon; keep-alive assumes two hours of silence is fine; the backlog assumes accept keeps up; TIME-WAIT assumes ports are plentiful. When a workload breaks an assumption, name the mechanism, prove it with a counter or a capture, and change the application's pattern first. Change a sysctl last, and only the one the evidence points to.</strong></p></div>
+<p>The chapter starts with a map from symptoms to mechanisms and the evidence that separates them, then takes the failures one at a time. How connections open and close was L22, and how loss and congestion are handled was L23; this chapter assumes both.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The map</div><h2>Symptom, mechanism, proof, first fix</h2>
+<figure><div class="blueprint"><svg viewBox="0 0 680 400" role="img" aria-label="Static diagnostic map with five rows: requests that take about 40 ms are Nagle holding a second write while the peer delays its ACK, proved by a 40 ms gap in tcpdump, fixed by one write per message or TCP_NODELAY; hangs after a peer dies are an idle connection with nothing to time out or retransmissions backing off, proved by ss timers and backoff, fixed with keepalive and TCP_USER_TIMEOUT; slow or hanging connects are a full accept queue, proved by ss -ltn and ListenOverflows, fixed by accepting faster and a larger backlog; a share of timeouts behind one worker is SO_REUSEPORT hashing to a stuck socket, proved by one listener's Recv-Q, fixed by health checks or a shared listener; EADDRNOTAVAIL is ephemeral ports held in TIME-WAIT, proved by counting TIME-WAIT sockets per destination, fixed by connection reuse">
+<g class="lbl-xs"><text x="20" y="18">SYMPTOM</text><text x="170" y="18">MECHANISM</text><text x="344" y="18">PROOF</text><text x="510" y="18">FIRST FIX</text></g>
+<g class="lbl-xs">
+<rect class="node-b" x="16" y="26" width="648" height="66" rx="7"/>
+<text x="26" y="44">small requests take</text><text x="26" y="58">~40 ms, every time</text><text x="26" y="78" class="t-blue">§02</text>
+<text x="170" y="44">Nagle holds the second</text><text x="170" y="58">write; the peer delays</text><text x="170" y="72">its ACK (40 ms min)</text>
+<text x="344" y="44">tcpdump: a ~40 ms gap,</text><text x="344" y="58">a bare ACK, then the</text><text x="344" y="72">held segment</text>
+<text x="510" y="44">one write per message;</text><text x="510" y="58">TCP_NODELAY</text>
+<rect class="node-a" x="16" y="98" width="648" height="66" rx="7"/>
+<text x="26" y="116">calls to a dead host</text><text x="26" y="130">hang for minutes</text><text x="26" y="150" class="t-blue">§03</text>
+<text x="170" y="116">idle: nothing to time out;</text><text x="170" y="130">sending: RTO backoff,</text><text x="170" y="144">~15 min of retries</text>
+<text x="344" y="116">ss -tnoi: no timer, or</text><text x="344" y="130">timer:(on,…) backoff:N</text>
+<text x="510" y="116">keep-alive below every</text><text x="510" y="130">idle timeout on the path;</text><text x="510" y="144">TCP_USER_TIMEOUT</text>
+<rect class="node-r" x="16" y="170" width="648" height="66" rx="7"/>
+<text x="26" y="188">connect takes 1 s, or</text><text x="26" y="202">connects, then hangs</text><text x="26" y="222" class="t-blue">§04</text>
+<text x="170" y="188">accept queue full: SYNs</text><text x="170" y="202">and final ACKs dropped;</text><text x="170" y="216">SYN cookies forget</text>
+<text x="344" y="188">ss -ltn: Recv-Q at</text><text x="344" y="202">Send-Q; nstat: Listen-</text><text x="344" y="216">Overflows, SyncookiesSent</text>
+<text x="510" y="188">accept faster; then a</text><text x="510" y="202">backlog sized for bursts,</text><text x="510" y="216">within somaxconn</text>
+<rect class="node-v" x="16" y="242" width="648" height="66" rx="7"/>
+<text x="26" y="260">a fixed share of</text><text x="26" y="274">requests time out</text><text x="26" y="294" class="t-blue">§04</text>
+<text x="170" y="260">SO_REUSEPORT hashes</text><text x="170" y="274">new connections to a</text><text x="170" y="288">stuck worker's socket</text>
+<text x="344" y="260">ss -ltn: one of several</text><text x="344" y="274">listeners on the port</text><text x="344" y="288">has a full Recv-Q</text>
+<text x="510" y="260">health-check workers;</text><text x="510" y="274">or one shared listener</text>
+<rect class="node-g" x="16" y="314" width="648" height="66" rx="7"/>
+<text x="26" y="332">connect: EADDRNOTAVAIL</text><text x="26" y="346">to one destination</text><text x="26" y="366" class="t-blue">§05</text>
+<text x="170" y="332">ephemeral ports to that</text><text x="170" y="346">address and port held</text><text x="170" y="360">in TIME-WAIT for 60 s</text>
+<text x="344" y="332">ss -tan state time-wait,</text><text x="344" y="346">counted by destination</text>
+<text x="510" y="332">reuse connections;</text><text x="510" y="346">let the server close</text><text x="510" y="360">first; tcp_tw_reuse</text>
+</g></svg></div><figcaption>FIG. 1 — five symptoms, five mechanisms: the evidence column is what lets you tell them apart before changing anything.</figcaption></figure>
+<p>Two tools carry most of the proof. <code>ss -tnoi</code> prints, for every connection, the kernel's view of it: <code>rtt</code> and <code>rto</code>, <code>cwnd</code>, <code>retrans:</code><em>now</em><code>/</code><em>total</em>, <code>unacked</code>, how long ago data was last sent, received and acknowledged (<code>lastsnd</code>, <code>lastrcv</code>, <code>lastack</code>), the pending timer (<code>timer:(on|keepalive|timewait,…)</code>), and which side has been limiting it (<code>rwnd_limited</code>, <code>sndbuf_limited</code>, <code>app_limited</code>). <code>nstat</code> prints the network namespace's counters, which explain events no socket survives to show: <code>TcpExtListenOverflows</code>, <code>TcpExtSyncookiesSent</code>, <code>TcpRetransSegs</code>, <code>TcpExtTCPAbortOnTimeout</code>. Packet captures settle anything timing-related, because they show what was on the wire and when.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;What would you put on a TCP dashboard for a service?&rdquo; Per host: retransmitted segments per second, listen overflows and drops, SYN cookies sent, connections by state (especially <code>TIME-WAIT</code> towards each dependency and <code>CLOSE-WAIT</code>, which L22 showed is always your own leak), and timeouts. Per dependency, from the client: connect latency and errors by kind (refused, timed out, reset, <code>EADDRNOTAVAIL</code>). These are cheap to collect, and each maps to one row of FIG.&nbsp;1.</p></div></section>
+
+<section id="s2"><div class="steptag"><b>02</b> Latency</div><h2>Nagle's algorithm meets the delayed ACK ▸</h2>
+<p>Two old, reasonable optimisations collide here. <strong>Nagle's algorithm</strong> (RFC&nbsp;896) reduces tiny packets: while a small segment is unacknowledged, a sender holds further small writes and sends them together when the acknowledgement arrives. <strong>Delayed acknowledgement</strong> (RFC&nbsp;1122) reduces pure ACKs: a receiver waits briefly, hoping to piggyback the ACK on a reply. RFC&nbsp;1122 allows up to 500&nbsp;ms; Linux's delay starts at 40&nbsp;ms and is capped at 200&nbsp;ms (<code>TCP_DELACK_MIN</code> and <code>TCP_DELACK_MAX</code>). A client that sends a request as two writes and then waits for the answer creates a deadlock that only the timer breaks: its second write waits for an ACK, and the server, which will not reply until it has the whole request, waits to send that ACK.</p>
+<figure><div class="blueprint stepper" id="fig-nagle"><svg viewBox="0 0 680 470" role="img" aria-label="Interactive ladder diagram of the lab's second request: the client sends a 20-byte header at once; its 200-byte body is held by Nagle's algorithm because the header is unacknowledged; the server's kernel delays its ACK because no reply is ready; after 41.6 ms the delayed-ACK timer fires and the ACK goes out; the body follows immediately and the server answers; with TCP_NODELAY or a single write the round trip took 0.02 or 0.01 ms; the first request was fast because Linux acknowledges promptly at the start of a connection">
+<text class="lbl" x="150" y="22" text-anchor="middle">client</text><text class="lbl" x="530" y="22" text-anchor="middle">server</text>
+<g stroke="#5A574E" stroke-width="1.3"><line x1="150" y1="30" x2="150" y2="282"/><line x1="530" y1="30" x2="530" y2="282"/></g>
+<path id="ng-0" class="flow" d="M152 48 L526 72" marker-end="url(#arrow)" style="opacity:0"/><text id="ng-0t" class="lbl-xs" x="338" y="52" text-anchor="middle" style="opacity:0">header · seq 221:241 · 20 B</text>
+<rect id="ng-held" x="24" y="76" width="118" height="40" rx="6" class="node-a" style="opacity:0"/><text id="ng-heldt" class="lbl-xs" x="32" y="92" style="opacity:0">body 200 B: held</text><text id="ng-heldt2" class="lbl-xs" x="32" y="106" style="opacity:0">by Nagle</text>
+<rect id="ng-timer" x="538" y="76" width="130" height="40" rx="6" class="node-v" style="opacity:0"/><text id="ng-timert" class="lbl-xs" x="546" y="92" style="opacity:0">delayed-ACK timer</text><text id="ng-timert2" class="lbl-xs" x="546" y="106" style="opacity:0">≥ 40 ms, no reply yet</text>
+<path id="ng-gap" class="flow-r" d="M540 124 V176" style="opacity:0"/><text id="ng-gapt" class="lbl-xs t-rust" x="548" y="156" style="opacity:0">41.6 ms</text>
+<path id="ng-1" class="flow-g" d="M528 180 L154 204" marker-end="url(#arrow-g)" style="opacity:0"/><text id="ng-1t" class="lbl-xs" x="338" y="184" text-anchor="middle" style="opacity:0">ACK 241 · bare, nothing to piggyback on</text>
+<path id="ng-2" class="flow" d="M152 210 L526 234" marker-end="url(#arrow)" style="opacity:0"/><text id="ng-2t" class="lbl-xs" x="338" y="214" text-anchor="middle" style="opacity:0">body · seq 241:441 · 200 B, released</text>
+<path id="ng-3" class="flow-g" d="M528 240 L154 264" marker-end="url(#arrow-g)" style="opacity:0"/><text id="ng-3t" class="lbl-xs" x="338" y="244" text-anchor="middle" style="opacity:0">answer · 100 B</text>
+<rect x="20" y="294" width="640" height="166" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="ng-t" class="lbl" x="36" y="320"></text>
+<text id="ng-a" class="lbl-sm" x="36" y="346"></text>
+<text id="ng-b" class="lbl-sm" x="36" y="368"></text>
+<text id="ng-c" class="lbl-sm" x="36" y="390"></text>
+<text class="lbl-xs" x="36" y="420">FROM THE LAB</text>
+<text id="ng-lab" class="wire-mono t-blue" x="36" y="442"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 2 — interactive: each side waits for the other, politely, until the delayed-ACK timer gives up; the fix is to stop splitting one message into two writes.</figcaption></figure>
+<div class="tradeoff"><table><thead><tr><th>Fix</th><th>What it changes</th><th>Lab (200 requests)</th><th>Use when</th></tr></thead><tbody>
+<tr><td>Do nothing</td><td>Header sent; body waits for an ACK the server delays</td><td>median 42.72&nbsp;ms, 199 of 200 over 30&nbsp;ms</td><td>Never for request&ndash;response traffic</td></tr>
+<tr><td>One write per message</td><td>Build the message in a buffer, or use <code>writev</code>/<code>sendmsg</code> with several buffers</td><td>median 0.01&nbsp;ms</td><td>Always: fewer system calls and packets too</td></tr>
+<tr><td><code>TCP_NODELAY</code></td><td>Turns Nagle off: every write is sent at once</td><td>median 0.02&nbsp;ms</td><td>Latency-sensitive protocols; Go sets it by default, many RPC libraries too</td></tr>
+<tr><td><code>TCP_CORK</code> or <code>MSG_MORE</code></td><td>Holds partial segments until uncorked (at most 200&nbsp;ms), then sends them together</td><td>not measured</td><td>Assembling a header plus <code>sendfile</code> body</td></tr>
+<tr><td><code>TCP_QUICKACK</code> on the receiver</td><td>Sends ACKs immediately, but only until the kernel decides otherwise</td><td>not measured</td><td>When you control only the server; must be set repeatedly</td></tr>
+</tbody></table></div>
+<p>The capture also shows why the bug hides in tests that make one request per connection: the first request went through in about 80&nbsp;&micro;s on the wire, because Linux acknowledges promptly at the start of a connection (its quick-ack mode) and only settles into delaying ACKs once traffic looks interactive. Every request after the first paid the 40&nbsp;ms.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;So should every socket set <code>TCP_NODELAY</code>?&rdquo; For request&ndash;response protocols, usually yes, and Go's <code>net</code> package does by default. But <code>TCP_NODELAY</code> with many tiny writes sends many tiny packets, each with 40 or more bytes of headers and its own system call. The better habit is to assemble each message and write it once; then Nagle rarely matters either way, and bulk streams keep the batching Nagle was designed for.</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> Failure detection</div><h2>Peers that vanish: keep-alive and <code>TCP_USER_TIMEOUT</code></h2>
+<p>When a host loses power, its connections do not close: no FIN or RST is ever sent. What the other end notices depends on what it is doing. An <strong>idle</strong> connection has nothing in flight, so nothing can time out; it stays <code>ESTABLISHED</code> indefinitely, and a program blocked in <code>recv()</code> waits indefinitely. A connection that is <strong>sending</strong> retransmits with exponential backoff (L23) and gives up only after <code>tcp_retries2</code> = 15 retransmissions, at least 924.6&nbsp;seconds by the kernel's documentation. The lab made a server vanish by dropping every packet sent to it, and measured four clients.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 340" role="img" aria-label="Static timelines of the lab's vanished-server experiment over 12 seconds: an idle connection without keep-alive showed no error after 12 s and would stay established forever; a connection with keep-alive after 2 s idle, probing every second three times, failed with ETIMEDOUT after 4.1 s; a connection with unacknowledged data and default settings was retransmitting with backoff 3 at 3 s and had no error at 12 s, about 15 minutes by default; the same with TCP_USER_TIMEOUT of 3000 ms failed with ETIMEDOUT after 3.4 s; below, the Linux defaults: keep-alive after 7,200 s, then 9 probes 75 s apart, 2 h 11 min 15 s in total">
+<text class="lbl-xs" x="20" y="18">SECONDS AFTER THE SERVER VANISHED (from the client's recv(); §06, experiment 2)</text>
+<g class="lbl-xs"><text x="190" y="38" text-anchor="middle">0</text><text x="300" y="38" text-anchor="middle">3</text><text x="410" y="38" text-anchor="middle">6</text><text x="520" y="38" text-anchor="middle">9</text><text x="630" y="38" text-anchor="middle">12 s</text></g>
+<line x1="190" y1="44" x2="630" y2="44" stroke="#5A574E" stroke-width="1.2"/>
+<text class="lbl-sm" x="20" y="72">idle, defaults</text>
+<line x1="190" y1="68" x2="630" y2="68" stroke="#4A7BA6" stroke-width="3"/><text class="lbl-xs" x="420" y="86" text-anchor="middle">no error at 12 s; no timer at all (ss: ESTAB, no timer)</text>
+<text class="lbl-sm" x="20" y="122">keep-alive 2/1/3</text>
+<line x1="190" y1="118" x2="340" y2="118" stroke="#69B34C" stroke-width="3"/>
+<g fill="#6E59A5"><circle cx="227" cy="118" r="4"/><circle cx="264" cy="118" r="4"/><circle cx="301" cy="118" r="4"/></g>
+<text class="lbl-xs t-violet" x="227" y="108" text-anchor="middle">probe</text><text class="lbl-xs t-rust" x="346" y="122">✗ ETIMEDOUT after 4.1 s</text>
+<text class="lbl-sm" x="20" y="172">sending, defaults</text>
+<line x1="190" y1="168" x2="630" y2="168" stroke="#C98A2B" stroke-width="3"/>
+<g fill="#B0532F"><rect x="196" y="161" width="3" height="14"/><rect x="211" y="161" width="3" height="14"/><rect x="240" y="161" width="3" height="14"/><rect x="299" y="161" width="3" height="14"/><rect x="416" y="161" width="3" height="14"/></g>
+<text class="lbl-xs" x="420" y="190" text-anchor="middle">retransmitting, backoff 3 at +3 s; no error at 12 s; ~15 min by default</text>
+<text class="lbl-sm" x="20" y="222">sending, USER_TIMEOUT 3 s</text>
+<line x1="190" y1="218" x2="315" y2="218" stroke="#C98A2B" stroke-width="3"/>
+<g fill="#B0532F"><rect x="196" y="211" width="3" height="14"/><rect x="211" y="211" width="3" height="14"/><rect x="240" y="211" width="3" height="14"/><rect x="299" y="211" width="3" height="14"/></g>
+<text class="lbl-xs t-rust" x="322" y="222">✗ ETIMEDOUT after 3.4 s</text>
+<rect x="20" y="246" width="640" height="86" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="266" class="t-rust">LINUX DEFAULTS, IF YOU ONLY SET SO_KEEPALIVE</text>
+<text x="34" y="284">tcp_keepalive_time 7200 s + tcp_keepalive_probes 9 × tcp_keepalive_intvl 75 s = 2 h 11 min 15 s</text>
+<text x="34" y="302">Per socket: TCP_KEEPIDLE, TCP_KEEPINTVL, TCP_KEEPCNT. RFC 1122: keep-alive is optional, default ≥ 2 h.</text>
+<text x="34" y="320">TCP_USER_TIMEOUT: max time data may stay unacknowledged; also overrides keep-alive's give-up time.</text></g>
+</svg></div><figcaption>FIG. 3 — an idle connection to a dead peer never fails on its own; keep-alive makes idleness testable, and TCP_USER_TIMEOUT bounds how long unacknowledged data may wait.</figcaption></figure>
+<p>Keep-alive has a second job that matters as much in the cloud: keeping middleboxes from forgetting a connection. NAT gateways, firewalls and load balancers drop state for flows that have been idle too long, after which the next packet is reset or silently dropped; L20 showed the 350-second idle timeout of AWS NAT gateways and its effect on pooled database connections. A keep-alive interval shorter than the smallest idle timeout on the path keeps the state alive and detects a dead peer within a bounded time. The defaults, two hours, do neither, which is why language runtimes set their own: Go's <code>net.Dialer</code> sends probes after 15&nbsp;seconds unless told otherwise.</p>
+<div class="vs"><div class="col"><h4>TCP keep-alive</h4><ul><li>Kernel probes after <em>idle</em> time; costs nothing while data flows.</li><li>Proves the peer's kernel is alive, not that the application is healthy.</li><li>Keeps NAT and load-balancer state fresh if set below their idle timeouts.</li><li>Lab: idle 2&nbsp;s, every 1&nbsp;s, 3 probes &rarr; <code>ETIMEDOUT</code> in 4.1&nbsp;s.</li></ul></div><div class="col"><h4>Application deadlines and heartbeats</h4><ul><li><code>TCP_USER_TIMEOUT</code> bounds unacknowledged data: 3.4&nbsp;s in the lab instead of about 15 minutes.</li><li>Request deadlines bound each call, whatever TCP is doing.</li><li>Protocol pings (HTTP/2 PING, gRPC keep-alive, database pings) prove the application answers.</li><li>Use them together: keep-alive for idle detection, deadlines for every call.</li></ul></div></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Why not just set a short read timeout instead of keep-alive?&rdquo; A read timeout tells you nothing arrived in time; it cannot tell a slow server from a dead one, and on a long-poll or streaming connection silence is normal. Keep-alive asks the peer's kernel directly and works while your code is not reading at all, for example on idle connections sitting in a pool. Both belong in production clients, with the pool also validating or expiring connections older than the shortest middlebox idle timeout.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> Accepting</div><h2>The accept queue under a burst, and <code>SO_REUSEPORT</code> ▸</h2>
+<p>L22 showed a listener with a full accept queue dropping SYNs. Production adds two twists that the lab measured. First, the listener's backlog also caps the half-open handshakes it will track; past that, Linux answers SYNs with <strong>SYN cookies</strong>, keeping no state at all, and a cookie connection whose final ACK meets a full accept queue is simply forgotten by the server while the client believes it is connected. Second, a bigger backlog converts drops into queueing, which is better, but does not make the application accept any faster. The lab's server accepted one connection every 20&nbsp;ms, 50 per second, and 300 clients arrived at once.</p>
+<figure><div class="blueprint stepper" id="fig-burst"><svg viewBox="0 0 680 470" role="img" aria-label="Interactive walk through a burst of 300 connections against a listener that accepts 50 per second: with backlog 8, the first handshakes fill the half-open queue and the kernel switches to SYN cookies, 270 of them; the accept queue fills with 8 connections; further SYNs and final ACKs are dropped, counted as 1,380 listen overflows; clients retransmit SYNs after one second, so 288 connects took over 0.9 s; clients whose cookie ACK was dropped believe they are connected but the server has no record, and 266 never got an answer within 5 s; with backlog 512 all 300 connect in about 10 ms, 241 wait in the queue, and answers arrive at the accept rate">
+<text id="bu-mode" class="lbl t-blue" x="20" y="22"></text>
+<rect class="node" x="20" y="36" width="150" height="120" rx="9"/><text class="lbl" x="95" y="58" text-anchor="middle">300 clients</text>
+<text id="bu-c1" class="lbl-xs" x="32" y="84"></text><text id="bu-c2" class="lbl-xs" x="32" y="102"></text><text id="bu-c3" class="lbl-xs" x="32" y="120"></text><text id="bu-c4" class="lbl-xs" x="32" y="138"></text>
+<path id="bu-syn" class="flow" d="M172 70 H226" marker-end="url(#arrow)"/><path id="bu-drop" class="flow-r" d="M172 124 H226" marker-end="url(#arrow-r)" style="opacity:0"/><text id="bu-dropt" class="lbl-xs t-rust" x="176" y="146" style="opacity:0">dropped</text>
+<rect x="230" y="36" width="430" height="120" rx="9" fill="#FDFBF6" stroke="#1F4E79" stroke-width="2"/>
+<text class="lbl-xs" x="244" y="54">LISTENING SOCKET · kernel</text>
+<text class="lbl-xs" x="244" y="76">half-open (SYN-RECV), about backlog</text><g id="bu-hq"></g><text id="bu-cookie" class="lbl-xs t-violet" x="520" y="92"></text>
+<text class="lbl-xs" x="244" y="114">accept queue, at most backlog + 1</text><g id="bu-aq"></g><text id="bu-aqn" class="lbl-xs" x="520" y="130"></text>
+<rect class="node-g" x="470" y="166" width="190" height="48" rx="8"/><text class="lbl-xs" x="482" y="186">application: accept()</text><text class="lbl-xs" x="482" y="204">one every 20 ms = 50/s</text>
+<path class="flow-g" d="M560 156 V164" marker-end="url(#arrow-g)"/>
+<text class="lbl-xs" x="20" y="186">COUNTERS (nstat, server)</text><text id="bu-n1" class="wire-mono" x="20" y="206"></text><text id="bu-n2" class="wire-mono" x="20" y="224"></text>
+<rect x="20" y="240" width="640" height="220" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="bu-t" class="lbl" x="36" y="266"></text>
+<text id="bu-1" class="lbl-sm" x="36" y="292"></text>
+<text id="bu-2" class="lbl-sm" x="36" y="314"></text>
+<text id="bu-3" class="lbl-sm" x="36" y="336"></text>
+<text class="lbl-xs" x="36" y="372">FROM THE LAB</text>
+<text id="bu-lab" class="wire-mono t-blue" x="36" y="394"></text>
+<text id="bu-lab2" class="wire-mono t-blue" x="36" y="414"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 4 — interactive: a small backlog turns a burst into dropped SYNs, one-second stalls and forgotten handshakes; a large one turns it into a queue that drains at the accept rate.</figcaption></figure>
+<p>The clients in the lab wait for the server to speak first, as MySQL and SMTP clients do, so a forgotten handshake is a hang until the client's own timeout. Raise the backlog to absorb the bursts you expect, remembering that <code>listen()</code> silently cuts it to <code>net.core.somaxconn</code> (4096 by default; the lab's <code>listen(65535)</code> showed <code>Send-Q 4096</code>), and then fix the accept rate: more workers, a faster accept loop, or less work before returning to <code>accept</code>.</p>
+<h3><code>SO_REUSEPORT</code>: one listener per worker</h3>
+<p>Multi-process servers can share one listening socket, every worker blocking in <code>accept</code> on it, or give each worker its own socket bound to the same port with <code>SO_REUSEPORT</code>. With separate sockets the kernel picks a listener for each new connection by hashing its 4-tuple, which avoids every worker contending for one queue. The hash knows nothing about whether that worker is healthy.</p>
+<div class="tradeoff"><table><thead><tr><th>Four workers, 200 connections</th><th>Served by workers 0 / 1 / 2 / 3</th><th>No answer within 0.5&nbsp;s</th></tr></thead><tbody>
+<tr><td>Shared listener</td><td>53 / 49 / 50 / 48</td><td>0</td></tr>
+<tr><td><code>SO_REUSEPORT</code></td><td>44 / 48 / 53 / 55</td><td>0</td></tr>
+<tr><td>Shared listener, worker 0 stalled</td><td>0 / 67 / 67 / 66</td><td>0: the others took its share</td></tr>
+<tr><td><code>SO_REUSEPORT</code>, worker 0 stalled</td><td>0 / 58 / 41 / 50</td><td><strong>51</strong>: hashed to the stalled worker's queue</td></tr>
+</tbody></table></div>
+<p>So <code>SO_REUSEPORT</code> trades resilience for scalability: a worker in a long garbage-collection pause, or stuck on a lock, takes its hash share of new connections down with it, and those connections complete the handshake and then wait in a queue nobody reads. Health-check workers and restart stuck ones, close a draining worker's listener before it stops, or steer with a BPF program attached to the reuseport group if the kernel's hash is not enough.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Clients see connect succeed and then nothing. The server's logs show no new connections. What happened?&rdquo; The handshake completed in the kernel, not the application. Either the connection sits in an accept queue nobody is draining, which <code>ss -ltn</code> shows as a large <code>Recv-Q</code>, or the server already forgot it: with SYN cookies in use, a final ACK dropped at a full accept queue leaves no state behind, which <code>nstat</code> shows as <code>SyncookiesSent</code> and <code>ListenOverflows</code>. Setting <code>tcp_abort_on_overflow</code> would turn that silence into a reset, failing fast at the cost of rejecting connections a slightly later retry would have saved.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> Running out</div><h2>Ephemeral ports and <code>TIME-WAIT</code> pile-ups</h2>
+<p>A connection is identified by its 4-tuple (L21), so a client can open only as many simultaneous connections to one server address and port as it has ephemeral ports: 28,232 in the default range 32768&ndash;60999. Whichever side closes first then keeps the 4-tuple in <code>TIME-WAIT</code> for 60&nbsp;seconds (L22). A client that opens a fresh connection per request and closes it itself therefore has a hard ceiling: about 28,232 &divide; 60 &asymp; 470 new connections per second to any one destination, after which <code>connect</code> fails with <code>EADDRNOTAVAIL</code>. The lab shrank the range to 500 ports to hit the wall in half a second.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 330" role="img" aria-label="Static chart of the lab's port experiment, 1,000 short requests to one server port from a client with 500 ephemeral ports: client closes first with default settings, 499 succeeded then EADDRNOTAVAIL, 499 sockets in TIME-WAIT; tcp_tw_reuse 1 without pauses, 756 then EADDRNOTAVAIL, because a TIME-WAIT port may be reused only after about a second; tcp_tw_reuse 1 with 3 ms pauses, all 1,000 using 250 ports; server closes first, all 1,000 with no TIME-WAIT on the client and 249 on the server; one reused connection, all 1,000 on one port">
+<text class="lbl-xs" x="20" y="18">1,000 REQUESTS, ONE SERVER PORT, 500 CLIENT PORTS · §06, experiment 5</text>
+<g class="lbl-xs"><text x="270" y="36" text-anchor="middle">0</text><text x="460" y="36" text-anchor="middle">500</text><text x="650" y="36" text-anchor="middle">1,000</text></g>
+<line x1="460" y1="40" x2="460" y2="252" stroke="#B0532F" stroke-dasharray="4 3"/><text class="lbl-xs t-rust" x="464" y="252">port range</text>
+<g class="lbl-xs">
+<text x="20" y="60">client closes, default</text><rect x="270" y="48" width="190" height="18" fill="#B0532F"/><text x="276" y="61" style="fill:#fff">499, then EADDRNOTAVAIL</text><text x="20" y="74" class="t-rust">499 in TIME-WAIT on the client</text>
+<text x="20" y="102">+ tcp_tw_reuse=1</text><rect x="270" y="90" width="287" height="18" fill="#C98A2B"/><text x="276" y="103" style="fill:#fff">756, then EADDRNOTAVAIL</text><text x="20" y="116">reuse waits ~1 s per port</text>
+<text x="20" y="144">+ tcp_tw_reuse=1, 3 ms pauses</text><rect x="270" y="132" width="380" height="18" fill="#69B34C"/><text x="276" y="145" style="fill:#fff">1,000 using 250 ports</text><text x="20" y="158">old TIME-WAIT ports reused</text>
+<text x="20" y="186">server closes first</text><rect x="270" y="174" width="380" height="18" fill="#69B34C"/><text x="276" y="187" style="fill:#fff">1,000 · client TIME-WAIT 0</text><text x="20" y="200">TIME-WAIT moved to server: 249</text>
+<text x="20" y="228">one reused connection</text><rect x="270" y="216" width="380" height="18" fill="#4A7BA6"/><text x="276" y="229" style="fill:#fff">1,000 requests on 1 port</text><text x="20" y="242">the fix that removes the problem</text>
+</g>
+<rect x="20" y="262" width="640" height="60" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="282" class="t-blue">THE CEILING, CLIENT CLOSING FIRST: ports ÷ TIME-WAIT = new connections per second per destination</text>
+<text x="34" y="300">default range: 28,232 ÷ 60 s ≈ 470/s · the lab's range: 500 ÷ 60 s ≈ 8/s, hit in 0.5 s by a burst</text>
+<text x="34" y="316">Counted per source IP, destination IP and port: each destination has its own budget.</text></g>
+</svg></div><figcaption>FIG. 5 — closing first costs a port for a minute; reuse the connection, or let the side with plenty of 4-tuples hold the TIME-WAIT.</figcaption></figure>
+<p>The fixes, in the order to try them:</p>
+<ul>
+<li><strong>Reuse connections.</strong> Keep-alive and pools turn a thousand short connections into a handful of long ones (L26); the lab's reused connection needed one port for 1,000 requests.</li>
+<li><strong>Let the server close first</strong>, where the protocol allows. The server's 4-tuples differ by client address and port, so its <code>TIME-WAIT</code> sockets cost it nothing it will run out of. In the lab, 1,000 requests left no <code>TIME-WAIT</code> on the client and 249 on the server.</li>
+<li><strong>Widen the budget.</strong> A wider <code>ip_local_port_range</code>, more destination ports or addresses behind the service, or more source addresses on the client each multiply it.</li>
+<li><strong><code>tcp_tw_reuse = 1</code></strong> lets <code>connect</code> take over a client-side <code>TIME-WAIT</code> 4-tuple when TCP timestamps make it safe (RFC&nbsp;7323's PAWS check rejects stray old segments). It is not immediate: the lab's 6.10 kernel would not reuse a port until its <code>TIME-WAIT</code> was about a second old, so a fast burst still failed at 756; 6.18 and 7.3 make that delay a sysctl, <code>tcp_tw_reuse_delay</code>, 1,000&nbsp;ms by default. The default, 2, enables it only for loopback, and the documentation asks for expert advice before changing it.</li>
+</ul>
+<p>Two non-fixes come up often. Closing with <code>SO_LINGER</code> set to zero sends a reset instead of a FIN, which skips <code>TIME-WAIT</code> by abandoning the connection, unsent data included. And <code>tcp_tw_recycle</code>, the old answer in blog posts, was removed from Linux because it broke clients behind NAT (L22).</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Our server shows 40,000 sockets in <code>TIME-WAIT</code>. Should we tune it?&rdquo; On a server, usually not: those sockets are small, they belong to 4-tuples with many different client addresses and ports, and the kernel caps them with <code>tcp_max_tw_buckets</code>. It is a problem on the side that opens many connections to the <em>same</em> destination, typically a client, a proxy talking to an upstream, or a NAT gateway (L20). Count <code>TIME-WAIT</code> by destination there, and fix it with connection reuse before any sysctl.</p></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> Build</div><h2>Five production failures, reproduced and measured</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Docker · Debian 13 · Python 3.13 · iproute2 6.15 · tcpdump 4.99 · nftables</span></div><div class="wbody">
+<div class="wname">One server container, five experiments</div><p class="wprompt"><code>tcplab.py</code> holds every role, standard library only: a request&ndash;response server and client that write their request in one or two pieces; a server that holds connections and a client that reports how it learns the server is gone; a server that accepts one connection every 20&nbsp;ms and a client that opens hundreds at once; four worker processes that share a listener or each open their own with <code>SO_REUSEPORT</code>; and a short-connection server and client for the port experiments. <code>l24-lab.sh</code> starts a server container, captures with <code>tcpdump</code>, makes the server vanish with an nftables rule, reads counters with <code>ss</code> and <code>nstat</code>, and runs clients in fresh containers, some with a 500-port range or <code>tcp_tw_reuse=1</code>.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running: the median latency of the two-write client; how long each of the four vanished-peer clients takes to see an error; how many of 300 burst clients get an answer with backlogs of 8 and 512; and on which connection the 500-port client fails.</p></div><div class="ws"><span class="wsk">2 · Run</span><p>Put the three files in one folder and run <code>sh l24-lab.sh</code>. It takes about two minutes, most of it in the vanished-peer and <code>SO_REUSEPORT</code> runs.</p></div><div class="ws"><span class="wsk">3 · Read the evidence</span><p>For each experiment, find the line that would have proved the mechanism in production: a capture gap, an <code>ss</code> timer, a counter, or a socket-state count.</p></div></div>
+<p class="codetag">python 3.13 · tcplab.py · standard library only</p>
+<pre class="code"><code>"""TCP in production, measured: Nagle and delayed ACKs, keepalive and TCP_USER_TIMEOUT, the accept
+queue, SO_REUSEPORT, and ephemeral-port exhaustion. Standard library only; roles run in two containers."""
+import errno, os, socket, statistics, struct, sys, threading, time
+
+T = socket.IPPROTO_TCP
+
+def listener(port, backlog=128, reuseport=False):
+    s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    if reuseport:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+    s.bind(("0.0.0.0", port)); s.listen(backlog)
+    return s
+
+def recv_exact(c, n):
+    buf = b""
+    while len(buf) &lt; n:
+        part = c.recv(n - len(buf))
+        if not part:
+            raise ConnectionError("peer closed")
+        buf += part
+    return buf
+
+def pct(xs, p):
+    xs = sorted(xs); return xs[min(len(xs) - 1, int(len(xs) * p))]
+
+# 1 · request/response: a 20-byte header and a 200-byte body, then a 100-byte answer
+def rr_server(port):
+    s = listener(port)
+    while True:
+        c, _ = s.accept()
+        try:
+            while True:
+                recv_exact(c, 220); c.sendall(b"r" * 100)
+        except ConnectionError:
+            c.close()
+
+def rr_client(host, port, mode, n):
+    c = socket.create_connection((host, port))
+    if mode == "nodelay":
+        c.setsockopt(T, socket.TCP_NODELAY, 1)
+    ms = []
+    for _ in range(n):
+        t0 = time.monotonic()
+        if mode == "one-write":
+            c.sendall(b"h" * 20 + b"b" * 200)            # header and body in one call
+        else:
+            c.sendall(b"h" * 20); c.sendall(b"b" * 200)  # header, then body: write, write, read
+        recv_exact(c, 100)
+        ms.append((time.monotonic() - t0) * 1000)
+    c.close()
+    print(f"  {mode:9} {n} requests: median {statistics.median(ms):6.2f} ms  p90 {pct(ms, .9):6.2f} ms"
+          f"  max {max(ms):6.2f} ms  over 30 ms: {sum(m &gt; 30 for m in ms)}", flush=True)
+
+# 2 · a peer that vanishes: hold connections open and never answer
+def hold_server(port):
+    s = listener(port); held = []
+    while True:
+        c, _ = s.accept(); held.append(c)
+
+def vanish_client(host, port, mode, wait):
+    """Connect, signal readiness, then either sit idle in recv() or send and wait. Report how the
+    connection ends, and when. The script makes the server disappear right after 'ready'."""
+    c = socket.create_connection((host, port))
+    if mode.startswith("keepalive"):
+        c.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        c.setsockopt(T, socket.TCP_KEEPIDLE, 2); c.setsockopt(T, socket.TCP_KEEPINTVL, 1); c.setsockopt(T, socket.TCP_KEEPCNT, 3)
+    if mode.endswith("user-timeout"):
+        c.setsockopt(T, socket.TCP_USER_TIMEOUT, 3000)
+    print("ready", flush=True); time.sleep(1.0)        # the script drops the server's packets now
+    c.settimeout(wait); t0 = time.monotonic()
+    try:
+        if mode.startswith("send"):
+            c.sendall(b"x" * 1000)
+        c.recv(1)
+        print(f"  {mode:18} recv returned data", flush=True)
+    except OSError as e:          # Python's own timeout has no errno; the kernel's ETIMEDOUT does
+        if e.errno is None:       # (both are TimeoutError since Python 3.10, so test the errno)
+            print(f"  {mode:18} nothing after {wait:.0f} s: no error, the socket still looks fine", flush=True)
+        else:
+            print(f"  {mode:18} {errno.errorcode[e.errno]} after {time.monotonic() - t0:4.1f} s", flush=True)
+
+# 3 · the accept queue: a server that accepts one connection every DELAY ms
+def slow_server(port, backlog, delay_ms):
+    s = listener(port, backlog)
+    while True:
+        c, _ = s.accept(); c.sendall(b"!"); c.close(); time.sleep(delay_ms / 1000)
+
+def burst_client(host, port, n):
+    """Open n connections at once; each connect, and then the wait for the server's one-byte greeting, may take 5 s."""
+    con, ans, stuck, failed = [], [], [], []
+    def one():
+        t0 = time.monotonic()
+        try:
+            c = socket.create_connection((host, port), timeout=5)
+        except OSError:
+            failed.append(1); return
+        con.append(time.monotonic() - t0)
+        try:
+            c.recv(1); ans.append(time.monotonic() - t0)
+        except OSError:
+            stuck.append(1)                      # connect() succeeded, but nobody ever accept()ed it
+        c.close()
+    th = [threading.Thread(target=one) for _ in range(n)]
+    for t in th: t.start()
+    for t in th: t.join()
+    print(f"  {n} at once: connected {len(con)} (median {statistics.median(con) * 1e3:5.0f} ms, {sum(x &gt; 0.9 for x in con)} over 0.9 s)"
+          f" | answered {len(ans)}" + (f" (median {statistics.median(ans):4.2f} s, max {max(ans):4.2f} s)" if ans else "")
+          + f" | connected, no answer within 5 s: {len(stuck)} | connect failed: {len(failed)}", flush=True)
+
+# 4 · SO_REUSEPORT: N worker processes, one shared listener or one listener each
+def workers(port, mode, n, stalled):
+    shared = listener(port, 128) if mode == "shared" else None
+    for w in range(n):
+        if os.fork() == 0:
+            s = shared or listener(port, 128, reuseport=True)
+            if w &lt; stalled:
+                time.sleep(3600)                           # a worker stuck in a long GC pause, say
+            while True:
+                c, _ = s.accept(); c.sendall(str(w).encode()); c.close()
+    os.wait()
+
+def spread_client(host, port, n):
+    got, lost = {}, 0
+    for _ in range(n):
+        try:
+            c = socket.create_connection((host, port), timeout=0.5); w = c.recv(1).decode(); c.close()
+            got[w] = got.get(w, 0) + 1
+        except OSError:
+            lost += 1
+    print("  served by worker " + "  ".join(f"{w}: {got.get(str(w), 0):3}" for w in range(4)) + f"  | no answer in 0.5 s: {lost}", flush=True)
+
+# 5 · ephemeral ports: N short connections to one server address and port
+def short_server(port, who_closes):
+    s = listener(port, 1024)
+    while True:
+        c, _ = s.accept()
+        while c.recv(10):                  # answer each request ...
+            c.sendall(b"ok")
+            if who_closes == "server":
+                break                      # ... or answer once and close first
+        c.close()
+
+def churn_client(host, port, n, pause_ms, mode):
+    """mode: client-closes | server-closes (wait for the server's FIN, then close) | reuse (one connection)"""
+    ok, ports, c, t0 = 0, set(), None, time.monotonic()
+    for i in range(n):
+        try:
+            if c is None:
+                c = socket.create_connection((host, port)); ports.add(c.getsockname()[1])
+            c.sendall(b"q"); recv_exact(c, 2)
+            if mode == "server-closes":
+                c.recv(1)                      # returns b"" once the server's FIN arrives
+            if mode != "reuse":
+                c.close(); c = None
+            ok += 1
+        except OSError as e:
+            print(f"  connection {i + 1} failed: {errno.errorcode.get(e.errno, e)} ({os.strerror(e.errno)})", flush=True)
+            break
+        time.sleep(pause_ms / 1000)
+    print(f"  {mode:13} {ok} of {n} requests succeeded in {time.monotonic() - t0:4.1f} s using {len(ports)} local ports", flush=True)
+
+if __name__ == "__main__":
+    r, a = sys.argv[1], sys.argv[2:]
+    if r == "rr-server": rr_server(int(a[0]))
+    elif r == "rr": rr_client(a[0], int(a[1]), a[2], int(a[3]))
+    elif r == "hold-server": hold_server(int(a[0]))
+    elif r == "vanish": vanish_client(a[0], int(a[1]), a[2], float(a[3]))
+    elif r == "slow-server": slow_server(int(a[0]), int(a[1]), int(a[2]))
+    elif r == "burst": burst_client(a[0], int(a[1]), int(a[2]))
+    elif r == "workers": workers(int(a[0]), a[1], int(a[2]), int(a[3]))
+    elif r == "spread": spread_client(a[0], int(a[1]), int(a[2]))
+    elif r == "short-server": short_server(int(a[0]), a[1])
+    elif r == "churn": churn_client(a[0], int(a[1]), int(a[2]), float(a[3]), a[4])</code></pre>
+<p class="codetag">Dockerfile.l24</p>
+<pre class="code"><code>FROM debian:trixie-slim
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends python3 iproute2 tcpdump nftables procps &amp;&amp; rm -rf /var/lib/apt/lists/*</code></pre>
+<p class="codetag">shell · l24-lab.sh · needs Docker</p>
+<pre class="code"><code>#!/bin/sh
+# Tuning and debugging TCP, one production failure at a time: Nagle and delayed ACKs, a peer that
+# vanishes, the accept queue, SO_REUSEPORT and ephemeral ports. Needs Docker; run from the folder
+# holding Dockerfile.l24 and tcplab.py. Creates a network and a server container, removed at the end.
+set -eu
+docker build -q -t osn-l24 -f Dockerfile.l24 . &gt;/dev/null
+docker network create --subnet 10.24.0.0/24 l24 &gt;/dev/null
+docker run -d --name l24-srv --network l24 --ip 10.24.0.10 --cap-add NET_ADMIN --cap-add NET_RAW \
+  -v "$PWD":/lab -w /lab osn-l24 sleep 1800 &gt;/dev/null
+S() { docker exec l24-srv "$@"; }
+SERVE() { S pkill -f tcplab.py || true; sleep 0.3; docker exec -d l24-srv sh -c "python3 tcplab.py $* &gt; /tmp/srv.log 2&gt;&amp;1"; sleep 0.7; }
+C() { docker run --rm --network l24 -v "$PWD":/lab -w /lab "$@"; }
+S sh -c 'uname -r; python3 -V; ss -V; tcpdump --version | head -1'
+S sysctl net.core.somaxconn net.ipv4.tcp_max_syn_backlog net.ipv4.ip_local_port_range net.ipv4.tcp_tw_reuse \
+  net.ipv4.tcp_keepalive_time net.ipv4.tcp_keepalive_intvl net.ipv4.tcp_keepalive_probes net.ipv4.tcp_retries2
+
+echo "## 1 · write, write, read: a 20-byte header, a 200-byte body, a 100-byte answer; 200 requests"
+SERVE rr-server 9001
+docker exec -d l24-srv tcpdump -i eth0 -nn -l -w /tmp/rr.pcap 'tcp port 9001'; sleep 1
+C osn-l24 sh -c 'for m in two-writes nodelay one-write; do python3 tcplab.py rr 10.24.0.10 9001 $m 200; done'
+S pkill tcpdump; sleep 0.5
+echo "-- server-side capture of the first two requests of the two-writes run (time since the previous packet)"
+S sh -c "tcpdump -nn -ttt -r /tmp/rr.pcap 2&gt;/dev/null | sed -n '4,14p' | sed 's/, options \[[^]]*\]//; s/IP 10.24.0.\([0-9]*\)\.[0-9]* &gt; 10.24.0.\([0-9]*\)\.[0-9]*:/.\1 &gt; .\2/'"
+
+echo "## 2 · the server vanishes (nftables drops everything sent to it); how long until the client knows?"
+SERVE hold-server 9002
+S sh -c 'nft add table inet lab; nft add chain inet lab in "{ type filter hook input priority 0; }"'
+VANISH() {
+  rm -f /tmp/l24-v.out
+  C --name l24-v osn-l24 python3 tcplab.py vanish 10.24.0.10 9002 $1 $2 &gt; /tmp/l24-v.out 2&gt;&amp;1 &amp;
+  until grep -q ready /tmp/l24-v.out 2&gt;/dev/null; do sleep 0.1; done
+  S nft add rule inet lab in tcp dport 9002 drop
+  sleep 3; echo "  ss -tnoi at +3 s: $(docker exec l24-v ss -tnoi 'dport = :9002' 2&gt;/dev/null | grep -o -E '^ESTAB|timer:\([^)]*\)|backoff:[0-9]+|retrans:[0-9]+/[0-9]+|unacked:[0-9]+|lastrcv:[0-9]+' | tr '\n' ' ')"
+  wait; grep -v ready /tmp/l24-v.out; S nft flush chain inet lab in
+}
+for m in idle keepalive send send-user-timeout; do VANISH $m 12; done
+
+echo "## 3 · 300 clients at once against a server that accepts one connection every 20 ms"
+for b in 8 512; do
+  SERVE slow-server 9003 $b 20; S nstat -n
+  echo "-- listen backlog $b"
+  C osn-l24 python3 tcplab.py burst 10.24.0.10 9003 300 &amp; sleep 1.5
+  echo "  ss -ltn at +1.5 s: $(S ss -ltn 'sport = :9003' | tail -1 | tr -s ' ' | cut -d' ' -f1-3)"
+  wait; S nstat -z TcpExtListenOverflows TcpExtListenDrops TcpExtTCPReqQFullDoCookies TcpExtSyncookiesSent TcpExtSyncookiesRecv | tail -n +2
+done
+echo "-- listen(65535) is cut to net.core.somaxconn"
+S python3 -c 'import socket, subprocess; s = socket.socket(); s.bind(("0.0.0.0", 9010)); s.listen(65535); print(subprocess.run(["ss", "-ltn", "sport = :9010"], capture_output=True, text=True).stdout.strip())'
+
+echo "## 4 · four worker processes, 200 short connections: one shared listener, or SO_REUSEPORT"
+for stalled in 0 1; do for m in shared reuseport; do
+  SERVE workers 9004 $m 4 $stalled; echo "-- $m, $stalled worker(s) stalled"
+  C osn-l24 python3 tcplab.py spread 10.24.0.10 9004 200
+done; done
+
+echo "## 5 · 1000 short connections to one server port, from a client with 500 ephemeral ports"
+CHURN() { closer=$1 mode=$2 pause=$3; shift 3; SERVE short-server 9005 $closer
+  C --sysctl net.ipv4.ip_local_port_range="40000 40499" "$@" osn-l24 sh -c "echo \"-- tcp_tw_reuse \$(sysctl -n net.ipv4.tcp_tw_reuse), pause $pause ms\"
+    python3 tcplab.py churn 10.24.0.10 9005 1000 $pause $mode
+    echo \"  client sockets in TIME-WAIT: \$(ss -tan state time-wait | tail -n +2 | wc -l)\""; }
+CHURN client client-closes 0
+CHURN client client-closes 0 --sysctl net.ipv4.tcp_tw_reuse=1
+CHURN client client-closes 3 --sysctl net.ipv4.tcp_tw_reuse=1
+CHURN server server-closes 0
+echo "  server sockets in TIME-WAIT: $(S sh -c "ss -tan state time-wait 'sport = :9005' | tail -n +2 | wc -l")"
+CHURN client reuse 0
+
+docker rm -f l24-srv &gt;/dev/null; docker network rm l24 &gt;/dev/null</code></pre>
+<p class="codetag">output from the verification run · capture lines shortened by the script</p>
+<pre class="code"><code>6.10.14-linuxkit
+Python 3.13.5
+ss utility, iproute2-6.15.0
+tcpdump version 4.99.5
+net.core.somaxconn = 4096
+net.ipv4.tcp_max_syn_backlog = 512
+net.ipv4.ip_local_port_range = 32768	60999
+net.ipv4.tcp_tw_reuse = 2
+net.ipv4.tcp_keepalive_time = 7200
+net.ipv4.tcp_keepalive_intvl = 75
+net.ipv4.tcp_keepalive_probes = 9
+net.ipv4.tcp_retries2 = 15
+## 1 · write, write, read: a 20-byte header, a 200-byte body, a 100-byte answer; 200 requests
+  two-writes 200 requests: median  42.72 ms  p90  46.46 ms  max  54.94 ms  over 30 ms: 199
+  nodelay   200 requests: median   0.02 ms  p90   0.02 ms  max   0.32 ms  over 30 ms: 0
+  one-write 200 requests: median   0.01 ms  p90   0.01 ms  max   0.09 ms  over 30 ms: 0
+-- server-side capture of the first two requests of the two-writes run (time since the previous packet)
+ 00:00:00.000066 .2 &gt; .10 Flags [P.], seq 1:21, ack 1, win 502, length 20
+ 00:00:00.000003 .10 &gt; .2 Flags [.], ack 21, win 509, length 0
+ 00:00:00.000007 .2 &gt; .10 Flags [P.], seq 21:221, ack 1, win 502, length 200
+ 00:00:00.000001 .10 &gt; .2 Flags [.], ack 221, win 508, length 0
+ 00:00:00.000069 .10 &gt; .2 Flags [P.], seq 1:101, ack 221, win 508, length 100
+ 00:00:00.000005 .2 &gt; .10 Flags [.], ack 101, win 502, length 0
+ 00:00:00.000011 .2 &gt; .10 Flags [P.], seq 221:241, ack 101, win 502, length 20
+ 00:00:00.041615 .10 &gt; .2 Flags [.], ack 241, win 508, length 0
+ 00:00:00.000057 .2 &gt; .10 Flags [P.], seq 241:441, ack 101, win 502, length 200
+ 00:00:00.000012 .10 &gt; .2 Flags [.], ack 441, win 507, length 0
+ 00:00:00.000073 .10 &gt; .2 Flags [P.], seq 101:201, ack 441, win 507, length 100
+## 2 · the server vanishes (nftables drops everything sent to it); how long until the client knows?
+  ss -tnoi at +3 s: ESTAB lastrcv:3459 
+  idle               nothing after 12 s: no error, the socket still looks fine
+  ss -tnoi at +3 s: ESTAB timer:(keepalive,642ms,2) lastrcv:3403 
+  keepalive          ETIMEDOUT after  4.1 s
+  ss -tnoi at +3 s: ESTAB timer:(on,904ms,3) backoff:3 lastrcv:3361 unacked:1 retrans:1/4 
+  send               nothing after 12 s: no error, the socket still looks fine
+  ss -tnoi at +3 s: ESTAB timer:(on,797ms,3) backoff:3 lastrcv:3452 unacked:1 retrans:1/4 
+  send-user-timeout  ETIMEDOUT after  3.4 s
+## 3 · 300 clients at once against a server that accepts one connection every 20 ms
+-- listen backlog 8
+  ss -ltn at +1.5 s: LISTEN 0 8
+  300 at once: connected 300 (median  1037 ms, 288 over 0.9 s) | answered 34 (median 1.13 s, max 2.34 s) | connected, no answer within 5 s: 266 | connect failed: 0
+TcpExtSyncookiesSent            270                0.0
+TcpExtSyncookiesRecv            1070               0.0
+TcpExtListenOverflows           1380               0.0
+TcpExtListenDrops               1380               0.0
+TcpExtTCPReqQFullDoCookies      270                0.0
+-- listen backlog 512
+  ss -ltn at +1.5 s: LISTEN 241 512
+  300 at once: connected 300 (median    10 ms, 0 over 0.9 s) | answered 228 (median 2.47 s, max 5.01 s) | connected, no answer within 5 s: 72 | connect failed: 0
+TcpExtSyncookiesSent            0                  0.0
+TcpExtSyncookiesRecv            0                  0.0
+TcpExtListenOverflows           0                  0.0
+TcpExtListenDrops               0                  0.0
+TcpExtTCPReqQFullDoCookies      0                  0.0
+-- listen(65535) is cut to net.core.somaxconn
+State  Recv-Q Send-Q Local Address:Port Peer Address:Port
+LISTEN 0      4096         0.0.0.0:9010      0.0.0.0:*
+## 4 · four worker processes, 200 short connections: one shared listener, or SO_REUSEPORT
+-- shared, 0 worker(s) stalled
+  served by worker 0:  53  1:  49  2:  50  3:  48  | no answer in 0.5 s: 0
+-- reuseport, 0 worker(s) stalled
+  served by worker 0:  44  1:  48  2:  53  3:  55  | no answer in 0.5 s: 0
+-- shared, 1 worker(s) stalled
+  served by worker 0:   0  1:  67  2:  67  3:  66  | no answer in 0.5 s: 0
+-- reuseport, 1 worker(s) stalled
+  served by worker 0:   0  1:  58  2:  41  3:  50  | no answer in 0.5 s: 51
+## 5 · 1000 short connections to one server port, from a client with 500 ephemeral ports
+-- tcp_tw_reuse 2, pause 0 ms
+  connection 500 failed: EADDRNOTAVAIL (Cannot assign requested address)
+  client-closes 499 of 1000 requests succeeded in  0.5 s using 499 local ports
+  client sockets in TIME-WAIT: 499
+-- tcp_tw_reuse 1, pause 0 ms
+  connection 757 failed: EADDRNOTAVAIL (Cannot assign requested address)
+  client-closes 756 of 1000 requests succeeded in  0.8 s using 499 local ports
+  client sockets in TIME-WAIT: 499
+-- tcp_tw_reuse 1, pause 3 ms
+  client-closes 1000 of 1000 requests succeeded in  5.3 s using 250 local ports
+  client sockets in TIME-WAIT: 250
+-- tcp_tw_reuse 2, pause 0 ms
+  server-closes 1000 of 1000 requests succeeded in  1.2 s using 249 local ports
+  client sockets in TIME-WAIT: 0
+  server sockets in TIME-WAIT: 249
+-- tcp_tw_reuse 2, pause 0 ms
+  reuse         1000 of 1000 requests succeeded in  1.1 s using 1 local ports
+  client sockets in TIME-WAIT: 1</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li>The two-write client's median is a little over 40&nbsp;ms and the other two are a fraction of a millisecond; in the capture, the first request is fast and the second has a gap of about 40&nbsp;ms before a bare ACK.</li>
+<li>The idle client without keep-alive and the sending client with defaults both report no error at 12&nbsp;s; keep-alive and <code>TCP_USER_TIMEOUT</code> both end in <code>ETIMEDOUT</code> within a few seconds, and <code>ss</code> showed a keep-alive timer or a retransmission timer with growing backoff.</li>
+<li>With backlog 8, most connects take over a second, few clients are answered, and <code>ListenOverflows</code> and <code>SyncookiesSent</code> are non-zero; with 512, connects are fast, counters stay at zero and the queue holds hundreds.</li>
+<li>Only the <code>SO_REUSEPORT</code> run with a stalled worker loses connections, about a quarter of them.</li>
+<li>The default client fails on its 500th connection with 499 sockets in <code>TIME-WAIT</code>; server-closes-first and connection reuse both complete all 1,000.</li>
+</ul>
+<p>Three details depend on the lab. The two containers share one virtual machine, so round trips are tens of microseconds and the 40&nbsp;ms stall stands out more than it would across a data centre, where it adds to a real RTT. The <code>tcp_tw_reuse=1</code> runs depend on timing: whether a burst reaches ports that have aged a second varies from run to run (an earlier development run of the same experiment reached 844 before failing), which is exactly why the paced run is the reliable one. And the lab kernel has no <code>tcp_tw_reuse_delay</code> sysctl; 6.18.66's source computes the same check from that sysctl, 1,000&nbsp;ms by default, instead of the fixed second of older kernels.</p>
+<p><strong>Local verification:</strong> the script above was run unchanged on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64) on 1 December 2026, and the listing is that run's output. The delayed-ACK bounds, keep-alive defaults, listen-queue checks and <code>tcp_tw_reuse_delay</code> were read in the 6.18.66 source and the current <code>ip-sysctl</code> documentation, which also apply to 7.3.7; this run was not a test boot of either kernel.</p>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;I start from the symptom and prove the mechanism before touching a setting. A steady 40 milliseconds on small requests is Nagle holding a second write while the peer delays its ACK; a capture shows the gap, and the fix is writing each message once or TCP_NODELAY. Hangs after a host dies mean nothing was timing out: an idle connection needs keep-alive, shorter than any NAT or load-balancer idle timeout, and a sender needs TCP_USER_TIMEOUT or a request deadline, otherwise it retries for about fifteen minutes. Slow or hanging connects under a burst are a full accept queue: ss -ltn shows Recv-Q at the backlog, nstat shows listen overflows and SYN cookies, and the fix is a faster accept loop plus a backlog sized for bursts, capped by somaxconn. SO_REUSEPORT spreads accepts by hash, so a stuck worker loses its share. And EADDRNOTAVAIL to one destination is ports stuck in TIME-WAIT on the side closing first: about 470 new connections a second with defaults, fixed by connection reuse or letting the server close, with tcp_tw_reuse as a last resort.&rdquo;</p><p class="plain">Follow-ups: why the first request was fast, TCP_NODELAY versus TCP_CORK, keep-alive versus heartbeats, SYN cookies, tcp_abort_on_overflow, SO_REUSEPORT versus a shared listener, the TIME-WAIT arithmetic, and why tcp_tw_recycle is gone.</p></div></div></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b>Run <code>l24-lab.sh</code>. Then change experiment 1 so the server, not the client, sends its answer as two writes, and predict whether the stall comes back. Finally, on any Linux server you can log in to, run <code>ss -tnoi state established</code> and <code>nstat -az | grep -E 'ListenOverflows|Syncookies|AbortOnTimeout'</code>, and explain one interesting line from each.</div>
+<div class="rung"><b>Diagnose · 15 minutes</b>Three reports. (a) After a host was replaced, a service's calls to its cache took exactly 15 minutes to fail over, then recovered on their own. (b) Pooled database connections fail with a reset on first use after the service has been quiet for about six minutes. (c) An ingress proxy logs <code>connect() failed (99: Cannot assign requested address)</code> towards one upstream during traffic peaks, while CPU and memory are fine. For each, name the mechanism, the command or counter that proves it, and the first fix.</div>
+<div class="rung"><b>Design · 25 minutes</b>Write the TCP settings policy for a team's standard HTTP and gRPC clients: connection pooling and maximum idle age, keep-alive timings for a path through a NAT gateway with a 350-second idle timeout, <code>TCP_NODELAY</code>, connect and request deadlines, and the metrics each client must export. Justify every number from this chapter or L20&ndash;L23.</div>
+</div><div class="callout tip"><span class="k">Practise the arithmetic</span><p>Three formulas cover most of these incidents. Port ceiling, client closing first: ports &divide; 60&nbsp;s per destination, 470 per second by default. Keep-alive detection time: idle + probes &times; interval, 2&nbsp;h 11&nbsp;min 15&nbsp;s by default and 5&nbsp;s for the lab's 2/1/3. Burst drain time: connections &divide; accept rate, 6&nbsp;s for the lab's 300 at 50 per second, whatever the backlog.</p></div></section>
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>Prove, then tune</b><span>Every fix starts from a capture, an ss field or a counter that names the mechanism.</span></div>
+<div class="tk"><span class="num">02</span><b>One message, one write</b><span>Two writes per request meet the delayed ACK: 42.7 ms against 0.01 ms.</span></div>
+<div class="tk"><span class="num">03</span><b>Silence never times out</b><span>Idle connections need keep-alive; senders need TCP_USER_TIMEOUT or deadlines.</span></div>
+<div class="tk"><span class="num">04</span><b>Backlog queues, accept drains</b><span>A small backlog drops and forgets; a big one only queues at the accept rate.</span></div>
+<div class="tk"><span class="num">05</span><b>Hashing ignores health</b><span>SO_REUSEPORT gives a stuck worker its share of new connections anyway.</span></div>
+<div class="tk"><span class="num">06</span><b>Ports ÷ 60 s</b><span>Closing first costs a port for a minute; reuse connections before any sysctl.</span></div>
+</div></section>
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. A client sends each request as a small header write followed by a body write, then waits for the reply. Why does every request take about 40 ms on Linux, and what are two fixes?</summary><p>The header goes out at once. Nagle's algorithm then holds the body, because a small segment is unacknowledged. The server's kernel delays its ACK, because the application has not replied, and it will not reply until it has the body. Linux's delayed-ACK timer, 40 ms at minimum, breaks the deadlock. Fix it by sending each request in one write (a buffer or <code>writev</code>), or by setting <code>TCP_NODELAY</code>; the lab measured 0.01 and 0.02 ms against 42.7.</p></details>
+<details class="self-test-question"><summary>2. A server loses power. How long until a client with an idle connection notices, and how long for one that has unacknowledged data in flight?</summary><p>An idle client never notices on its own: nothing is in flight, so nothing times out. With keep-alive enabled it notices after idle time plus probes &times; interval, 2 h 11 min 15 s with Linux's defaults. A client with data in flight retransmits with exponential backoff and gives up after <code>tcp_retries2</code> = 15 retries, at least 924.6 seconds, unless <code>TCP_USER_TIMEOUT</code> caps it, as the lab's 3-second setting did.</p></details>
+<details class="self-test-question"><summary>3. During a burst, clients report that <code>connect()</code> succeeded but no response ever came, and the server logged no new connections. Explain how that happens.</summary><p>The kernel completes handshakes before the application accepts. If the accept queue is full, the final ACK is dropped. With a small backlog, the half-open queue also fills and Linux answers SYNs with SYN cookies, keeping no state; when such a client's ACK is dropped, the server has no record of the connection at all, while the client is <code>ESTABLISHED</code> and waits. <code>ss -ltn</code> (Recv-Q at Send-Q) and <code>nstat</code> (<code>ListenOverflows</code>, <code>SyncookiesSent</code>) prove it.</p></details>
+<details class="self-test-question"><summary>4. What does raising the listen backlog fix, what does it not fix, and what caps it?</summary><p>It turns dropped SYNs and ACKs during a burst into connections waiting in the queue, so clients connect in milliseconds instead of stalling for a second or hanging; in the lab, overflows went from 1,380 to zero. It does not make the application accept faster: 300 connections at 50 per second still take 6 seconds to be answered. The value passed to <code>listen</code> is silently cut to <code>net.core.somaxconn</code>, 4096 by default.</p></details>
+<details class="self-test-question"><summary>5. What does <code>SO_REUSEPORT</code> change for a multi-process server, and what is its failure mode?</summary><p>Each worker gets its own listening socket on the same port, and the kernel spreads new connections among them by hashing the 4-tuple, so workers do not contend for one accept queue. The hash ignores worker health: a stalled worker still receives its share, and those connections wait in a queue nobody reads. In the lab, one stalled worker of four left 51 of 200 connections unanswered; with a shared listener, the other workers absorbed its share.</p></details>
+<details class="self-test-question"><summary>6. A client fails with <code>EADDRNOTAVAIL</code> when calling one upstream at high rates. What is the ceiling, and which fixes would you try, in order?</summary><p>If the client closes first, each connection holds its ephemeral port in <code>TIME-WAIT</code> for 60 seconds, so the ceiling is about ports &divide; 60 new connections per second to that destination, roughly 470 with the default range. Try connection reuse first, then letting the server close first, then more ports, addresses or destinations, and only then <code>tcp_tw_reuse = 1</code>, which needs timestamps and reuses a port only after about a second.</p></details>
+</section>
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li><a href="https://www.rfc-editor.org/rfc/rfc896">RFC 896 — congestion control in IP/TCP internetworks (Nagle's algorithm)</a>; <a href="https://www.rfc-editor.org/rfc/rfc1122">RFC 1122 — host requirements: delayed ACKs (§4.2.3.2), the Nagle algorithm (§4.2.3.4), keep-alives (§4.2.3.6)</a>; <a href="https://www.rfc-editor.org/rfc/rfc9293">RFC 9293 — TCP</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc4987">RFC 4987 — TCP SYN flooding attacks and common mitigations, including SYN cookies</a>; <a href="https://www.rfc-editor.org/rfc/rfc7323">RFC 7323 — TCP timestamps and PAWS</a></li>
+<li><a href="https://docs.kernel.org/networking/ip-sysctl.html">Linux kernel documentation — ip-sysctl: tcp_keepalive_*, tcp_retries2, tcp_tw_reuse, tcp_tw_reuse_delay, tcp_max_tw_buckets, ip_local_port_range, tcp_autocorking</a>; <a href="https://docs.kernel.org/networking/nf_conntrack-sysctl.html">nf_conntrack sysctls — established timeout</a></li>
+<li>Linux 6.18.66 source: <a href="https://github.com/gregkh/linux/blob/v6.18.66/include/net/tcp.h">include/net/tcp.h — TCP_DELACK_MIN, TCP_DELACK_MAX, TCP_KEEPALIVE_TIME, TCP_TIMEWAIT_LEN</a>; <a href="https://github.com/gregkh/linux/blob/v6.18.66/net/ipv4/tcp_input.c">tcp_input.c — tcp_conn_request(): SYN cookies and listen overflows</a>; <a href="https://github.com/gregkh/linux/blob/v6.18.66/include/net/inet_connection_sock.h">inet_connection_sock.h — the half-open limit</a>; <a href="https://github.com/gregkh/linux/blob/v6.18.66/net/ipv4/tcp_ipv4.c">tcp_ipv4.c — tcp_twsk_unique() and tcp_tw_reuse_delay</a></li>
+<li><a href="https://man7.org/linux/man-pages/man7/tcp.7.html">tcp(7)</a> — TCP_NODELAY, TCP_CORK, TCP_QUICKACK, TCP_KEEPIDLE/INTVL/CNT, TCP_USER_TIMEOUT; <a href="https://man7.org/linux/man-pages/man7/socket.7.html">socket(7)</a> — SO_KEEPALIVE, SO_REUSEPORT, SO_LINGER; <a href="https://man7.org/linux/man-pages/man2/listen.2.html">listen(2)</a> — backlog and somaxconn</li>
+<li><a href="https://man7.org/linux/man-pages/man8/ss.8.html">ss(8)</a> — <code>-t -n -o -i</code>, timers and internal TCP information; <a href="https://man7.org/linux/man-pages/man8/nstat.8.html">nstat(8)</a>; <a href="https://www.tcpdump.org/manpages/tcpdump.1.html">tcpdump(1)</a></li>
+<li><a href="https://pkg.go.dev/net#TCPConn.SetNoDelay">Go net package (go1.27.4) — SetNoDelay defaults to true; Dialer.KeepAlive defaults to 15 s</a></li>
+<li><a href="https://www.kernel.org/">Linux Kernel Archives — stable 7.3.7 and longterm 6.18.66 on 1 December 2026</a></li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-23-how-tcp-stays-reliable-retransmission-flow-and-congestion-control.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="index.html">Next: course index &rarr;</a></nav>
+<footer>LESSON 24 &middot; BUILD: TUNING &amp; DEBUGGING TCP IN PRODUCTION &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+  var SVGNS='http://www.w3.org/2000/svg';
+
+  /* FIG 2 — Nagle and the delayed ACK, from the lab's capture of the second request */
+  var NG=['ng-0','ng-0t','ng-held','ng-heldt','ng-heldt2','ng-timer','ng-timert','ng-timert2','ng-gap','ng-gapt','ng-1','ng-1t','ng-2','ng-2t','ng-3','ng-3t'];
+  makeStepper(_g('fig-nagle'), [
+    {text:'The client\'s application writes the 20-byte header. Nothing is unacknowledged, so Nagle lets it go at once.', on:['ng-0','ng-0t'], path:'ng-0',
+     t:'Write 1: the header leaves immediately', a:'Nagle only holds small data while earlier data is unacknowledged.', b:'Right now nothing is, so the header is sent.', c:'', lab:'.2 > .10 Flags [P.], seq 221:241, ack 101, length 20'},
+    {text:'The application immediately writes the 200-byte body. The header is still unacknowledged, so Nagle holds the body in the socket buffer.', on:['ng-0','ng-0t','ng-held','ng-heldt','ng-heldt2'],
+     t:'Write 2: Nagle holds the body', a:'Less than a full segment, with data outstanding: wait for the ACK.', b:'The application believes the request has been sent.', c:'', lab:''},
+    {text:'The server\'s kernel received the header. Its application is waiting for all 220 bytes, so there is no reply to carry an ACK; the kernel starts its delayed-ACK timer.', on:['ng-0','ng-0t','ng-held','ng-heldt','ng-heldt2','ng-timer','ng-timert','ng-timert2'],
+     t:'The receiver waits too', a:'Delaying lets an ACK ride on the reply, saving a packet.', b:'Linux waits at least 40 ms (HZ/25) and at most 200 ms.', c:'Each side is now waiting for the other.', lab:''},
+    {text:'41.6 ms later the timer fires and the server sends a bare ACK for the header.', on:['ng-0','ng-0t','ng-held','ng-heldt','ng-heldt2','ng-timer','ng-timert','ng-timert2','ng-gap','ng-gapt','ng-1','ng-1t'], path:'ng-1',
+     t:'The timer breaks the deadlock', a:'Only the timer could end the wait; nothing else was going to happen.', b:'This gap is the signature to look for in a capture.', c:'', lab:'00:00:00.041615 .10 > .2 Flags [.], ack 241, win 508, length 0'},
+    {text:'The ACK releases the body, which goes out at once; the server now has the whole request and answers.', on:['ng-0','ng-0t','ng-gap','ng-gapt','ng-1','ng-1t','ng-2','ng-2t','ng-3','ng-3t'], path:'ng-3',
+     t:'Body, then answer: about 42 ms for a microsecond job', a:'Every request after the first pays the same toll.', b:'Median 42.72 ms; 199 of 200 requests over 30 ms.', c:'', lab:'two-writes 200 requests: median  42.72 ms  p90  46.46 ms'},
+    {text:'Fix 1: TCP_NODELAY turns Nagle off, so the body follows the header without waiting. Fix 2: one write sends header and body as one segment.', on:['ng-0','ng-0t','ng-2','ng-2t','ng-3','ng-3t'],
+     t:'Remove either half of the deadlock', a:'TCP_NODELAY: 0.02 ms median. One write: 0.01 ms median.', b:'One write is better still: one system call, one segment, and Nagle never engages.', c:'The receiver-side TCP_QUICKACK also works, but must be re-armed.', lab:'nodelay 0.02 ms · one-write 0.01 ms (medians, 200 requests)'},
+    {text:'Why tests miss it: the first request of the connection took about 80 µs on the wire, because Linux acknowledges promptly at the start of a connection and starts delaying once traffic looks interactive.', on:['ng-0','ng-0t','ng-1','ng-1t','ng-2','ng-2t','ng-3','ng-3t'],
+     t:'The first request is fast', a:'In the capture the first header was ACKed after 3 µs.', b:'A test making one request per connection never sees the stall.', c:'Benchmark with many requests per connection, as production pools do.', lab:'00:00:00.000003 .10 > .2 Flags [.], ack 21, win 509, length 0'}
+  ], function(index, s){
+    NG.forEach(function(id){_g(id).style.opacity=s.on.indexOf(id)!==-1?'1':'0';});
+    _g('ng-t').textContent=s.t; _g('ng-a').textContent=s.a; _g('ng-b').textContent=s.b; _g('ng-c').textContent=s.c; _g('ng-lab').textContent=s.lab;
+  });
+
+  /* FIG 4 — 300 connections at once against a listener that accepts 50 per second */
+  function slots(g,y,n,fill,cls){g=_g(g);while(g.firstChild)g.removeChild(g.firstChild);
+    for(var k=0;k<n;k++){var r=document.createElementNS(SVGNS,'rect');r.setAttribute('x',244+k*29);r.setAttribute('y',y);
+      r.setAttribute('width',25);r.setAttribute('height',14);r.setAttribute('rx',3);r.setAttribute('class',k<fill?cls:'node-dash');g.appendChild(r);}}
+  makeStepper(_g('fig-burst'), [
+    {text:'Backlog 8. Three hundred clients send their SYNs within a few milliseconds; the application will accept one connection every 20 ms.', mode:'listen(fd, 8)', h:0, a:0, cookie:'', aqn:'', drop:0,
+     c:['300 SYNs sent','',''], n1:'', n2:'',
+     t:'A burst meets a slow accept loop', a1:'The kernel completes handshakes; the application only takes finished ones.', b:'With backlog 8, both of the listener\'s queues are tiny.', c3:'', lab:'', lab2:''},
+    {text:'The first SYNs get request entries and SYN-ACKs. Once more than eight handshakes are half-open, the kernel answers with SYN cookies instead: a SYN-ACK whose sequence number encodes the connection, so it stores nothing.', mode:'listen(fd, 8)', h:8, a:0, cookie:'+ SYN cookies', aqn:'', drop:0,
+     c:['300 SYNs sent','SYN-ACKs arriving',''], n1:'TCPReqQFullDoCookies  270', n2:'TcpExtSyncookiesSent  270',
+     t:'Past the backlog, handshakes become stateless', a1:'A cookie lets the kernel rebuild the connection from the final ACK.', b:'Until that ACK is accepted, the server has no record of the client.', c3:'', lab:'TcpExtSyncookiesSent  270', lab2:'TcpExtTCPReqQFullDoCookies  270'},
+    {text:'Final ACKs arrive and nine completed connections fill the accept queue. Every SYN or final ACK that arrives while it is full is dropped.', mode:'listen(fd, 8)', h:8, a:9, cookie:'+ SYN cookies', aqn:'FULL', drop:1,
+     c:['300 SYNs sent','retry SYN after 1 s','ACKs dropped'], n1:'TcpExtListenOverflows  1380', n2:'TcpExtSyncookiesSent  270',
+     t:'A full accept queue drops what arrives', a1:'A dropped SYN is retransmitted by the client after one second.', b:'288 of 300 connects took over 0.9 s.', c3:'', lab:'connected 300 (median  1037 ms, 288 over 0.9 s)', lab2:'TcpExtListenOverflows  1380'},
+    {text:'A client whose cookie ACK was dropped is ESTABLISHED on its side. The server holds nothing for it and will never send anything. The client waits until its own timeout.', mode:'listen(fd, 8)', h:0, a:9, cookie:'no state kept', aqn:'FULL', drop:1,
+     c:['ESTABLISHED, waiting…','server: no record',''], n1:'TcpExtListenOverflows  1380', n2:'TcpExtSyncookiesSent  270',
+     t:'Connected, and forgotten', a1:'266 clients completed connect() but got no answer within 5 s.', b:'Only 34 of 300 were answered at all.', c3:'The server\'s application never saw them, so it logged nothing.', lab:'answered 34 | connected, no answer within 5 s: 266', lab2:'ss -ltn at +1.5 s: LISTEN 0 8'},
+    {text:'Backlog 512. Every handshake completes at once and waits in the accept queue; nothing is dropped and no cookies are needed.', mode:'listen(fd, 512)', h:0, a:13, cookie:'', aqn:'241 of 512', drop:0,
+     c:['all connect in ~10 ms','queued, not dropped',''], n1:'TcpExtListenOverflows  0', n2:'TcpExtSyncookiesSent  0',
+     t:'A big backlog turns drops into a queue', a1:'Connect median 10 ms; at +1.5 s the queue held 241 connections.', b:'All counters stayed at zero.', c3:'', lab:'connected 300 (median    10 ms, 0 over 0.9 s)', lab2:'ss -ltn at +1.5 s: LISTEN 241 512'},
+    {text:'But the application still accepts 50 per second, so the last of 300 is answered after about 6 s: the backlog bought queueing, not capacity.', mode:'listen(fd, 512)', h:0, a:13, cookie:'', aqn:'draining 50/s', drop:0,
+     c:['answered at 50/s','',''], n1:'TcpExtListenOverflows  0', n2:'TcpExtSyncookiesSent  0',
+     t:'Capacity is the accept rate', a1:'228 answered within 5 s, median 2.47 s; 72 were still queued.', b:'Fix the rate: more workers, a faster accept loop, less work per accept.', c3:'And remember listen() cuts any backlog to somaxconn, 4096 here.', lab:'answered 228 (median 2.47 s, max 5.01 s) | … within 5 s: 72', lab2:'listen(65535) → LISTEN 0 4096'}
+  ], function(index, s){
+    _g('bu-mode').textContent=s.mode;
+    slots('bu-hq',82,8,s.h,'node-v'); slots('bu-aq',120,9,Math.min(s.a,9),'node-g');
+    _g('bu-cookie').textContent=s.cookie; _g('bu-aqn').textContent=s.aqn;
+    _g('bu-drop').style.opacity=s.drop?'1':'0'; _g('bu-dropt').style.opacity=s.drop?'1':'0';
+    _g('bu-c1').textContent=s.c[0]; _g('bu-c2').textContent=s.c[1]; _g('bu-c3').textContent=s.c[2]; _g('bu-c4').textContent='';
+    _g('bu-n1').textContent=s.n1; _g('bu-n2').textContent=s.n2;
+    _g('bu-t').textContent=s.t; _g('bu-1').textContent=s.a1; _g('bu-2').textContent=s.b; _g('bu-3').textContent=s.c3;
+    _g('bu-lab').textContent=s.lab; _g('bu-lab2').textContent=s.lab2;
+  });
+</script></body></html>
