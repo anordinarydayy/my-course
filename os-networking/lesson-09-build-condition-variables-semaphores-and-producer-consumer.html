@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Build 09 — Condition Variables, Semaphores &amp; Producer–Consumer (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 2</div>
+<div class="brandtitle">Build: Condition Variables, Semaphores &amp; Producer&ndash;Consumer</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>A pool that waited badly</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>What waiting needs</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>Condition variables: while ▸</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>Lost wakeups ▸</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>The same queue with semaphores</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>Signal, capacity, shutdown</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>Build: break it on purpose</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">09</span><span>Build &middot; Phase 2 &middot; OS &amp; Networking</span></div>
+<h1>Build: Condition Variables, Semaphores &amp; Producer&ndash;Consumer</h1><p class="lede">A lock keeps threads from corrupting shared state; it cannot make a thread wait until that state is worth acting on. This chapter builds the structure behind every worker pool, job queue and connection pool, a bounded producer&ndash;consumer queue, twice: once with a mutex and condition variables, once with semaphores. Then it breaks both on purpose, with <code>if</code> instead of <code>while</code>, a check made outside the lock, and locks taken in the wrong order, and measures what polling, broadcasting and queue capacity cost.</p><div class="disclaimer"><strong>Original study chapter &middot; Build.</strong> Semantics follow POSIX as published in the man pages (<code>pthread_cond_wait(3p)</code>, <code>pthread_cond_broadcast(3p)</code>, <code>sem_overview(7)</code>, man-pages 6.19) and <strong>glibc 2.41</strong>, whose headers were read for <code>pthread_cond_clockwait</code> and <code>sem_clockwait</code>; kernel targets are <strong>Linux 7.3.7 stable</strong> and <strong>6.18 LTS</strong> (6.18.66), checked on 1 December 2026 against kernel.org, though nothing in this chapter changes between them. Library comparisons were read in CPython 3.14's <code>Lib/queue.py</code>, OpenJDK's <code>ArrayBlockingQueue.java</code> and the go1.27 language specification. The lab uses Debian 13 user space (GCC 14.2, glibc 2.41) in Docker Desktop's <code>6.10.14-linuxkit</code> kernel on 8 virtual CPUs; every listing and measurement comes from one run of the &sect;06 script, and on a virtual machine every sleep and wake-up costs tens of microseconds, so the figures show ratios, not your hardware's numbers. Contains <strong>five original SVG figures, two interactive</strong>. L08 covers locks and futexes, L10 deadlock in general, and L17 event loops, which wait for I/O instead of for other threads.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>A worker pool that burned CPU while idle, then hung after the fix</h2>
+<p>A thumbnail service hands jobs to four worker threads through an in-memory queue. The first version keeps it simple: a worker that finds the queue empty sleeps for a millisecond and looks again. At night, with almost no traffic, the service still wakes up thousands of times a second, and every job waits for whichever worker next happens to look. Someone replaces the sleep with a condition variable, and to save a lock acquisition, workers first glance at the queue's length without the lock and only lock and wait if it looks empty. A week later an on-call engineer finds a worker asleep beside a queue that holds a job, and a request that never finished.</p>
+<p>The lab reproduces both versions. Four polling consumers on a queue that received one item every 50&nbsp;ms woke up 3,855 times in two seconds and left the median item waiting 822&nbsp;&micro;s; with a condition variable they woke 89 times and the median wait was 85&nbsp;&micro;s. And a consumer that peeked before waiting fell asleep for good after 219, 2,548 and 870 hand-offs in three runs, while the correct version moved 100,000 without a stall.</p>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>Waiting is three things done together. The condition is a fact about shared state, checked while holding the mutex that protects that state; the wait releases that mutex and goes to sleep as one step; and after every wake-up the thread checks the condition again before acting. Whoever changes the state does so under the same mutex, then signals. Drop any one and a thread either sleeps through its wake-up or acts on a condition that is no longer true.</strong></p></div>
+<p>The rest of the chapter builds the queue up from that rule, breaks it in each of the ways it can break, and then turns to the production decisions: signal or broadcast, how big the queue should be, and how to shut it down. How the mutex itself works was L08; a full worked treatment of deadlock is L10.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The object</div><h2>What waiting needs, and what a condition variable is</h2>
+<p>A consumer needs to sleep until the queue is non-empty. A mutex protects the queue but says nothing about <em>when</em> to look at it; checking in a loop either burns CPU or, with a sleep in the loop, adds up to one sleep interval of delay to every item. What is needed is a way to say &ldquo;put me to sleep until someone changes this state&rdquo;. A <strong>condition variable</strong> is exactly that: a queue of sleeping threads that you associate with a condition, a <strong>predicate</strong>, over state protected by a mutex. <code>pthread_cond_wait(&amp;cv, &amp;mu)</code> must be called with <code>mu</code> held; it releases <code>mu</code> and puts the thread to sleep as one step, and before returning it takes <code>mu</code> again. <code>pthread_cond_signal</code> wakes at least one waiter; <code>pthread_cond_broadcast</code> wakes all of them.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 350" role="img" aria-label="Static figure of the condition-variable pattern: the waiting side locks the mutex, loops while the predicate is false calling wait, which releases the mutex while asleep and retakes it before returning, then acts on the state and unlocks; the signalling side locks the same mutex, changes the state, signals, and unlocks; notes that the condition variable stores nothing, so the state must be in ordinary variables, and that POSIX allows wakeups with no signal">
+<text class="lbl t-blue" x="20" y="22">the waiting side (consumer)</text>
+<rect class="node-b" x="20" y="32" width="310" height="178" rx="9"/>
+<g class="wire-mono"><text x="36" y="56">lock(mu)</text>
+<text x="36" y="82"><tspan class="t-rust">while</tspan> (queue is empty)</text>
+<text x="56" y="104">wait(not_empty, mu)</text>
+<text x="36" y="130">item = pop()</text>
+<text x="36" y="152">signal(not_full)</text>
+<text x="36" y="174">unlock(mu)</text>
+<text x="36" y="198" class="t-blue">use(item)        // outside the lock</text></g>
+<text class="lbl t-green" x="360" y="22">the changing side (producer)</text>
+<rect class="node-g" x="360" y="32" width="300" height="178" rx="9"/>
+<g class="wire-mono"><text x="376" y="56">lock(mu)</text>
+<text x="376" y="82">while (queue is full)</text>
+<text x="396" y="104">wait(not_full, mu)</text>
+<text x="376" y="130">push(item)</text>
+<text x="376" y="152"><tspan class="t-rust">signal(not_empty)</tspan></text>
+<text x="376" y="174">unlock(mu)</text></g>
+<path class="flow-r" d="M374 148 C330 140 300 112 262 106" marker-end="url(#arrow-r)"/>
+<text class="lbl-xs t-rust" x="232" y="130" text-anchor="end">wakes a waiter</text>
+<rect x="20" y="222" width="640" height="120" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="242" class="t-blue">INSIDE wait(cv, mu), AS ONE STEP FOR ANY THREAD THAT TAKES mu</text>
+<text x="34" y="260">1  join cv's wait queue and release mu      2  sleep      3  woken: retake mu, then return</text>
+<text x="34" y="284" class="t-rust">THREE RULES THAT FOLLOW</text>
+<text x="34" y="302">· the state lives in your variables; cv remembers nothing, so a signal with no waiter is gone</text>
+<text x="34" y="318">· change the state only while holding mu, or a waiter can check and sleep around your change</text>
+<text x="34" y="334">· always re-check in a loop: another thread may get there first, and POSIX allows spurious wakeups</text></g>
+</svg></div><figcaption>FIG. 1 — the shape every correct wait takes: check under the lock, wait in a loop, change state under the same lock, then signal.</figcaption></figure>
+<p>Two details in the figure do all the work. The predicate is not stored in the condition variable; it is your own state, here the queue's count, and the condition variable is only a place to sleep. And <code>wait</code> takes the mutex as an argument because releasing it and going to sleep must be indivisible: POSIX specifies that a thread which locks the mutex and then signals behaves as if it signalled after the waiter was already asleep. That guarantee is what the futex's compare-and-block provided one level down, in L08.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Should you signal before or after unlocking?&rdquo; Both are correct, provided the state was changed while the mutex was held. POSIX allows signalling without owning the mutex, but says the mutex must be held &ldquo;if predictable scheduling behavior is required&rdquo;. Signalling after the unlock can save a woken thread from immediately blocking on the mutex the signaller still holds. What is never correct is changing the predicate without the mutex: then a waiter can test the old state, the change and signal can both happen, and the waiter goes to sleep afterwards, the lost wakeup of &sect;03.</p></div></section>
+
+<section id="s2"><div class="steptag"><b>02</b> Build it</div><h2>The queue with condition variables, and why <code>while</code>, not <code>if</code> ▸</h2>
+<p>A bounded queue has two conditions, so it uses two condition variables on one mutex: consumers wait on <code>not_empty</code>, producers on <code>not_full</code>. The core of <code>queue.c</code>'s version, without its instrumentation:</p>
+<p class="codetag">C · the condition-variable queue, condensed from queue.c</p>
+<pre class="code"><code>void put(item it) {
+    pthread_mutex_lock(&amp;q.mu);
+    while (q.count == q.cap &amp;&amp; !q.closed)
+        pthread_cond_wait(&amp;q.not_full, &amp;q.mu);     <span class="cm">/* sleeps with mu released */</span>
+    push(it);
+    pthread_cond_signal(&amp;q.not_empty);
+    pthread_mutex_unlock(&amp;q.mu);
+}
+int get(item *out) {
+    pthread_mutex_lock(&amp;q.mu);
+    while (q.count == 0 &amp;&amp; !q.closed)
+        pthread_cond_wait(&amp;q.not_empty, &amp;q.mu);
+    if (q.count == 0) { pthread_mutex_unlock(&amp;q.mu); return 0; }   <span class="cm">/* closed and drained */</span>
+    *out = pop();
+    pthread_cond_signal(&amp;q.not_full);
+    pthread_mutex_unlock(&amp;q.mu);
+    return 1;
+}</code></pre>
+<p>Replace either <code>while</code> with <code>if</code> and the code looks just as plausible, passes a light test, and is wrong. Step through why.</p>
+<figure><div class="blueprint stepper" id="fig-steal"><svg viewBox="0 0 680 470" role="img" aria-label="Interactive stolen-wakeup sequence on a one-slot queue: consumer C1 waits on not_empty; the producer pushes item A and signals, making C1 runnable; before C1 can retake the mutex, consumer C2 locks it, takes A and leaves; C1 finally holds the mutex and finds the queue empty; with if it would pop from an empty queue, with while it re-checks and sleeps again; the lab counted 3,331 such wake-ups to an empty queue in 200,000 items">
+<rect id="st-p" class="node-g" x="20" y="30" width="190" height="96" rx="9"/>
+<text class="lbl t-green" x="34" y="52">producer P</text><text id="st-ps" class="lbl-sm" x="34" y="78"></text><text id="st-pa" class="lbl-xs" x="34" y="108"></text>
+<rect id="st-q" class="node" x="250" y="30" width="180" height="96" rx="9"/>
+<text class="lbl-xs" x="340" y="48" text-anchor="middle">queue, capacity 1</text>
+<rect id="st-slot" class="node-dash" x="310" y="58" width="60" height="38" rx="6"/><text id="st-item" class="readout" x="340" y="83" text-anchor="middle"></text>
+<text id="st-cnt" class="lbl-xs" x="340" y="116" text-anchor="middle"></text>
+<rect id="st-c2" class="node-a" x="470" y="30" width="190" height="96" rx="9"/>
+<text class="lbl" x="484" y="52" style="fill:#9a6515">consumer C2</text><text id="st-c2s" class="lbl-sm" x="484" y="78"></text><text id="st-c2a" class="lbl-xs" x="484" y="108"></text>
+<rect id="st-c1" class="node-b" x="20" y="142" width="190" height="86" rx="9"/>
+<text class="lbl t-blue" x="34" y="164">consumer C1</text><text id="st-c1s" class="lbl-sm" x="34" y="190"></text><text id="st-c1a" class="lbl-xs" x="34" y="214"></text>
+<rect class="node-v" x="250" y="142" width="180" height="86" rx="9"/>
+<text class="lbl-xs" x="340" y="162" text-anchor="middle">not_empty: sleeping</text><text id="st-wq" class="lbl-sm" x="340" y="194" text-anchor="middle"></text>
+<rect class="node" x="470" y="142" width="190" height="86" rx="9"/>
+<text class="lbl-xs" x="565" y="162" text-anchor="middle">mutex mu held by</text><text id="st-mu" class="readout" x="565" y="198" text-anchor="middle"></text>
+<text id="st-g0" class="wire-mono" x="20" y="252"></text><text id="st-g1" class="wire-mono" x="20" y="270"></text><text id="st-g2" class="wire-mono" x="20" y="288"></text>
+<rect x="20" y="300" width="640" height="160" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="st-t" class="lbl" x="36" y="326"></text>
+<text id="st-1" class="lbl-sm" x="36" y="352"></text>
+<text id="st-2" class="lbl-sm" x="36" y="374"></text>
+<text id="st-3" class="lbl-sm" x="36" y="396"></text>
+<text class="lbl-xs" x="36" y="424">FROM THE LAB</text>
+<text id="st-lab" class="wire-mono t-blue" x="36" y="446"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 2 — interactive: a wake-up means &ldquo;look again&rdquo;, not &ldquo;it is your turn&rdquo;; between the signal and the waiter retaking the mutex, anyone can change the state.</figcaption></figure>
+<p>The lab's <code>cv-if</code> mode does not actually read the stale slot; it counts the times it would have. With four producers, four consumers and eight slots, 200,000 items produced 3,331 wake-ups to an empty queue and 5,964 wake-ups to a full one. Each of the first would have handed a consumer a slot it had already processed; each of the second would have overwritten an item nobody had read. The correct <code>cv</code> mode re-checked and went back to sleep 8,991 times, harmlessly. Most of those are <strong>stolen wakeups</strong> like the one in the figure; POSIX also allows <strong>spurious wakeups</strong>, a return from <code>wait</code> with no signal at all, and the same loop handles both, so there is no need to tell them apart.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Why would an implementation ever wake a thread spuriously?&rdquo; Because forbidding it would make every implementation pay for a guarantee that correct code does not need: waking exactly the right thread, exactly once, across signals delivered to the process and multiple processors, needs extra coordination. Since a waiter must re-check anyway because of stolen wakeups, POSIX leaves the door open. The same rule appears in every language: Java's <code>Object.wait</code> and <code>Condition.await</code>, Python's <code>Condition.wait</code>, Rust's <code>Condvar</code>. All of them are documented to be used in a loop.</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> The other bug</div><h2>Lost wakeups: checking outside the lock ▸</h2>
+<p>A <code>while</code> loop protects against waking up too often. The opposite failure, sleeping through the only wake-up you will get, comes from checking the condition without the mutex. A condition variable has no memory: a signal sent while nobody is waiting on it does nothing, so a thread that decides to wait, but is not yet waiting when the signal comes, sleeps through it. The lab's <code>lost.c</code> passes items one at a time through a one-slot mailbox; the producer will not put the next item until the consumer has taken the last. Its <code>racy</code> consumer reads the mailbox with an atomic load, which is well defined (L08), before taking the lock.</p>
+<figure><div class="blueprint stepper" id="fig-lost"><svg viewBox="0 0 680 460" role="img" aria-label="Interactive lost-wakeup sequence: the consumer peeks at an empty mailbox without the mutex and decides to wait; before it locks, the producer locks, fills the mailbox and signals ready, which wakes nobody because nobody is waiting yet; the producer then waits for taken; the consumer locks and waits on ready with an item in the mailbox, and both threads sleep forever; in the lab this happened after 219, 2,548 and 870 hand-offs; the correct version checks under the mutex, so the producer's signal can only arrive after the consumer is already waiting">
+<rect id="lw-p" class="node-g" x="20" y="30" width="200" height="96" rx="9"/>
+<text class="lbl t-green" x="34" y="52">producer</text><text id="lw-ps" class="lbl-sm" x="34" y="78"></text><text id="lw-pa" class="lbl-xs" x="34" y="108"></text>
+<rect id="lw-box" class="node" x="260" y="30" width="160" height="96" rx="9"/>
+<text class="lbl-xs" x="340" y="48" text-anchor="middle">mailbox (one slot)</text><text id="lw-full" class="readout" x="340" y="90" text-anchor="middle" style="font-size:24px"></text>
+<rect id="lw-c" class="node-b" x="460" y="30" width="200" height="96" rx="9"/>
+<text class="lbl t-blue" x="474" y="52">consumer</text><text id="lw-cs" class="lbl-sm" x="474" y="78"></text><text id="lw-ca" class="lbl-xs" x="474" y="108"></text>
+<rect id="lw-cv" class="node-v" x="20" y="142" width="300" height="70" rx="9"/>
+<text class="lbl-xs" x="34" y="162">ready: threads sleeping on it</text><text id="lw-wq" class="lbl-sm" x="34" y="192"></text>
+<rect class="node" x="360" y="142" width="300" height="70" rx="9"/>
+<text class="lbl-xs" x="374" y="162">mutex held by</text><text id="lw-mu" class="lbl-sm" x="374" y="192"></text>
+<text id="lw-g0" class="wire-mono" x="20" y="238"></text><text id="lw-g1" class="wire-mono" x="20" y="256"></text><text id="lw-g2" class="wire-mono" x="20" y="274"></text>
+<rect x="20" y="288" width="640" height="164" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="lw-t" class="lbl" x="36" y="314"></text>
+<text id="lw-1" class="lbl-sm" x="36" y="340"></text>
+<text id="lw-2" class="lbl-sm" x="36" y="362"></text>
+<text id="lw-3" class="lbl-sm" x="36" y="384"></text>
+<text class="lbl-xs" x="36" y="414">FROM THE LAB</text>
+<text id="lw-lab" class="wire-mono t-blue" x="36" y="436"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 3 — interactive: a signal sent into the gap between &ldquo;decide to wait&rdquo; and &ldquo;wait&rdquo; is gone; holding the mutex across both closes the gap.</figcaption></figure>
+<p>The hang is rare per hand-off and certain over time: the racy consumer survived 219 hand-offs in one run and 2,548 in another, which is exactly the kind of bug that passes tests and fails in production a week later. The cure is not a faster check or a timeout but the pattern itself: hold the mutex from the check to the wait. A timed wait would turn the hang into a delay, which hides the bug rather than fixing it; the lab uses one only as a watchdog, and on <code>CLOCK_MONOTONIC</code>, set with <code>pthread_condattr_setclock</code>, so a wall-clock adjustment cannot fire or postpone it.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;The producer sets the flag with an atomic store and then signals, without the mutex. Is that safe?&rdquo; No, for the same reason. The consumer can test the flag under the mutex, see it false, and be about to call <code>wait</code> when the producer's store and signal both happen; the signal finds nobody waiting. Atomics make the flag's value well defined, not the check-then-sleep sequence. The producer must change the state while holding the mutex the waiter checks it under, even if the variable is atomic.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> Build it again</div><h2>The same queue with semaphores</h2>
+<p>A <strong>semaphore</strong> is a counter that never goes below zero, with two operations: <code>sem_post</code> adds one, and <code>sem_wait</code> subtracts one, blocking while the count is zero. Unlike a condition variable it <em>remembers</em>: a post with nobody waiting is kept in the count, so it cannot be lost. A bounded queue maps onto two of them directly. <code>slots</code> starts at the capacity and counts free places; <code>filled</code> starts at zero and counts items. A producer waits for a slot and posts an item; a consumer does the reverse. A mutex is still needed, but only to move the head and tail indices, never to wait.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 370" role="img" aria-label="Static figure of the semaphore queue: the producer waits on slots, locks, pushes, unlocks and posts filled; the consumer waits on filled, locks, pops, unlocks and posts slots; slots plus filled equals the capacity when nobody is mid-operation; below, the wrong order: a consumer locks the mutex and then waits on filled while the queue is empty, so the producer blocks on the mutex and nothing ever moves, which the lab reported as no item moved for one second with zero items in">
+<text class="lbl t-green" x="20" y="22">producer</text>
+<g class="wire-mono"><rect class="node-g" x="20" y="30" width="250" height="132" rx="9"/>
+<text x="34" y="54"><tspan class="t-rust">sem_wait(slots)</tspan>   // a free place</text>
+<text x="34" y="78">lock(mu)</text><text x="34" y="100">push(item)</text><text x="34" y="122">unlock(mu)</text>
+<text x="34" y="146"><tspan class="t-green">sem_post(filled)</tspan>  // +1 item</text></g>
+<text class="lbl t-blue" x="410" y="22">consumer</text>
+<g class="wire-mono"><rect class="node-b" x="410" y="30" width="250" height="132" rx="9"/>
+<text x="424" y="54"><tspan class="t-rust">sem_wait(filled)</tspan>  // an item</text>
+<text x="424" y="78">lock(mu)</text><text x="424" y="100">item = pop()</text><text x="424" y="122">unlock(mu)</text>
+<text x="424" y="146"><tspan class="t-green">sem_post(slots)</tspan>   // +1 free place</text></g>
+<rect class="node-v" x="290" y="40" width="100" height="50" rx="8"/><text class="lbl-xs" x="340" y="60" text-anchor="middle">slots</text><text class="readout" x="340" y="82" text-anchor="middle">cap − n</text>
+<rect class="node-a" x="290" y="102" width="100" height="50" rx="8"/><text class="lbl-xs" x="340" y="122" text-anchor="middle">filled</text><text class="readout" x="340" y="144" text-anchor="middle">n</text>
+<path class="flow-g" d="M272 140 C280 136 282 130 288 128" marker-end="url(#arrow-g)"/><path class="flow-g" d="M408 140 C400 100 398 74 392 66" marker-end="url(#arrow-g)"/>
+<text class="lbl-xs" x="340" y="178" text-anchor="middle">at rest, slots + filled = capacity</text>
+<rect class="node-r" x="20" y="194" width="640" height="108" rx="9"/>
+<text class="lbl-xs t-rust" x="34" y="214">THE WRONG ORDER (sem-bad): LOCK FIRST, THEN WAIT</text>
+<g class="wire-mono"><text x="34" y="238">consumer: lock(mu); sem_wait(filled) ← queue empty: sleeps HOLDING mu</text>
+<text x="34" y="260">producer: lock(mu) ← blocked forever: the consumer holds it and waits for the producer</text></g>
+<text class="lbl-xs" x="34" y="286">A cycle of waits: each thread holds what the other needs. That is a deadlock (L10).</text>
+<rect x="20" y="314" width="640" height="48" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="334">Rule: never block on a semaphore, condition or I/O while holding a lock someone needs to release you.</text>
+<text x="34" y="352" class="t-blue">Lab: "sem-bad stuck: no item moved for 1 s, 0 items in, queue holds 0"</text></g>
+</svg></div><figcaption>FIG. 4 — two counters do the waiting and the mutex only guards the indices; take the mutex first and the waiting happens inside it.</figcaption></figure>
+<p>In this lab the semaphore queue was the faster of the two: 272,519 items per second against 153,570 for the condition-variable version with the same four producers, four consumers and eight slots, with about half as many sleeps (86,558 against 158,990) and a median wait of 19&nbsp;&micro;s against 33. One plausible reason is visible in the code: threads wait outside the mutex, and each post releases exactly one waiter for exactly one unit, so nobody wakes to re-check a condition. Treat the ratio as this machine's, not a law.</p>
+<div class="vs"><div class="col"><h4>Condition variable</h4><ul><li>Waits for any predicate you can write over shared state: &ldquo;queue has at least 10 items&rdquo;, &ldquo;no writer active&rdquo;.</li><li>Remembers nothing: state lives in your variables, under your mutex.</li><li>Broadcast wakes everyone, which makes shutdown easy: set <code>closed</code> and broadcast.</li><li>Must be used with a mutex and a <code>while</code> loop.</li></ul></div><div class="col"><h4>Semaphore</h4><ul><li>Waits for one thing only: a count above zero.</li><li>Remembers posts, so a post before the wait is not lost.</li><li>No broadcast: to stop N blocked consumers you post N times or send N &ldquo;poison pill&rdquo; items, as the lab does.</li><li>No owner: any thread may post, which is why a binary semaphore is not a mutex. <code>sem_post</code> is even async-signal-safe, so a signal handler can use it to wake a thread (L06).</li></ul></div></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;What is the difference between a mutex and a semaphore with a count of one?&rdquo; Ownership. A mutex is locked and unlocked by the same thread, which lets the system detect misuse, support recursive or error-checking types, and apply priority inheritance (L10). A semaphore is a counter: one thread may wait and another post, which is exactly what signalling between threads needs and exactly what a lock should not allow. Use a mutex to protect data, and a semaphore to count resources: free slots, available connections, permits to call a fragile dependency.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> Use it</div><h2>Signal or broadcast, how big, and how to stop</h2>
+<h3>Signal or broadcast</h3>
+<p>Signal when one state change lets at most one waiter proceed: one item added, one slot freed. Broadcast when the change may let several proceed, or when different waiters wait for different predicates on the same condition variable, so you cannot tell which one to wake; POSIX gives a writer releasing a reader-writer lock as the standard example. Broadcasting where a signal would do is still correct, because every waiter re-checks, but it is expensive: in the lab, with sixteen consumers waiting on a one-slot queue, signalling cost 4,031 sleeps and no re-checks for 2,000 items, while broadcasting woke every consumer for every item, 29,980 re-checks, 35,234 sleeps and 5.5 times the CPU. That stampede is called a <strong>thundering herd</strong>.</p>
+<h3>How big should the queue be?</h3>
+<figure><div class="blueprint"><svg viewBox="0 0 680 376" role="img" aria-label="Static chart from the lab: one producer and one consumer, flat out; capacity 1 moved 28,793 items per second with two sleeps per item; capacity 8, 260,275; capacity 64, 1,109,146; capacity 1,024, 1,174,846 but with a median wait of 845 microseconds instead of 53; below, backpressure with consumers needing 20 microseconds per item and 64 slots: one consumer 41,378 items per second with a median wait of 1,489 microseconds, close to Little's law's 64 divided by 41,378 per second, 1.55 ms; four consumers 108,911 items per second and 536 microseconds">
+<text class="lbl-xs" x="20" y="18">CAPACITY · 1 producer, 1 consumer, 200,000 items flat out (§06, experiment 6)</text>
+<g class="lbl-xs"><text x="20" y="46">capacity 1</text><text x="20" y="80">capacity 8</text><text x="20" y="114">capacity 64</text><text x="20" y="148">capacity 1,024</text></g>
+<rect x="120" y="34" width="10" height="18" fill="#4A7BA6"/><text class="lbl-xs" x="136" y="47">28,793 items/s · 2.00 sleeps per item · median wait 47 µs</text>
+<rect x="120" y="68" width="88" height="18" fill="#4A7BA6"/><text class="lbl-xs" x="214" y="81">260,275 · 0.23 sleeps per item · 18 µs</text>
+<rect x="120" y="102" width="377" height="18" fill="#4A7BA6"/><text class="lbl-xs" x="503" y="115">1,109,146 · 53 µs</text>
+<rect x="120" y="136" width="400" height="18" fill="#4A7BA6"/><text class="lbl-xs t-rust" x="526" y="149">1,174,846 · 845 µs</text>
+<text class="lbl-xs" x="120" y="174">A tiny buffer forces a hand-off, a sleep and a wake-up, for nearly every item.</text>
+<text class="lbl-xs" x="120" y="188">Past the point where neither side waits, more capacity adds no throughput,</text>
+<text class="lbl-xs" x="120" y="202">only items sitting in line.</text>
+<rect x="20" y="220" width="640" height="146" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="240" class="t-rust">BACKPRESSURE · consumers need 20 µs of CPU per item, 64 slots, producer flat out (experiment 7)</text>
+<text x="34" y="264">1 consumer:  41,378 items/s · queue pinned at 64 · median wait 1,489 µs</text>
+<text x="34" y="282">4 consumers: 108,911 items/s · queue pinned at 64 · median wait 536 µs</text>
+<text x="34" y="308" class="t-blue">Little's law: items waiting = arrival rate × time waiting, so time ≈ 64 ÷ 41,378/s = 1.55 ms</text>
+<text x="34" y="328">The full queue blocked the producer at the consumers' pace, and memory stayed at 64 items.</text>
+<text x="34" y="346">Unbounded, the same producer would have grown the queue until memory, not the queue, said no.</text></g>
+</svg></div><figcaption>FIG. 5 — capacity buys throughput only until neither side waits; after that it buys latency, and a full queue is how a slow consumer slows the producer down.</figcaption></figure>
+<p>The bound is a feature. When consumers fall behind, a bounded queue fills and blocks producers, which pushes the slowdown back to whoever is producing: that is <strong>backpressure</strong>. An unbounded queue hides the problem until it runs out of memory, and its items wait longer and longer. Size the queue to absorb bursts you expect, not to make overload disappear, and decide explicitly what a producer does when it is full: block, wait with a deadline, or reject. Java's <code>ArrayBlockingQueue</code> and Python's <code>queue.Queue</code> are this chapter's design, one lock and two conditions with <code>while</code> loops, read in their source; Go's buffered channel gives the same behaviour as a language feature: a send blocks when the buffer is full and a receive when it is empty.</p>
+<h3>Shutdown</h3>
+<p>A worker blocked in <code>wait</code> will sleep forever unless someone wakes it with a reason to leave. With condition variables, add a <code>closed</code> flag to the protected state, set it under the mutex, and broadcast both conditions; consumers drain what is left and return when the queue is closed and empty, which is what <code>queue.c</code> does. With semaphores there is no broadcast, so the lab sends one poison-pill item per consumer. Go's <code>close(ch)</code> is the first pattern built in. Either way, the graceful shutdown of L06 depends on it: a worker that cannot be woken cannot drain.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;A job queue's throughput is fine but p99 latency went from milliseconds to seconds after someone raised its capacity from 100 to 100,000. Why?&rdquo; Because the consumers were already the bottleneck, and the queue now holds a thousand times more work in front of every new job: by Little's law, waiting time is depth divided by throughput. The larger bound only delayed backpressure. Restore a bound that matches the latency you can tolerate, add consumers if the work allows it, and reject or shed load at the door when the queue is full.</p></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> Build</div><h2>Build the queue, then break it on purpose</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Docker · Debian 13 · GCC 14.2 · glibc 2.41</span></div><div class="wbody">
+<div class="wname">Seven experiments on one bounded queue</div><p class="wprompt"><code>queue.c</code> is a bounded FIFO between producer and consumer threads with seven interchangeable implementations: condition variables with <code>while</code>, with <code>if</code>, and with broadcast; semaphores in the right and wrong order; and polling with a 1&nbsp;ms sleep or a yield. It checks that every item arrived exactly once (<code>ok</code>), and reports throughput, CPU time, how long items waited in the queue, how often threads slept, the deepest the queue got, and the re-checks and <code>if</code>-mistakes the condition-variable versions made. A watchdog ends any run that stops moving. <code>lost.c</code> is the one-slot hand-off of &sect;03, correct or racy. <code>l09-lab.sh</code> runs all seven experiments.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running: which runs report <code>ok</code>; which ones get stuck, and after how long; how many times polling consumers wake on an almost idle queue; and what happens to wait time when the capacity goes from 64 to 1,024.</p></div><div class="ws"><span class="wsk">2 · Run</span><p>Put the four files in one folder and run <code>sh l09-lab.sh</code>. It takes about forty seconds.</p></div><div class="ws"><span class="wsk">3 · Explain each line</span><p>For each run, say whether a thread was sleeping, spinning, re-checking or stuck, and which rule of &sect;00's invariant it kept or broke.</p></div></div>
+<p class="codetag">C11 with GNU extensions · queue.c</p>
+<pre class="code"><code>/* queue.c: a bounded FIFO between producer and consumer threads, built several ways.
+   usage: queue MODE PRODUCERS CONSUMERS CAPACITY ITEMS PACE_US WORK_US
+     MODE    cv        mutex + two condition variables, wait in a while loop, signal one waiter
+             cv-if     the same with `if` instead of `while`: counts the times that goes wrong
+             cv-bcast  while loop, but wake every waiter instead of one
+             sem       two counting semaphores (free slots, filled slots) + a mutex
+             sem-bad   the same, but the mutex is taken before waiting on a semaphore
+             poll      no waiting primitive: check under the mutex, sleep 1 ms, check again
+             spin      the same, yielding the CPU instead of sleeping
+     PACE_US  pause between one producer's items (0 = as fast as possible)
+     WORK_US  CPU time a consumer spends on each item                                       */
+#define _GNU_SOURCE
+#include &lt;pthread.h&gt;
+#include &lt;sched.h&gt;
+#include &lt;semaphore.h&gt;
+#include &lt;stdatomic.h&gt;
+#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/resource.h&gt;
+#include &lt;time.h&gt;
+#include &lt;unistd.h&gt;
+
+typedef struct { long value; double t_put; } item;
+static struct {
+    pthread_mutex_t mu;
+    pthread_cond_t not_full, not_empty;
+    sem_t slots, filled;
+    item *buf; int cap, head, count, max_depth;
+    bool closed;
+} q = { .mu = PTHREAD_MUTEX_INITIALIZER, .not_full = PTHREAD_COND_INITIALIZER, .not_empty = PTHREAD_COND_INITIALIZER };
+
+static const char *mode; static int use_while = 1, wake_all = 0;
+static long items_per_producer, pace_us, work_us;
+static atomic_long rechecks, woke_empty, woke_full, moved, sum, lat_n;
+static double *lat; static atomic_long lat_i;
+
+static double now_us(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &amp;t); return t.tv_sec * 1e6 + t.tv_nsec / 1e3; }
+static double cpu_us(void) { struct timespec t; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &amp;t); return t.tv_sec * 1e6 + t.tv_nsec / 1e3; }
+static void push(item it) { q.buf[(q.head + q.count) % q.cap] = it; q.count++; if (q.count &gt; q.max_depth) q.max_depth = q.count; }
+static item pop(void) { item it = q.buf[q.head]; q.head = (q.head + 1) % q.cap; q.count--; return it; }
+static void wake(pthread_cond_t *c) { if (wake_all) pthread_cond_broadcast(c); else pthread_cond_signal(c); }
+
+/* ---- condition variables ---- */
+static bool cv_put(item it) {
+    pthread_mutex_lock(&amp;q.mu);
+    int waits = 0;
+    while (q.count == q.cap &amp;&amp; !q.closed) {
+        if (waits++) rechecks++;                    /* woke up, and the queue was still full */
+        pthread_cond_wait(&amp;q.not_full, &amp;q.mu);      /* releases mu while asleep, retakes it after */
+        if (!use_while) break;
+    }
+    if (q.count == q.cap) { woke_full++; pthread_mutex_unlock(&amp;q.mu); return false; }  /* `if` bug: would overwrite */
+    push(it);
+    wake(&amp;q.not_empty);
+    pthread_mutex_unlock(&amp;q.mu);
+    return true;
+}
+static int cv_get(item *out) {                      /* 1 = got one, 0 = closed and empty, -1 = `if` bug */
+    pthread_mutex_lock(&amp;q.mu);
+    int waits = 0;
+    while (q.count == 0 &amp;&amp; !q.closed) {
+        if (waits++) rechecks++;                    /* woke up, and the queue was still empty */
+        pthread_cond_wait(&amp;q.not_empty, &amp;q.mu);
+        if (!use_while) break;
+    }
+    if (q.count == 0) {
+        int r = q.closed ? 0 : -1;
+        if (r &lt; 0) woke_empty++;                    /* `if` bug: would read a stale slot */
+        pthread_mutex_unlock(&amp;q.mu); return r;
+    }
+    *out = pop();
+    wake(&amp;q.not_full);
+    pthread_mutex_unlock(&amp;q.mu);
+    return 1;
+}
+static void cv_close(void) {                        /* no more items: wake everyone so they can leave */
+    pthread_mutex_lock(&amp;q.mu); q.closed = true;
+    pthread_cond_broadcast(&amp;q.not_empty); pthread_cond_broadcast(&amp;q.not_full);
+    pthread_mutex_unlock(&amp;q.mu);
+}
+
+/* ---- semaphores: `slots` counts free places, `filled` counts items ---- */
+static void sem_put(item it) {
+    if (!strcmp(mode, "sem-bad")) pthread_mutex_lock(&amp;q.mu);
+    sem_wait(&amp;q.slots);                             /* wait for a free place first ...            */
+    if (strcmp(mode, "sem-bad")) pthread_mutex_lock(&amp;q.mu);   /* ... then lock, only to move data */
+    push(it);
+    pthread_mutex_unlock(&amp;q.mu);
+    sem_post(&amp;q.filled);
+}
+static item sem_get(void) {
+    if (!strcmp(mode, "sem-bad")) pthread_mutex_lock(&amp;q.mu);
+    sem_wait(&amp;q.filled);
+    if (strcmp(mode, "sem-bad")) pthread_mutex_lock(&amp;q.mu);
+    item it = pop();
+    pthread_mutex_unlock(&amp;q.mu);
+    sem_post(&amp;q.slots);
+    return it;
+}
+
+/* ---- polling: no waiting primitive ---- */
+static void poll_pause(void) { if (!strcmp(mode, "spin")) sched_yield(); else usleep(1000); }
+static void poll_put(item it) {
+    for (;;) { pthread_mutex_lock(&amp;q.mu); if (q.count &lt; q.cap) { push(it); pthread_mutex_unlock(&amp;q.mu); return; }
+               pthread_mutex_unlock(&amp;q.mu); poll_pause(); }
+}
+static int poll_get(item *out) {
+    for (;;) { pthread_mutex_lock(&amp;q.mu);
+               if (q.count &gt; 0) { *out = pop(); pthread_mutex_unlock(&amp;q.mu); return 1; }
+               if (q.closed) { pthread_mutex_unlock(&amp;q.mu); return 0; }
+               pthread_mutex_unlock(&amp;q.mu); poll_pause(); }
+}
+
+static bool is_cv(void) { return !strncmp(mode, "cv", 2); }
+static bool is_sem(void) { return !strncmp(mode, "sem", 3); }
+
+static void *producer(void *arg) {
+    long base = (long)arg * items_per_producer;
+    for (long i = 1; i &lt;= items_per_producer; i++) {
+        item it = { base + i, now_us() };
+        if (is_cv()) { while (!cv_put(it)) { } }    /* the `if` variant reports a failed put; retry */
+        else if (is_sem()) sem_put(it);
+        else poll_put(it);
+        if (pace_us) usleep(pace_us);
+    }
+    return NULL;
+}
+static void *consumer(void *arg) {
+    (void)arg;
+    for (;;) {
+        item it; int r;
+        if (is_cv()) r = cv_get(&amp;it);
+        else if (is_sem()) { it = sem_get(); r = it.value &lt; 0 ? 0 : 1; }   /* -1 is a poison pill */
+        else r = poll_get(&amp;it);
+        if (r == 0) break;
+        if (r &lt; 0) continue;
+        long k = atomic_fetch_add(&amp;lat_i, 1); if (k &lt; lat_n) lat[k] = now_us() - it.t_put;
+        double c0 = cpu_us(); while (cpu_us() - c0 &lt; work_us) { }    /* the work itself */
+        atomic_fetch_add(&amp;moved, 1); atomic_fetch_add(&amp;sum, it.value);
+    }
+    return NULL;
+}
+static void *watchdog(void *arg) {                  /* report a run that stops making progress */
+    (void)arg; long last = -1;
+    for (;;) { sleep(1); long m = atomic_load(&amp;moved);
+        if (m == last) { printf("%-8s stuck: no item moved for 1 s, %ld items in, queue holds %d\n", mode, m, q.count); fflush(stdout); _exit(2); }
+        last = m; }
+}
+static int cmp(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x &gt; y) - (x &lt; y); }
+
+int main(int argc, char **argv) {
+    if (argc != 8) { fprintf(stderr, "usage: queue MODE PRODUCERS CONSUMERS CAPACITY ITEMS PACE_US WORK_US\n"); return 1; }
+    mode = argv[1]; int np = atoi(argv[2]), nc = atoi(argv[3]); q.cap = atoi(argv[4]); long total = atol(argv[5]);
+    pace_us = atol(argv[6]); work_us = atol(argv[7]);
+    use_while = strcmp(mode, "cv-if") != 0; wake_all = !strcmp(mode, "cv-bcast");
+    items_per_producer = total / np; total = items_per_producer * np;
+    q.buf = calloc(q.cap, sizeof(item)); lat_n = total; lat = calloc(total, sizeof(double));
+    sem_init(&amp;q.slots, 0, q.cap); sem_init(&amp;q.filled, 0, 0);
+    pthread_t p[64], c[64], w; struct rusage r0, r1;
+    pthread_create(&amp;w, NULL, watchdog, NULL);
+    getrusage(RUSAGE_SELF, &amp;r0); double t0 = now_us();
+    for (long i = 0; i &lt; nc; i++) pthread_create(&amp;c[i], NULL, consumer, NULL);
+    for (long i = 0; i &lt; np; i++) pthread_create(&amp;p[i], NULL, producer, (void *)i);
+    for (int i = 0; i &lt; np; i++) pthread_join(p[i], NULL);
+    if (is_sem()) for (int i = 0; i &lt; nc; i++) sem_put((item){ -1, 0 });   /* one pill per consumer */
+    else if (is_cv()) cv_close();
+    else { pthread_mutex_lock(&amp;q.mu); q.closed = true; pthread_mutex_unlock(&amp;q.mu); }
+    for (int i = 0; i &lt; nc; i++) pthread_join(c[i], NULL);
+    double wall = now_us() - t0; getrusage(RUSAGE_SELF, &amp;r1);
+    double cpu = (r1.ru_utime.tv_sec - r0.ru_utime.tv_sec + r1.ru_stime.tv_sec - r0.ru_stime.tv_sec) * 1e3
+               + (r1.ru_utime.tv_usec - r0.ru_utime.tv_usec + r1.ru_stime.tv_usec - r0.ru_stime.tv_usec) / 1e3;
+    long n = lat_i &lt; lat_n ? lat_i : lat_n; qsort(lat, n, sizeof(double), cmp);
+    long want = total * (total + 1) / 2;
+    printf("%-8s %dP/%dC cap %-4d moved %7ld %s  %7.0f ms wall %6.0f ms CPU  %8.0f items/s  wait p50 %7.1f us p99 %7.1f us  sleeps %7ld  max depth %4d",
+           mode, np, nc, q.cap, (long)moved, (moved == total &amp;&amp; sum == want) ? "ok " : "BAD", wall / 1e3, cpu, moved / (wall / 1e6),
+           lat[n / 2], lat[n * 99 / 100], r1.ru_nvcsw - r0.ru_nvcsw, q.max_depth);
+    if (is_cv()) printf("  rechecks %ld", (long)rechecks);
+    if (!use_while) printf("  woke-to-empty %ld  woke-to-full %ld", (long)woke_empty, (long)woke_full);
+    printf("\n");
+    return 0;
+}</code></pre>
+<p class="codetag">C11 with GNU extensions · lost.c</p>
+<pre class="code"><code>/* lost.c: a producer hands ITEMS items to a consumer, one at a time, through a one-slot mailbox.
+   MODE good   the consumer checks the mailbox under the mutex and waits in a while loop
+   MODE racy   the consumer peeks at the mailbox without the mutex, then locks and waits
+   A watchdog reports a hand-off that stops moving for one second.                          */
+#define _GNU_SOURCE
+#include &lt;pthread.h&gt;
+#include &lt;stdatomic.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;time.h&gt;
+#include &lt;unistd.h&gt;
+
+static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t ready = PTHREAD_COND_INITIALIZER, taken;   /* `taken` times out on CLOCK_MONOTONIC */
+static atomic_int full;                          /* the mailbox: 1 = holds an item */
+static atomic_long moved; static long items; static int racy;
+
+static void *consumer(void *arg) {
+    (void)arg;
+    for (long i = 0; i &lt; items; i++) {
+        if (racy) {
+            if (atomic_load(&amp;full) == 0) {           /* look first, without the lock ...           */
+                pthread_mutex_lock(&amp;mu);
+                pthread_cond_wait(&amp;ready, &amp;mu);      /* ... then sleep: the signal may already be gone */
+                pthread_mutex_unlock(&amp;mu);
+            }
+            pthread_mutex_lock(&amp;mu);
+        } else {
+            pthread_mutex_lock(&amp;mu);
+            while (atomic_load(&amp;full) == 0) pthread_cond_wait(&amp;ready, &amp;mu);
+        }
+        if (atomic_load(&amp;full)) { atomic_store(&amp;full, 0); atomic_fetch_add(&amp;moved, 1); } else i--;
+        pthread_cond_signal(&amp;taken);
+        pthread_mutex_unlock(&amp;mu);
+    }
+    return NULL;
+}
+int main(int argc, char **argv) {
+    if (argc != 3) { fprintf(stderr, "usage: lost good|racy ITEMS\n"); return 1; }
+    racy = !strcmp(argv[1], "racy"); items = atol(argv[2]);
+    pthread_condattr_t ca; pthread_condattr_init(&amp;ca); pthread_condattr_setclock(&amp;ca, CLOCK_MONOTONIC);
+    pthread_cond_init(&amp;taken, &amp;ca);              /* deadlines immune to wall-clock jumps */
+    pthread_t c; pthread_create(&amp;c, NULL, consumer, NULL);
+    struct timespec t0, t1; clock_gettime(CLOCK_MONOTONIC, &amp;t0);
+    for (long i = 0; i &lt; items; i++) {               /* the producer runs in main */
+        pthread_mutex_lock(&amp;mu);
+        while (atomic_load(&amp;full)) {                 /* wait for the previous item to be taken, 1 s at most */
+            struct timespec dl; clock_gettime(CLOCK_MONOTONIC, &amp;dl); dl.tv_sec += 1;
+            if (pthread_cond_timedwait(&amp;taken, &amp;mu, &amp;dl)) {
+                printf("%-5s stuck after %ld hand-offs: an item has waited 1 s and the consumer is asleep\n", argv[1], (long)moved);
+                return 2;
+            }
+        }
+        atomic_store(&amp;full, 1);
+        pthread_cond_signal(&amp;ready);
+        pthread_mutex_unlock(&amp;mu);
+    }
+    pthread_join(c, NULL); clock_gettime(CLOCK_MONOTONIC, &amp;t1);
+    double s = (t1.tv_sec - t0.tv_sec) + (t1.tv_nsec - t0.tv_nsec) / 1e9;
+    printf("%-5s %ld hand-offs in %.2f s, %.1f us each\n", argv[1], (long)moved, s, s * 1e6 / moved);
+    return 0;
+}</code></pre>
+<p class="codetag">Dockerfile.l09</p>
+<pre class="code"><code>FROM debian:trixie-slim
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends gcc libc6-dev strace procps &amp;&amp; rm -rf /var/lib/apt/lists/*</code></pre>
+<p class="codetag">shell · l09-lab.sh · needs Docker</p>
+<pre class="code"><code>#!/bin/sh
+# Condition variables, semaphores and a bounded producer-consumer queue, built and broken on purpose.
+# Needs Docker; run from the folder holding Dockerfile.l09, queue.c and lost.c.
+set -eu
+docker build -q -t osn-l09 -f Dockerfile.l09 . &gt;/dev/null
+RUN() { docker run --rm -v "$PWD":/lab -w /lab osn-l09 sh -c "$1"; }
+RUN 'uname -r; nproc; gcc --version | head -1; ldd --version | head -1
+  gcc -std=gnu11 -O2 -Wall -Wextra -Werror -pthread queue.c -o queue
+  gcc -std=gnu11 -O2 -Wall -Wextra -Werror -pthread lost.c -o lost'
+
+echo "## 1 · 4 producers, 4 consumers, 8 slots, 200000 items: while, if, semaphores"
+RUN 'for m in cv cv-if sem; do ./queue $m 4 4 8 200000 0 0; done'
+
+echo "## 2 · one-slot hand-off: check under the lock, or peek first (watchdog: 1 s)"
+RUN './lost good 100000; for i in 1 2 3; do ./lost racy 100000 || true; done'
+
+echo "## 3 · semaphores, but the mutex is taken before sem_wait"
+RUN './queue sem-bad 4 4 8 200000 0 0 || true'
+
+echo "## 4 · a mostly idle queue: one item every 50 ms, 4 consumers waiting"
+RUN 'for m in cv poll spin; do ./queue $m 1 4 8 40 50000 0; done'
+
+echo "## 5 · signal or broadcast: 16 consumers waiting on a one-slot queue"
+RUN 'for m in cv cv-bcast; do ./queue $m 1 16 1 2000 500 0; done'
+
+echo "## 6 · capacity: one producer and one consumer, flat out"
+RUN 'for c in 1 8 64 1024; do ./queue cv 1 1 $c 200000 0 0; done'
+
+echo "## 7 · backpressure: consumers that need 20 us of CPU per item, 64 slots"
+RUN 'for n in 1 4; do ./queue cv 1 $n 64 50000 0 20; done; rm -f queue lost'</code></pre>
+<p class="codetag">output from the verification run</p>
+<pre class="code"><code>6.10.14-linuxkit
+8
+gcc (Debian 14.2.0-19) 14.2.0
+ldd (Debian GLIBC 2.41-12+deb13u5) 2.41
+## 1 · 4 producers, 4 consumers, 8 slots, 200000 items: while, if, semaphores
+cv       4P/4C cap 8    moved  200000 ok      1302 ms wall   3578 ms CPU    153570 items/s  wait p50    32.8 us p99   342.9 us  sleeps  158990  max depth    8  rechecks 8991
+cv-if    4P/4C cap 8    moved  200000 ok      1364 ms wall   3523 ms CPU    146658 items/s  wait p50    33.0 us p99   377.1 us  sleeps  155380  max depth    8  rechecks 0  woke-to-empty 3331  woke-to-full 5964
+sem      4P/4C cap 8    moved  200000 ok       734 ms wall   2823 ms CPU    272519 items/s  wait p50    19.4 us p99   146.2 us  sleeps   86558  max depth    8
+## 2 · one-slot hand-off: check under the lock, or peek first (watchdog: 1 s)
+good  100000 hand-offs in 3.29 s, 32.9 us each
+racy  stuck after 219 hand-offs: an item has waited 1 s and the consumer is asleep
+racy  stuck after 2548 hand-offs: an item has waited 1 s and the consumer is asleep
+racy  stuck after 870 hand-offs: an item has waited 1 s and the consumer is asleep
+## 3 · semaphores, but the mutex is taken before sem_wait
+sem-bad  stuck: no item moved for 1 s, 0 items in, queue holds 0
+## 4 · a mostly idle queue: one item every 50 ms, 4 consumers waiting
+cv       1P/4C cap 8    moved      40 ok      2129 ms wall      6 ms CPU        19 items/s  wait p50    84.7 us p99  1065.1 us  sleeps      89  max depth    1  rechecks 0
+poll     1P/4C cap 8    moved      40 ok      2115 ms wall     89 ms CPU        19 items/s  wait p50   821.6 us p99 11269.8 us  sleeps    3855  max depth    1
+spin     1P/4C cap 8    moved      40 ok      2186 ms wall   8536 ms CPU        18 items/s  wait p50     7.9 us p99    64.4 us  sleeps    5365  max depth    1
+## 5 · signal or broadcast: 16 consumers waiting on a one-slot queue
+cv       1P/16C cap 1    moved    2000 ok      2337 ms wall    100 ms CPU       856 items/s  wait p50    38.0 us p99   758.6 us  sleeps    4031  max depth    1  rechecks 0
+cv-bcast 1P/16C cap 1    moved    2000 ok      2606 ms wall    553 ms CPU       767 items/s  wait p50    78.2 us p99   809.4 us  sleeps   35234  max depth    1  rechecks 29980
+## 6 · capacity: one producer and one consumer, flat out
+cv       1P/1C cap 1    moved  200000 ok      6946 ms wall   4063 ms CPU     28793 items/s  wait p50    46.7 us p99   147.1 us  sleeps  399892  max depth    1  rechecks 0
+cv       1P/1C cap 8    moved  200000 ok       768 ms wall    540 ms CPU    260275 items/s  wait p50    17.6 us p99    66.2 us  sleeps   46504  max depth    8  rechecks 0
+cv       1P/1C cap 64   moved  200000 ok       180 ms wall    262 ms CPU   1109146 items/s  wait p50    53.4 us p99    84.5 us  sleeps   17934  max depth   64  rechecks 0
+cv       1P/1C cap 1024 moved  200000 ok       170 ms wall    253 ms CPU   1174846 items/s  wait p50   844.7 us p99  1105.7 us  sleeps   17159  max depth 1024  rechecks 0
+## 7 · backpressure: consumers that need 20 us of CPU per item, 64 slots
+cv       1P/1C cap 64   moved   50000 ok      1208 ms wall   1395 ms CPU     41378 items/s  wait p50  1488.6 us p99  2621.8 us  sleeps   31179  max depth   64  rechecks 0
+cv       1P/4C cap 64   moved   50000 ok       459 ms wall   1560 ms CPU    108911 items/s  wait p50   535.9 us p99   937.4 us  sleeps   20767  max depth   64  rechecks 2</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li>Every completed run says <code>ok</code>: the right number of items and the right checksum. The <code>if</code> version only survives because the lab refuses to act on its mistakes, and it counts thousands of them.</li>
+<li>The correct hand-off finishes, and the racy one stalls after a few hundred to a few thousand hand-offs, at a different point every run.</li>
+<li>The semaphore version in the wrong order moves nothing at all.</li>
+<li>On the idle queue, polling consumers wake about forty times as often as waiting ones, and spinning ones use whole CPUs.</li>
+<li>Broadcast to sixteen waiters makes about fifteen re-checks per item; signal makes almost none.</li>
+<li>Throughput stops rising between 64 and 1,024 slots while the wait time grows, and under a slow consumer the queue sits at its capacity.</li>
+</ul>
+<p>Three details depend on the virtual machine. Every sleep and wake-up here costs tens of microseconds, the 32.9&nbsp;&micro;s per correct hand-off and L05's 32.2&nbsp;&micro;s wake-up of an idle virtual CPU, so absolute rates are low and the gap between sleeping and spinning is exaggerated. The polling run's 99th percentile, 11.3&nbsp;ms, includes timer slack on top of the 1&nbsp;ms sleep. And the spinning consumers' latency is excellent only because they had eight CPUs to burn; on a busy host they would compete with the work itself.</p>
+<p><strong>Local verification:</strong> the script above was run unchanged on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64, 8 virtual CPUs) on 1 December 2026, and the listing is that run's output. Condition variables and semaphores are implemented by glibc on top of futexes, so their behaviour is the same on 6.18.66 and 7.3.7; that was read in the sources and documentation listed below, not measured on those kernels.</p>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;A producer&ndash;consumer queue needs a mutex for the buffer and a way to wait for &lsquo;not empty&rsquo; and &lsquo;not full&rsquo;. With condition variables, a consumer locks, loops while the queue is empty calling wait, which atomically releases the mutex and sleeps, then pops and signals not-full. It must be a while loop because another consumer can take the item between the signal and the waiter retaking the mutex, and because spurious wakeups are allowed. Both sides change state only under the mutex, otherwise a signal can land between someone's check and their wait and be lost. With semaphores, one counts free slots and one counts items; you wait on the semaphore before taking the mutex, never after, or you deadlock. Signal wakes one, broadcast all; broadcasting to many waiters is a thundering herd. The bound gives backpressure: when it's full, producers slow to the consumers' pace, and making it huge only adds latency, by Little's law.&rdquo;</p><p class="plain">Follow-ups: spurious and stolen wakeups, lost wakeups, signal while holding the lock or after, semaphore versus mutex, poison pills versus close, sizing a queue, and what the producer should do when it is full.</p></div></div></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b>Run <code>l09-lab.sh</code>. Then move the <code>wake(&amp;q.not_empty)</code> call in <code>cv_put</code> to after the unlock and predict whether anything changes in experiment 1 before rerunning it. Finally, write the queue in the language you use at work with its own primitives (<code>threading.Condition</code>, <code>ReentrantLock</code> and <code>Condition</code>, a buffered channel) and check that your code has the same shape as FIG.&nbsp;1.</div>
+<div class="rung"><b>Diagnose · 15 minutes</b>Three reports. (a) An idle worker service uses 4% CPU and <code>/proc/PID/status</code> shows its voluntary context switches rising by four thousand a second with no traffic. (b) About once a week a job sits in the in-memory queue for minutes while all workers are asleep, and restarting fixes it. (c) After a library upgrade a pool's waiters are woken with <code>notifyAll</code>, and CPU rises with the number of workers while throughput is flat. For each, name the mechanism, the evidence that would prove it, and the fix.</div>
+<div class="rung"><b>Design · 25 minutes</b>Request handlers must hand log records to one background thread that ships them over the network in batches, and a handler must never block for more than a millisecond. Choose the queue's capacity, what a handler does when it is full, how the shipper waits for &ldquo;at least 500 records or 200&nbsp;ms, whichever comes first&rdquo;, and how shutdown drains the queue. Write the shipper's wait loop.</div>
+</div><div class="callout tip"><span class="k">Practise the arithmetic</span><p>Little's law: items in the system = arrival rate &times; time in the system. A queue that holds <em>N</em> items in front of consumers that complete <em>R</em> items per second makes a new item wait about <em>N</em>&nbsp;/&nbsp;<em>R</em>. Check it against the lab: 64 / 41,378 per second = 1.55&nbsp;ms, measured 1.49&nbsp;ms at the median. Turn it around to size a queue from a latency budget: 200&nbsp;ms of acceptable queueing at 5,000 jobs per second is a bound of 1,000.</p></div></section>
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>Check, wait, re-check</b><span>Under the mutex, in a while loop; wait releases the mutex and sleeps as one step.</span></div>
+<div class="tk"><span class="num">02</span><b>Woken is not ready</b><span>Stolen and spurious wakeups mean an if acts on stale state: 3,331 times in the lab.</span></div>
+<div class="tk"><span class="num">03</span><b>Signals do not wait</b><span>A condition variable remembers nothing; change state under the lock or lose the wake-up.</span></div>
+<div class="tk"><span class="num">04</span><b>Semaphores count</b><span>Wait on the semaphore before the mutex, never inside it; posts are never lost.</span></div>
+<div class="tk"><span class="num">05</span><b>Signal one, broadcast many</b><span>Broadcast only when several can proceed; otherwise it is a thundering herd.</span></div>
+<div class="tk"><span class="num">06</span><b>Bounded means backpressure</b><span>Capacity beyond the bursts buys only latency: wait ≈ depth ÷ throughput.</span></div>
+</div></section>
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. Why must <code>pthread_cond_wait</code> be called inside a <code>while</code> loop that tests the condition?</summary><p>Because returning from <code>wait</code> only means &ldquo;look again&rdquo;. Between the signal and the waiter retaking the mutex, another thread can change the state, for example a second consumer takes the item, and POSIX also permits spurious wakeups with no signal at all. With <code>if</code>, the thread would act on a condition that is false: the lab counted 3,331 wake-ups to an empty queue and 5,964 to a full one in 200,000 items.</p></details>
+<details class="self-test-question"><summary>2. What is a lost wakeup, and how does the standard pattern prevent it?</summary><p>A thread decides to wait because the condition is false, but before it is actually waiting, another thread makes the condition true and signals; the signal finds no waiter and is gone, and the first thread then sleeps with nothing left to wake it. The pattern prevents it by checking the condition while holding the mutex and letting <code>wait</code> release that mutex and sleep as one step, while the other thread changes the state only under the same mutex. Its signal can then only arrive after the waiter is on the queue.</p></details>
+<details class="self-test-question"><summary>3. Why does <code>pthread_cond_wait</code> take the mutex as an argument?</summary><p>Because releasing the mutex and starting to sleep must be indivisible with respect to any thread that takes that mutex. If the caller had to unlock first and then wait, a signal could slip in between and be lost. Passing the mutex lets the implementation queue the thread and release the mutex together, and retake it before returning, so the caller always tests the condition under the lock.</p></details>
+<details class="self-test-question"><summary>4. How do two semaphores and a mutex implement a bounded buffer, and why does their order matter?</summary><p><code>slots</code> starts at the capacity, <code>filled</code> at zero. A producer waits on <code>slots</code>, locks, pushes, unlocks, and posts <code>filled</code>; a consumer waits on <code>filled</code>, locks, pops, unlocks, and posts <code>slots</code>. If a thread locks the mutex first and then waits on a semaphore, it sleeps holding the mutex that the thread who would post needs: a deadlock. The lab's wrong-order version moved zero items.</p></details>
+<details class="self-test-question"><summary>5. When should you broadcast instead of signal, and what does broadcasting cost when it is not needed?</summary><p>Broadcast when a state change may let several waiters proceed, such as a writer releasing a reader-writer lock or a shutdown flag, or when waiters on one condition variable wait for different predicates. Otherwise signal. Unneeded broadcasts wake every waiter to re-check and sleep again: with sixteen waiting consumers the lab saw 29,980 re-checks and 5.5 times the CPU of signalling for the same 2,000 items.</p></details>
+<details class="self-test-question"><summary>6. A bounded queue's capacity is raised from 64 to 1,024. What can that buy, and what does it cost?</summary><p>It helps only if producers or consumers were waiting on each other because of short bursts; once neither side waits, more capacity adds no throughput. In the lab, 64 and 1,024 slots both moved about 1.1 million items per second, but the median wait rose from 53 to 845&nbsp;&micro;s. With slow consumers, the queue simply fills and every item waits depth ÷ throughput, and the producers feel backpressure later.</p></details>
+</section>
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li><a href="https://man7.org/linux/man-pages/man3/pthread_cond_wait.3p.html">pthread_cond_wait(3p)</a> — atomic release and block, spurious wakeups, re-evaluating the predicate in a loop; <a href="https://man7.org/linux/man-pages/man3/pthread_cond_broadcast.3p.html">pthread_cond_broadcast(3p)</a> — signal versus broadcast, signalling with or without the mutex; <a href="https://man7.org/linux/man-pages/man3/pthread_condattr_setclock.3p.html">pthread_condattr_setclock(3p)</a></li>
+<li><a href="https://man7.org/linux/man-pages/man7/sem_overview.7.html">sem_overview(7)</a> — named and unnamed semaphores; <a href="https://man7.org/linux/man-pages/man3/sem_wait.3.html">sem_wait(3)</a>; <a href="https://man7.org/linux/man-pages/man3/sem_post.3.html">sem_post(3)</a>; <a href="https://man7.org/linux/man-pages/man7/signal-safety.7.html">signal-safety(7)</a> — <code>sem_post</code> is on the async-signal-safe list</li>
+<li>glibc 2.41 headers: <a href="https://github.com/bminor/glibc/blob/release/2.41/master/sysdeps/nptl/pthread.h">sysdeps/nptl/pthread.h — pthread_cond_clockwait</a>; <a href="https://github.com/bminor/glibc/blob/release/2.41/master/sysdeps/pthread/semaphore.h">sysdeps/pthread/semaphore.h — sem_clockwait</a> (mirror of sourceware.org's glibc repository); <a href="https://man7.org/linux/man-pages/man7/futex.7.html">futex(7)</a></li>
+<li><a href="https://github.com/python/cpython/blob/3.14/Lib/queue.py">CPython 3.14 Lib/queue.py — not_empty and not_full conditions on one mutex</a>; <a href="https://docs.python.org/3/library/threading.html#condition-objects">Python threading — Condition objects</a></li>
+<li><a href="https://github.com/openjdk/jdk/blob/master/src/java.base/share/classes/java/util/concurrent/ArrayBlockingQueue.java">OpenJDK ArrayBlockingQueue.java — one lock, notEmpty and notFull</a>; <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/ArrayBlockingQueue.html">Java SE 25 — ArrayBlockingQueue</a></li>
+<li><a href="https://go.dev/ref/spec#Channel_types">The Go programming language specification (go1.27) — channel types, buffered channels</a>; <a href="https://go.dev/ref/spec#Close">close</a></li>
+<li><a href="https://www.kernel.org/">Linux Kernel Archives — stable 7.3.7 and longterm 6.18.66 on 1 December 2026</a></li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-08-race-conditions-atomics-and-locks.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="lesson-18-layers-and-encapsulation.html">Next &rarr;</a></nav>
+<footer>LESSON 09 &middot; BUILD: CONDITION VARIABLES, SEMAPHORES &amp; PRODUCER&ndash;CONSUMER &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+
+  /* FIG 2 — a stolen wakeup on a one-slot queue, with if and with while */
+  makeStepper(_g('fig-steal'), [
+    {text:'The queue is empty. Consumer C1 called get, found it empty, and is asleep in wait(not_empty). It released the mutex as it went to sleep.', ps:'idle', pa:'', c1:'asleep in wait', c1a:'mutex released', c1c:'node-dash', c2:'busy with its last job', c2a:'', item:'', cnt:'count 0', slot:'node-dash', wq:'C1', mu:'nobody', log:['C1  lock; while (count == 0) wait → sleeps'],
+     t:'One waiter, one empty queue', a:'C1 is on not_empty\'s queue; the mutex is free.', b:'C2 is not waiting: it is still processing an earlier item.', c:'', lab:''},
+    {text:'The producer locks, pushes item A and signals not_empty. C1 is woken, which means runnable: it still has to retake the mutex before wait can return.', ps:'pushed A, signalled', pa:'holds the mutex', c1:'woken, wants mu', c1a:'cannot run yet', c1c:'node-b', c2:'busy with its last job', c2a:'', item:'A', cnt:'count 1', slot:'node-g', wq:'(none)', mu:'P', log:['C1  lock; while (count == 0) wait → sleeps','P   lock; push(A); signal(not_empty)'],
+     t:'The signal makes C1 runnable, not the owner', a:'wait returns only after C1 holds the mutex again.', b:'Until then, the mutex goes to whoever asks first.', c:'', lab:''},
+    {text:'The producer unlocks. Before C1 is scheduled, C2 finishes its earlier job, calls get, takes the mutex first, sees count 1, takes A and leaves.', ps:'unlocked', pa:'', c1:'woken, wants mu', c1a:'still waiting for the CPU', c1c:'node-b', c2:'took A', c2a:'never had to wait', item:'', cnt:'count 0', slot:'node-dash', wq:'(none)', mu:'C2 → nobody', log:['C1  lock; while (count == 0) wait → sleeps','P   lock; push(A); signal(not_empty); unlock','C2  lock; count is 1: pop A; unlock'],
+     t:'Someone else got there first', a:'C2 did nothing wrong: it checked under the lock and found an item.', b:'This is a stolen wakeup: the signal was for C1, the item went to C2.', c:'', lab:''},
+    {text:'C1 finally retakes the mutex and returns from wait. The queue is empty again. With if, C1 now calls pop on an empty queue.', ps:'', pa:'', c1:'pops from empty ✗', c1a:'with if: no re-check', c1c:'node-r', c2:'processing A', c2a:'', item:'?', cnt:'count 0 → −1', slot:'node-r', wq:'(none)', mu:'C1', log:['P   lock; push(A); signal(not_empty); unlock','C2  lock; count is 1: pop A; unlock','C1  wait returns; if: pop() on an empty queue ✗'],
+     t:'With if: act on a condition that is no longer true', a:'C1 reads the stale slot: A again, or garbage, and count goes negative.', b:'Producers then believe there is room and overwrite unread items.', c:'The lab refuses to act and counts instead: 3,331 times in 200,000 items.', lab:'cv-if  4P/4C cap 8 … woke-to-empty 3331  woke-to-full 5964'},
+    {text:'With while, C1 tests count == 0 again, finds it true, and goes back to sleep. Nothing breaks; it cost one wake-up.', ps:'', pa:'', c1:'asleep in wait', c1a:'re-checked: still empty', c1c:'node-dash', c2:'processing A', c2a:'', item:'', cnt:'count 0', slot:'node-dash', wq:'C1', mu:'nobody', log:['P   lock; push(A); signal(not_empty); unlock','C2  lock; count is 1: pop A; unlock','C1  wait returns; while: count == 0, wait again ✓'],
+     t:'With while: re-check, and sleep again', a:'The loop turns a stale wake-up into a harmless one.', b:'The correct run re-checked 8,991 times in 200,000 items, all harmless.', c:'', lab:'cv     4P/4C cap 8 … moved 200000 ok … rechecks 8991'},
+    {text:'Producers have the mirror-image problem on not_full: woken for a free slot that another producer filled first. The same while loop handles it.', ps:'woken for a slot', pa:'re-checks: full again', c1:'asleep in wait', c1a:'', c1c:'node-dash', c2:'', c2a:'', item:'B', cnt:'count 1 (full)', slot:'node-g', wq:'C1', mu:'P', log:['P   while (count == cap) wait(not_full)','P2  lock; slot free: push(B); unlock','P   wait returns; while: full again, wait ✓'],
+     t:'The same rule on the other side', a:'With if, the producer would overwrite B before anyone read it.', b:'The lab counted 5,964 such wake-ups to a full queue.', c:'', lab:''},
+    {text:'Summary: POSIX also allows a wait to return with no signal at all. A stolen wakeup and a spurious one look identical to the waiter, and the while loop covers both.', ps:'', pa:'', c1:'', c1a:'', c1c:'node-b', c2:'', c2a:'', item:'', cnt:'', slot:'node-dash', wq:'', mu:'', log:['while (!condition) wait(cv, mu);   // the only correct shape'],
+     t:'Woken means "look again"', a:'Stolen wakeups: someone else changed the state first.', b:'Spurious wakeups: permitted by POSIX, rare in practice, handled the same way.', c:'Every language\'s condition variable is documented for use in a loop.', lab:''}
+  ], function(index, s){
+    _g('st-ps').textContent=s.ps; _g('st-pa').textContent=s.pa;
+    _g('st-c1s').textContent=s.c1; _g('st-c1a').textContent=s.c1a; _g('st-c1').setAttribute('class',s.c1c);
+    _g('st-c2s').textContent=s.c2; _g('st-c2a').textContent=s.c2a;
+    _g('st-item').textContent=s.item; _g('st-cnt').textContent=s.cnt; _g('st-slot').setAttribute('class',s.slot);
+    _g('st-wq').textContent=s.wq; _g('st-mu').textContent=s.mu;
+    for(var k=0;k<3;k++){_g('st-g'+k).textContent=s.log[k]||'';}
+    _g('st-t').textContent=s.t; _g('st-1').textContent=s.a; _g('st-2').textContent=s.b; _g('st-3').textContent=s.c; _g('st-lab').textContent=s.lab;
+  });
+
+  /* FIG 3 — a lost wakeup in lost.c's racy consumer, then the correct order */
+  makeStepper(_g('fig-lost'), [
+    {text:'The mailbox is empty. The racy consumer reads it without taking the mutex, sees 0, and decides it will have to wait.', ps:'about to put item 220', pa:'', full:'0', box:'node', cs:'peeked: empty', ca:'next: lock, wait(ready)', cc:'node-b', wq:'nobody', mu:'nobody', log:['C   atomic_load(full) == 0   (no mutex)'],
+     t:'Decide to wait, without the lock', a:'The consumer\'s view of the mailbox is now a prediction.', b:'Nothing stops the producer from acting before the consumer is waiting.', c:'', lab:''},
+    {text:'Before the consumer locks, the producer locks, puts the item and signals ready. Nobody is waiting on ready yet, so the signal wakes nobody.', ps:'put item, signalled', pa:'holds the mutex', full:'1', box:'node-g', cs:'about to lock', ca:'still has not called wait', cc:'node-b', wq:'nobody: signal lost', mu:'producer', log:['C   atomic_load(full) == 0   (no mutex)','P   lock; full = 1; signal(ready) → wakes nobody'],
+     t:'A signal into an empty room', a:'A condition variable keeps no record of signals.', b:'The fact that the item exists is only in the mailbox, which the consumer will not look at again.', c:'', lab:''},
+    {text:'The producer unlocks and waits on taken, for the consumer to empty the mailbox before it puts the next item.', ps:'waiting for taken', pa:'', full:'1', box:'node-g', cs:'about to lock', ca:'', cc:'node-b', wq:'nobody', mu:'nobody', log:['C   atomic_load(full) == 0   (no mutex)','P   lock; full = 1; signal(ready); unlock','P   wait(taken) → sleeps'],
+     t:'The producer goes to sleep, correctly', a:'Its own wait is fine: it checked full under the mutex.', b:'It now depends on the consumer to wake it.', c:'', lab:''},
+    {text:'The consumer locks and calls wait(ready), acting on what it saw before. It sleeps with an item in the mailbox. Both threads now wait for each other, forever.', ps:'asleep on taken', pa:'', full:'1', box:'node-r', cs:'asleep on ready ✗', ca:'with an item waiting', cc:'node-r', wq:'consumer', mu:'nobody', log:['P   lock; full = 1; signal(ready); unlock','P   wait(taken) → sleeps','C   lock; wait(ready) → sleeps; nobody will signal ✗'],
+     t:'Lost wakeup: two sleepers, no waker', a:'The program is not busy and not crashed; it is simply stuck.', b:'In the lab, the watchdog found it after 219, 2,548 and 870 hand-offs.', c:'A different point every run: rare per hand-off, certain over time.', lab:'racy  stuck after 219 hand-offs: an item has waited 1 s …'},
+    {text:'The correct consumer locks first and tests the mailbox in a while loop. Now the producer cannot put an item between the test and the wait: it needs the mutex.', ps:'blocked on the mutex', pa:'wants to put the item', full:'0', box:'node', cs:'holds mu, sees 0', ca:'calls wait(ready)', cc:'node-b', wq:'', mu:'consumer', log:['C   lock; while (full == 0) wait(ready)','P   lock → blocks: the consumer holds mu'],
+     t:'Check and wait under one lock', a:'The consumer\'s test and its wait happen with the mutex held.', b:'wait releases the mutex only once the consumer is on ready\'s queue.', c:'', lab:''},
+    {text:'Inside wait, the consumer joins ready\'s queue and the mutex is released together. The producer gets the mutex, puts the item, and its signal finds the consumer waiting.', ps:'put item, signalled', pa:'consumer woken', full:'1', box:'node-g', cs:'woken: retakes mu', ca:'full == 1: takes it', cc:'node-g', wq:'consumer → woken', mu:'producer → consumer', log:['C   lock; while (full == 0) wait(ready)   ← on the queue','P   lock; full = 1; signal(ready) → wakes the consumer','C   wait returns; full == 1: take it; signal(taken)'],
+     t:'The signal can only come after the wait', a:'That ordering is what POSIX promises when the mutex is taken before signalling.', b:'The correct hand-off moved 100,000 items with no stall.', c:'It is the same guarantee as the futex\'s compare-and-block in L08.', lab:'good  100000 hand-offs in 3.29 s, 32.9 us each'}
+  ], function(index, s){
+    _g('lw-ps').textContent=s.ps; _g('lw-pa').textContent=s.pa;
+    _g('lw-full').textContent=s.full; _g('lw-box').setAttribute('class',s.box);
+    _g('lw-cs').textContent=s.cs; _g('lw-ca').textContent=s.ca; _g('lw-c').setAttribute('class',s.cc);
+    _g('lw-wq').textContent=s.wq; _g('lw-mu').textContent=s.mu;
+    for(var k=0;k<3;k++){_g('lw-g'+k).textContent=s.log[k]||'';}
+    _g('lw-t').textContent=s.t; _g('lw-1').textContent=s.a; _g('lw-2').textContent=s.b; _g('lw-3').textContent=s.c; _g('lw-lab').textContent=s.lab;
+  });
+</script></body></html>
