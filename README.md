@@ -78,8 +78,8 @@ prep, hosted as static HTML on GitHub Pages.
   concurrency & synchronization, virtual memory, files, the page cache & `epoll`/`io_uring`,
   network foundations (layers, IP & CIDR, routing & NAT), TCP and congestion control, DNS,
   HTTP/2, TLS 1.3, QUIC & HTTP/3, load balancers & CDNs, WebSockets & gRPC streaming,
-  containers & Kubernetes networking, production debugging, and an interview capstone. Fourteen
-  lessons are live and interactive (14 of 37): all four Phase 0 lessons — why OS & networking
+  containers & Kubernetes networking, production debugging, and an interview capstone. Fifteen
+  lessons are live and interactive (15 of 37): all four Phase 0 lessons — why OS & networking
   matter to a backend engineer, the kernel boundary (user space, kernel space & system calls),
   the latency ladder (what every operation costs), and a hands-on lab watching one request
   with `strace`, `ss` & `tcpdump` — then all four Phase 1 lessons, processes (`fork`,
@@ -88,7 +88,9 @@ prep, hosted as static HTML on GitHub Pages.
   graceful shutdown & PID 1 (`SIGTERM` vs `SIGKILL`, async-signal safety, draining on
   shutdown, why a container's PID 1 drops its stop signal), and CPU scheduling from round robin
   to EEVDF (turnaround vs response, MLFQ, weights & nice, real-time policies, run-queue wait &
-  CPU pressure), plus all three
+  CPU pressure), then the first concurrency lesson, race conditions, atomics & locks (lost
+  updates, data races vs race conditions, compare-and-swap, false sharing, spinlocks vs
+  futex-based mutexes, reader-writer locks and writer starvation), plus all three
   network-foundations lessons: layers & encapsulation (Ethernet frames, MAC addresses & ARP,
   the MTU), IP addressing, subnets & CIDR (subnet math, private ranges, IPv6 and sizing a
   VPC), and routing & NAT (longest-prefix match, TTL & `traceroute`, NAT and connection

@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept 08 — Race Conditions, Atomics &amp; Locks (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 2</div>
+<div class="brandtitle">Race Conditions, Atomics &amp; Locks</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>The counter that lost requests</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>Three steps, two kinds of bug</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>Lost updates and CAS ▸</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>Correct is not fast</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>Spinlocks, mutexes, futexes ▸</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>Readers, writers, choosing</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>Build: one counter, eight ways</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">08</span><span>Concept &middot; Core &middot; Phase 2 &middot; OS &amp; Networking</span></div>
+<h1>Race Conditions, Atomics &amp; Locks</h1><p class="lede">Threads share memory, and that is both why they are useful and why they corrupt data. This chapter starts from the smallest possible bug, two threads adding one to the same counter, and follows it down to the machine: why the increment is not one step, how compare-and-swap and atomic instructions make it one, why every correct shared counter is slower than an unshared one, how a mutex sleeps without a system call when nobody competes for it, when spinning beats sleeping, and when a reader-writer lock helps and when it starves a writer.</p><div class="disclaimer"><strong>Original study chapter &middot; Concept.</strong> Kernel behaviour targets <strong>Linux 7.3.7 stable</strong> and <strong>6.18 LTS</strong> (6.18.66), checked on 1 December 2026 against kernel.org, the kernel's locking documentation and the man pages (man-pages 6.19). The user-space lock protocol is read from <strong>glibc 2.41</strong>'s <code>lowlevellock.c</code> and <code>lowlevellock.h</code>, and its spin limit from the glibc 2.41 tunables manual. The lab uses Debian 13 user space (GCC 14.2, glibc 2.41, strace 6.13) in Docker Desktop's <code>6.10.14-linuxkit</code> kernel on 8 virtual CPUs of an Apple M1 Pro, so its machine code is arm64, with x86-64 code produced by a cross-compiler for comparison. That kernel is older than the targets; the futex operations the lab observes behave the same on both. Every listing and measurement comes from one run of the &sect;06 script; timings from a virtual machine show ratios, not numbers for your hardware. Contains <strong>five original SVG figures, two interactive</strong>. L05 covers threads and context switches, L09 waiting with condition variables and semaphores, and L10 deadlock and priority inversion.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>The counter that counted two requests as one</h2>
+<p>An API gateway counts requests per tenant, for billing, with one line in its request handler: <code>stats[tenant].requests++</code>. On a developer laptop the totals match the load balancer's logs. On the 8-core production hosts the gateway reports a few percent fewer requests than it served, more at peak hours, and the gap grows when the team moves to bigger machines. Someone wraps the increment in a mutex. The totals are now exact, and the gateway's throughput drops at peak, because every request on every core now waits its turn at one lock.</p>
+<p>Both halves of that story come from the same fact: an increment is a <strong>read-modify-write</strong>, three steps, and two threads can interleave them. The lab reproduces it at full speed. Eight threads, each adding one to a shared counter five million times, lost 80.6% of their increments. Made correct with a single atomic instruction, the same work ran at 17.1 million increments per second, against 135.7 million on one thread: seven more threads made the program eight times slower. Giving each thread its own counter and adding them up on read ran at 5.8 <em>billion</em> per second.</p>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>Every read-modify-write of shared data must be indivisible: done by one atomic instruction, by a compare-and-swap that retries until it wins, or entirely inside one lock that every writer takes. That buys correctness, not speed. All three make the cores take turns owning the same cache line, so the fastest correct shared counter is one that is not shared.</strong></p></div>
+<p>The chapter builds this up from the instructions to the lock implementations: first what the bug is and how to name it, then the hardware primitives that fix it, what they cost, how locks are built from them, and how to choose. Making threads <em>wait</em> for each other is L09's subject, and what happens when they wait for each other in a cycle is L10's.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The object</div><h2><code>n++</code> is three steps, and there are two kinds of bug</h2>
+<p>A CPU cannot add one to a number in memory directly. It <strong>loads</strong> the value into a register, <strong>adds</strong> one, and <strong>stores</strong> the result back. On arm64 that is literally three instructions, <code>ldr</code>, <code>add</code>, <code>str</code>; on x86-64 the compiler emits a single <code>addq $1, n(%rip)</code>, but the core still reads, adds and writes, and without a <code>lock</code> prefix another core can slip in between. Any thread that runs between another thread's load and store works from a value that is about to be overwritten. A stretch of code that must not be interleaved like this is a <strong>critical section</strong>.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 370" role="img" aria-label="Static figure: n++ compiled to three arm64 instructions, load, add and store, and to one x86-64 add instruction that is still a read-modify-write; below, a two-by-two grid sorting the lab's four approaches by whether every access is atomic and whether the whole increment is indivisible: a plain n++ is a data race with undefined behaviour that ThreadSanitizer reports; an atomic load followed by an atomic store has no data race but still loses 80.6 percent of updates at eight threads and ThreadSanitizer is silent; a plain variable inside a lock and an atomic fetch-add or compare-and-swap loop are both correct">
+<text class="lbl-xs" x="20" y="20">n++ IN MACHINE CODE · GCC 14.2 -O2, FROM §06</text>
+<rect class="node-b" x="20" y="30" width="150" height="46" rx="7"/><text class="lbl" x="95" y="50" text-anchor="middle">load</text><text class="wire-mono t-blue" x="95" y="68" text-anchor="middle">ldr x0, [x1]</text>
+<path class="flow" d="M172 53 H200" marker-end="url(#arrow)"/>
+<rect class="node-b" x="204" y="30" width="150" height="46" rx="7"/><text class="lbl" x="279" y="50" text-anchor="middle">add</text><text class="wire-mono t-blue" x="279" y="68" text-anchor="middle">add x0, x0, 1</text>
+<path class="flow" d="M356 53 H384" marker-end="url(#arrow)"/>
+<rect class="node-b" x="388" y="30" width="150" height="46" rx="7"/><text class="lbl" x="463" y="50" text-anchor="middle">store</text><text class="wire-mono t-blue" x="463" y="68" text-anchor="middle">str x0, [x1]</text>
+<text class="lbl-xs" x="552" y="44">x86-64:</text><text class="wire-mono" x="552" y="60">addq $1, n</text><text class="lbl-xs" x="552" y="76">same 3 steps inside</text>
+<path class="flow-r" d="M95 84 V96 H463 V84"/><text class="lbl-xs t-rust" x="279" y="110" text-anchor="middle">another thread can run anywhere in here and work from a stale value</text>
+<text class="lbl-xs" x="20" y="140">TWO QUESTIONS SORT EVERY SHARED UPDATE</text>
+<text class="lbl-xs" x="140" y="160" text-anchor="middle">every access is plain</text><text class="lbl-xs" x="140" y="172" text-anchor="middle">(not atomic)</text>
+<text class="lbl-xs" x="460" y="160" text-anchor="middle">every access is atomic</text>
+<text class="lbl-xs" x="16" y="232" transform="rotate(-90 16 232)" text-anchor="middle">indivisible</text>
+<text class="lbl-xs" x="16" y="320" transform="rotate(-90 16 320)" text-anchor="middle">split</text>
+<rect class="node-g" x="30" y="182" width="300" height="86" rx="8"/>
+<text class="lbl" x="44" y="204">plain variable inside a lock</text><text class="lbl-xs" x="44" y="224">spinlock or mutex around n++</text><text class="lbl-xs t-green" x="44" y="244">correct: the lock makes the three steps one</text><text class="lbl-xs" x="44" y="260">ThreadSanitizer: quiet</text>
+<rect class="node-g" x="350" y="182" width="310" height="86" rx="8"/>
+<text class="lbl" x="364" y="204">atomic read-modify-write</text><text class="lbl-xs" x="364" y="224">fetch-add, or a compare-and-swap loop</text><text class="lbl-xs t-green" x="364" y="244">correct: hardware makes it one step</text><text class="lbl-xs" x="364" y="260">ThreadSanitizer: quiet</text>
+<rect class="node-r" x="30" y="276" width="300" height="86" rx="8"/>
+<text class="lbl" x="44" y="298">plain n++ on shared data</text><text class="lbl-xs t-rust" x="44" y="318">data race: undefined behaviour in C</text><text class="lbl-xs" x="44" y="336">the compiler folded the loop into one add</text><text class="lbl-xs" x="44" y="352">ThreadSanitizer: "data race", line 40</text>
+<rect class="node-a" x="350" y="276" width="310" height="86" rx="8"/>
+<text class="lbl" x="364" y="298">atomic load, then atomic store</text><text class="lbl-xs" style="fill:#9a6515" x="364" y="318">race condition, but no data race</text><text class="lbl-xs" x="364" y="336">lost 80.6% of updates at 8 threads</text><text class="lbl-xs" x="364" y="352">ThreadSanitizer: silent</text>
+</svg></div><figcaption>FIG. 1 — atomic accesses are not an atomic update: the bug is in the gap between steps, whatever each step is made of.</figcaption></figure>
+<p>The figure separates two words that are often used as one. A <strong>race condition</strong> is a logic bug: the result depends on how threads happen to interleave. A <strong>data race</strong> is a narrower, language-level term: in C, C++, Rust or Go's memory model, two threads access the same memory location without synchronisation, at least one of them writes, and at least one access is not atomic. In C and C++ a data race is <strong>undefined behaviour</strong>, which means the compiler may assume it never happens.</p>
+<p>The lab shows what that assumption does. With a plain <code>long</code>, GCC turned the loop of five million <code>n++</code> into a single <code>n += k</code>, so every run reported 0% lost and an impossible 48 to 399 <em>billion</em> increments per second: the increments were never executed one by one. The same source built for ThreadSanitizer at <code>-O1</code> lost exactly one thread's 100,000. Same code, two different wrong answers, depending on the optimiser. The <code>split</code> mode fixes the data race but not the race condition: each load and each store is atomic, so the program is well defined, and it still lost 44.1% of updates with two threads and 80.6% with eight. ThreadSanitizer, which detects data races, reported the plain version at <code>counter.c:40</code> and said nothing about the split one.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Does marking the counter <code>volatile</code> fix it?&rdquo; No. In C and C++, <code>volatile</code> forces each access to really happen, which stops the loop being folded, but makes nothing atomic and orders nothing between threads: it behaves like the <code>split</code> row at best. In Java, <code>volatile</code> does give visibility and ordering, yet <code>count++</code> on a volatile field is still a separate read and write and still loses updates. The fix is an atomic read-modify-write (<code>AtomicLong.incrementAndGet()</code>, <code>atomic.AddInt64</code>, <code>fetch_add</code>) or a lock. Then run the race detector your toolchain has: <code>-fsanitize=thread</code> for C, C++ and Rust, <code>go test -race</code> for Go.</p></div></section>
+
+<section id="s2"><div class="steptag"><b>02</b> Mechanism</div><h2>How an update is lost, and how compare-and-swap refuses to lose it ▸</h2>
+<p>Hardware offers two ways to make a read-modify-write indivisible. The first is a dedicated <strong>atomic instruction</strong> for the common operations: <code>lock add</code> or <code>lock xadd</code> on x86-64, <code>ldadd</code> on Arm cores with the Large System Extensions. The second is general: <strong>compare-and-swap</strong> (CAS). <code>CAS(addr, expected, new)</code> stores <code>new</code> only if memory still holds <code>expected</code>, as one step, and reports whether it did. On x86-64 it is <code>lock cmpxchg</code>; Arm has a <code>cas</code> instruction and, on older cores, a load-exclusive/store-exclusive pair whose store fails if anyone touched the location since the load. With CAS you can build any update: read the value, compute the new one, and try to install it; if someone got there first, try again from what they wrote.</p>
+<figure><div class="blueprint stepper" id="fig-race"><svg viewBox="0 0 680 450" role="img" aria-label="Interactive interleaving of two threads that each increment n, which starts at 41: with plain load, add and store, both threads load 41 and both store 42, so one increment is lost; replayed with compare-and-swap, T1 installs 42, T2's swap expecting 41 fails because memory holds 42, T2 retries from 42 and installs 43; finally a single atomic add instruction, which never retries but still moves the cache line between cores">
+<text id="rc-mode" class="lbl-xs" x="20" y="20"></text>
+<rect id="rc-t1" class="node-b" x="20" y="32" width="200" height="98" rx="9"/>
+<text class="lbl t-blue" x="34" y="54">thread T1</text><text class="lbl-xs" x="34" y="80">register</text><text id="rc-r1" class="readout" x="110" y="81"></text>
+<text id="rc-o1" class="lbl-xs" x="34" y="116"></text>
+<rect id="rc-t2" class="node-a" x="460" y="32" width="200" height="98" rx="9"/>
+<text class="lbl" x="474" y="54" style="fill:#9a6515">thread T2</text><text class="lbl-xs" x="474" y="80">register</text><text id="rc-r2" class="readout" x="550" y="81"></text>
+<text id="rc-o2" class="lbl-xs" x="474" y="116"></text>
+<rect id="rc-mem" class="node" x="275" y="38" width="130" height="86" rx="9"/>
+<text class="lbl-xs" x="340" y="56" text-anchor="middle">memory: n</text>
+<text id="rc-n" class="readout" x="340" y="98" text-anchor="middle" style="font-size:28px"></text>
+<path id="rc-l1" class="flow" d="M273 70 H224" marker-end="url(#arrow)" style="opacity:0"/>
+<path id="rc-s1" class="flow-r" d="M222 96 H271" marker-end="url(#arrow-r)" style="opacity:0"/>
+<path id="rc-l2" class="flow" d="M407 70 H456" marker-end="url(#arrow)" style="opacity:0"/>
+<path id="rc-s2" class="flow-r" d="M458 96 H409" marker-end="url(#arrow-r)" style="opacity:0"/>
+<text class="lbl-xs" x="20" y="156">WHAT RAN, IN ORDER</text>
+<text id="rc-g0" class="wire-mono" x="20" y="176"></text><text id="rc-g1" class="wire-mono" x="20" y="194"></text>
+<text id="rc-g2" class="wire-mono" x="20" y="212"></text><text id="rc-g3" class="wire-mono" x="20" y="230"></text>
+<text id="rc-tally" class="lbl-sm" x="460" y="176"></text><text id="rc-tally2" class="lbl-sm" x="460" y="196"></text>
+<rect x="20" y="250" width="640" height="190" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="rc-t" class="lbl" x="36" y="276"></text>
+<text id="rc-1" class="lbl-sm" x="36" y="302"></text>
+<text id="rc-2" class="lbl-sm" x="36" y="324"></text>
+<text id="rc-3" class="lbl-sm" x="36" y="346"></text>
+<text class="lbl-xs" x="36" y="384">FROM THE LAB</text>
+<text id="rc-lab" class="wire-mono t-blue" x="36" y="406"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 2 — interactive: a stale copy is the whole bug; CAS turns &ldquo;overwrite&rdquo; into &ldquo;fail and retry&rdquo;, and fetch-add never needs to retry.</figcaption></figure>
+<p>The retries are the price of CAS, and they grow with contention. With two threads, the lab's CAS loop retried 2.07 million times for 10 million increments; with eight it retried 73.4 million times for 40 million, nearly two failures per success. Every failure is a wasted trip for the cache line. That is why a CAS loop is described as <strong>lock-free</strong> but not <strong>wait-free</strong>: some thread always succeeds, so the program as a whole progresses, but any one thread can lose over and over. A native fetch-add has no retry loop at all.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;What is the ABA problem?&rdquo; CAS compares values, not history. If a thread reads A, another thread changes it to B and back to A, the first thread's CAS still succeeds, although the state it reasoned about has changed. For a counter that is harmless; for a lock-free stack whose top pointer is popped, freed and reused, it corrupts the structure. The usual fixes are a version number packed next to the pointer and changed on every update, or a reclamation scheme (hazard pointers, epochs, a garbage collector) that never reuses memory a reader might still hold.</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> Cost</div><h2>Correct is not fast: one cache line, many cores</h2>
+<p>Every correct method in the lab gets slower per thread as threads are added, and the reason is the cache. Each core keeps copies of memory in 64-byte <strong>cache lines</strong>, and a coherence protocol keeps the copies consistent: a core may write to a line only while it holds the only valid copy. So every atomic add from another core must first pull the line away from whoever had it and invalidate the other copies. With eight threads hammering one counter, the line spends its life in transit between cores, and the cores take turns. Atomic instructions, CAS loops and locks differ only in what each core does while it waits for its turn.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 380" role="img" aria-label="Static log-scale bar chart of total increments per second at one thread and at eight threads, from the lab: atomic fetch-add 135.7 then 17.1 million; compare-and-swap loop 451.1 then 8.6 million; spinlock 134.3 then 6.3 million; mutex 99.3 then 15.3 million; padded per-thread shards 2,447 then 5,803 million; packed per-thread shards, which false-share, 2,063 then 740 million">
+<text class="lbl-xs" x="20" y="20">TOTAL INCREMENTS PER SECOND, MILLIONS, LOG SCALE · light bar 1 thread, dark bar 8 threads (§06)</text>
+<line x1="170.0" y1="32" x2="170.0" y2="292" stroke="#E3DBCB"/><text class="lbl-xs" x="170.0" y="306" text-anchor="middle">1</text>
+<line x1="290.0" y1="32" x2="290.0" y2="292" stroke="#E3DBCB"/><text class="lbl-xs" x="290.0" y="306" text-anchor="middle">10</text>
+<line x1="410.0" y1="32" x2="410.0" y2="292" stroke="#E3DBCB"/><text class="lbl-xs" x="410.0" y="306" text-anchor="middle">100</text>
+<line x1="530.0" y1="32" x2="530.0" y2="292" stroke="#E3DBCB"/><text class="lbl-xs" x="530.0" y="306" text-anchor="middle">1,000</text>
+<line x1="650.0" y1="32" x2="650.0" y2="292" stroke="#E3DBCB"/><text class="lbl-xs" x="650.0" y="306" text-anchor="middle">10,000</text>
+<text class="lbl-sm" x="20" y="57">atomic fetch-add</text>
+<rect x="170" y="40" width="255.9" height="16" fill="#4A7BA6" opacity=".45"/><text class="lbl-xs" x="431.9" y="52">135.7</text>
+<rect x="170" y="59" width="148.0" height="16" fill="#4A7BA6"/><text class="lbl-xs" x="324.0" y="71">17.1</text>
+<text class="lbl-sm" x="20" y="99">CAS loop</text>
+<rect x="170" y="82" width="318.5" height="16" fill="#4A7BA6" opacity=".45"/><text class="lbl-xs" x="494.5" y="94">451.1</text>
+<rect x="170" y="101" width="112.1" height="16" fill="#4A7BA6"/><text class="lbl-xs" x="288.1" y="113">8.6</text>
+<text class="lbl-sm" x="20" y="141">spinlock</text>
+<rect x="170" y="124" width="255.4" height="16" fill="#B0532F" opacity=".45"/><text class="lbl-xs" x="431.4" y="136">134.3</text>
+<rect x="170" y="143" width="95.9" height="16" fill="#B0532F"/><text class="lbl-xs" x="271.9" y="155">6.3</text>
+<text class="lbl-sm" x="20" y="183">mutex</text>
+<rect x="170" y="166" width="239.6" height="16" fill="#B0532F" opacity=".45"/><text class="lbl-xs" x="415.6" y="178">99.3</text>
+<rect x="170" y="185" width="142.2" height="16" fill="#B0532F"/><text class="lbl-xs" x="318.2" y="197">15.3</text>
+<text class="lbl-sm" x="20" y="225">padded shards</text>
+<rect x="170" y="208" width="406.6" height="16" fill="#69B34C" opacity=".45"/><text class="lbl-xs" x="582.6" y="220">2,447.2</text>
+<rect x="170" y="227" width="451.6" height="16" fill="#69B34C"/><text class="lbl-xs" x="627.6" y="239">5,803.0</text>
+<text class="lbl-sm" x="20" y="267">packed shards</text>
+<rect x="170" y="250" width="397.8" height="16" fill="#C98A2B" opacity=".45"/><text class="lbl-xs" x="573.8" y="262">2,063.4</text>
+<rect x="170" y="269" width="344.3" height="16" fill="#C98A2B"/><text class="lbl-xs" x="520.3" y="281">740.4</text>
+<rect x="20" y="318" width="640" height="54" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="338"><tspan class="t-rust">One shared line:</tspan> eight threads finish the same work slower than one. The line moves core to core;</text>
+<text x="34" y="356">waiters retry (CAS), spin (spinlock) or sleep (mutex). <tspan class="t-green">Private lines</tspan> scale, unless packed into one line.</text></g>
+</svg></div><figcaption>FIG. 3 — the hardware shares cache lines, not variables: contention on one line caps the whole program, and false sharing recreates it by accident.</figcaption></figure>
+<p>The numbers make the trade-off concrete. On one thread, everything that touches one shared word costs a few nanoseconds per increment. On eight, total throughput fell to 6&ndash;17 million per second, and the CPU time behind it rose: the atomic run used 18.4 seconds of CPU across eight cores to do what one core did in 37 milliseconds. Only the sharded counters scaled, from 2.4 to 5.8 billion per second, because each thread wrote to a line no other thread wrote. The <code>falseshare</code> run used the same per-thread counters packed next to each other, eight to a line. No two threads touched the same <em>variable</em>, and it still fell to 740 million per second, 7.8 times slower than padded counters at eight threads. That is <strong>false sharing</strong>: the hardware shares lines, not variables.</p>
+<div class="tradeoff"><table><thead><tr><th>Method</th><th>Correct?</th><th>1 &rarr; 8 threads in the lab</th><th>Use it for</th></tr></thead><tbody>
+<tr><td>Plain <code>n++</code></td><td>No: a data race, undefined behaviour</td><td>Meaningless: the compiler deleted the loop</td><td>Never, on data another thread writes</td></tr>
+<tr><td>Atomic fetch-add</td><td>Yes</td><td>135.7 &rarr; 17.1&nbsp;M/s</td><td>A counter, flag or sequence number updated by many threads at moderate rates</td></tr>
+<tr><td>CAS loop</td><td>Yes</td><td>451.1 &rarr; 8.6&nbsp;M/s, 73.4&nbsp;M retries</td><td>Updates that are not a plain add: maximum, saturating counters, lock-free structures</td></tr>
+<tr><td>Spinlock</td><td>Yes</td><td>134.3 &rarr; 6.3&nbsp;M/s, 50&nbsp;s of CPU</td><td>Tiny sections where the holder is never descheduled; mostly the kernel (&sect;04)</td></tr>
+<tr><td>Mutex</td><td>Yes</td><td>99.3 &rarr; 15.3&nbsp;M/s, 226,304 sleeps</td><td>The default for anything that spans more than one word</td></tr>
+<tr><td>Per-thread shards, padded</td><td>Yes; reads add up the shards</td><td>2,447 &rarr; 5,803&nbsp;M/s</td><td>Hot statistics: Java's <code>LongAdder</code>, the kernel's per-CPU counters</td></tr>
+</tbody></table></div>
+<p>Two rows need a gloss. Uncontended, the CAS loop was three times faster than the single atomic add on this core; that is a property of this CPU and of GCC's out-of-line atomic helper, not a rule, and under contention the order flipped. And the line size matters for padding: the VM reports 64-byte L1 lines and 64-byte padding was enough here, but the Apple host reports 128 bytes, and some libraries pad to 128 for that reason. Java's <code>LongAdder</code> documentation states the same trade the lab measured: similar to <code>AtomicLong</code> under low contention, &ldquo;significantly higher&rdquo; throughput under high contention, at the cost of more memory and a read that must sum the cells.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Our code was fine on x86 and broke on Arm servers. Why?&rdquo; Atomicity is one guarantee; <strong>ordering</strong> is another. A thread that writes some data and then sets a <code>ready</code> flag expects other threads to see the data once they see the flag. x86-64 keeps a core's stores in order, so the pattern often works by accident there; Arm may make them visible in a different order. The fix is to say what you need: a <strong>release</strong> store of the flag and an <strong>acquire</strong> load of it, which also stop the compiler from reordering. Locks include both, which is why data touched only under a lock needs nothing else. The lab's counters use <code>memory_order_relaxed</code> because they publish nothing but themselves.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> Locks</div><h2>Spinlocks, mutexes and the futex fast path ▸</h2>
+<p>A lock turns a whole critical section into one indivisible step, however many fields it touches. The question is what a thread does when the lock is taken. A <strong>spinlock</strong> keeps trying: an atomic exchange in a loop, here with a read-only inner loop so waiting cores share the line instead of fighting over it. It never sleeps, so handing over is fast, but a waiting thread burns its CPU. A <strong>mutex</strong> puts a waiting thread to sleep and wakes it when the lock is released, which needs the kernel. Entering the kernel on every lock would cost a system call, about 170&nbsp;ns in L02's lab, even when nobody is competing. Linux's answer, used by every <code>pthread_mutex</code>, Java monitor and Go runtime lock on Linux, is the <strong>futex</strong>, the &ldquo;fast user-space mutex&rdquo;: the lock is a 32-bit integer in your own memory, taken with atomic instructions, and the kernel is involved only to sleep and to wake.</p>
+<figure><div class="blueprint stepper" id="fig-futex"><svg viewBox="0 0 680 460" role="img" aria-label="Interactive walk through glibc's mutex on a futex word: 0 means unlocked, 1 locked with no waiters, 2 locked and possibly contended; T1 takes it with a compare-and-swap from 0 to 1 and no system call; T2 fails, exchanges 2 into the word and calls FUTEX_WAIT with 2, sleeping in the kernel; T1 unlocks by exchanging 0, sees the old value 2 and calls FUTEX_WAKE for one waiter; T2 wakes and takes the lock by exchanging 2; and the case where the word changed before the wait, so the kernel returns EAGAIN instead of sleeping">
+<text class="lbl-xs" x="20" y="20">USER SPACE · your process's memory</text>
+<rect id="fx-t1" class="node-b" x="20" y="32" width="200" height="104" rx="9"/>
+<text class="lbl t-blue" x="34" y="54">thread T1</text><text id="fx-s1" class="lbl-sm" x="34" y="80"></text><text id="fx-a1" class="wire-mono" x="34" y="104"></text><text id="fx-b1" class="lbl-xs" x="34" y="124"></text>
+<rect id="fx-t2" class="node-a" x="460" y="32" width="200" height="104" rx="9"/>
+<text class="lbl" x="474" y="54" style="fill:#9a6515">thread T2</text><text id="fx-s2" class="lbl-sm" x="474" y="80"></text><text id="fx-a2" class="wire-mono" x="474" y="104"></text><text id="fx-b2" class="lbl-xs" x="474" y="124"></text>
+<rect id="fx-w" class="node" x="250" y="32" width="180" height="104" rx="9"/>
+<text class="lbl-xs" x="340" y="50" text-anchor="middle">futex word (32 bits)</text>
+<text id="fx-v" class="readout" x="340" y="92" text-anchor="middle" style="font-size:34px"></text>
+<text id="fx-m" class="lbl-xs" x="340" y="124" text-anchor="middle"></text>
+<line x1="20" y1="168" x2="660" y2="168" stroke="#5A574E" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text class="lbl-xs" x="20" y="162">system call boundary</text>
+<text class="lbl-xs" x="20" y="186">KERNEL · a wait queue found by hashing the word's address</text>
+<path id="fx-c1" class="flow-r" d="M120 140 V232" marker-end="url(#arrow-r)" style="opacity:0"/>
+<path id="fx-c2" class="flow-r" d="M560 140 V232" marker-end="url(#arrow-r)" style="opacity:0"/>
+<rect id="fx-q" class="node-dash" x="200" y="200" width="280" height="44" rx="8"/>
+<text id="fx-qt" class="lbl-sm" x="340" y="227" text-anchor="middle"></text>
+<rect x="20" y="256" width="640" height="196" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="fx-t" class="lbl" x="36" y="282"></text>
+<text id="fx-1" class="lbl-sm" x="36" y="308"></text>
+<text id="fx-2" class="lbl-sm" x="36" y="330"></text>
+<text id="fx-3" class="lbl-sm" x="36" y="352"></text>
+<text class="lbl-xs" x="36" y="390">FROM THE LAB</text>
+<text id="fx-lab" class="wire-mono t-blue" x="36" y="412"></text>
+<text id="fx-lab2" class="wire-mono t-blue" x="36" y="432"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 4 — interactive: uncontended, a mutex is two atomic instructions; only waiting and waking cross into the kernel, and the kernel's check of the word closes the gap before sleeping.</figcaption></figure>
+<p>The lab confirms each part. With one thread, 200,000 lock-and-unlock pairs produced no futex calls at all; the three the trace counted come from creating and joining the thread. The single-threaded mutex ran at 99.3 million increments per second, about 10&nbsp;ns for lock, increment and unlock. With four threads under <code>strace</code>, 800,000 increments made 347 futex calls, and every failure in the breakdown run was <code>EAGAIN</code>: a wait the kernel refused because the word had already changed. At eight threads without <code>strace</code>, the mutex threads went to sleep 226,304 times. Each of those is a context switch, roughly half a microsecond in L05's lab.</p>
+<div class="vs"><div class="col"><h4>Spin when</h4><ul><li>The critical section is a handful of instructions.</li><li>There are no more runnable threads than CPUs, so the holder is running right now.</li><li>The holder cannot block or be descheduled inside the section: true in the kernel, which disables preemption while a spinlock is held.</li><li>Lab, 8 threads on 8 CPUs: 6.3&nbsp;M/s, 6.3&nbsp;s wall, <strong>50.0&nbsp;s of CPU</strong>.</li></ul></div><div class="col"><h4>Sleep when</h4><ul><li>The section may take microseconds or more, or may block on I/O.</li><li>Threads may outnumber CPUs: a spinner can be waiting for a holder that is not even running.</li><li>CPU time matters to anything else on the machine.</li><li>Lab, 8 threads on 8 CPUs: 15.3&nbsp;M/s, 2.6&nbsp;s wall, 15.6&nbsp;s of CPU. Squeezed onto 2 CPUs: mutex 205&nbsp;ms against spin 303&nbsp;ms.</li></ul></div></div>
+<p>Real implementations blend the two. glibc's <code>PTHREAD_MUTEX_ADAPTIVE_NP</code> mutex spins up to <code>glibc.pthread.mutex_spin_count</code> times, 100 by default, before sleeping; the default mutex type does not spin. The kernel's own <code>struct mutex</code> spins only while the owner is running on another CPU, on the bet that a running owner will release soon, and sleeps otherwise. The rule underneath is the same: spinning is worth it when the expected wait is shorter than going to sleep and being woken, a context switch or two.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;If spinlocks waste CPU, why is the kernel full of them?&rdquo; Because the kernel can make them safe and sometimes has no alternative. Taking a kernel spinlock disables preemption on that CPU, so the holder cannot be switched out while others spin; sections are kept to a few instructions; and in interrupt handlers sleeping is not possible at all. User space cannot disable preemption, so a user-space spinlock's holder can lose its CPU at any moment and leave every waiter burning a full time slice. Even the kernel's real-time build, <code>PREEMPT_RT</code>, turns most spinlocks into sleeping locks.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> Use it</div><h2>Readers, writers, and choosing the right tool</h2>
+<p>Much shared data is read far more than it is written: a routing table, a configuration, a cache of permissions. A <strong>reader-writer lock</strong> lets any number of readers in together but gives a writer the data alone. It sounds like a free win, and the lab shows when it is not. The read lock still has to record that a reader is inside, which is an atomic update of a shared count, so taking and releasing it costs at least as much as a mutex, and the count is one more contended cache line. It pays off only when the read section is long enough for readers to overlap meaningfully.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 370" role="img" aria-label="Static timelines of four readers and one writer under three locks, with the lab's long-lookup results: a mutex runs one reader or the writer at a time, 0.38 million lookups per second, writer worst wait 0.3 ms; glibc's default reader-preferring rwlock lets readers overlap so continuously that the writer never gets in, 1.19 million lookups per second and one update in two seconds after a 1,999.3 ms wait; the writer-preferring kind holds back new readers once the writer arrives, lets current readers finish, runs the writer, and resumes readers, 1.24 million lookups per second, 1,000 updates and a worst wait of 0.1 ms">
+<text class="lbl-xs" x="20" y="18">FOUR READERS, ONE WRITER · 1,024-ENTRY LOOKUPS · results from §06, experiment 7</text>
+<text class="lbl" x="20" y="48">mutex</text><text class="lbl-xs" x="20" y="62">one at a time</text>
+<g class="lbl-xs">
+<rect x="150" y="36" width="36" height="22" fill="#4A7BA6"/><rect x="188" y="36" width="36" height="22" fill="#4A7BA6"/><rect x="226" y="36" width="36" height="22" fill="#4A7BA6"/><rect x="264" y="36" width="12" height="22" fill="#B0532F"/><rect x="278" y="36" width="36" height="22" fill="#4A7BA6"/><rect x="316" y="36" width="36" height="22" fill="#4A7BA6"/><rect x="354" y="36" width="36" height="22" fill="#4A7BA6"/><rect x="392" y="36" width="36" height="22" fill="#4A7BA6"/><rect x="430" y="36" width="12" height="22" fill="#B0532F"/><rect x="444" y="36" width="36" height="22" fill="#4A7BA6"/><rect x="482" y="36" width="36" height="22" fill="#4A7BA6"/>
+<text x="526" y="44">0.38 M lookups/s</text><text x="526" y="58">writer worst 0.3 ms</text></g>
+<text class="lbl" x="20" y="104">rwlock</text><text class="lbl-xs" x="20" y="118">readers first</text><text class="lbl-xs" x="20" y="130">(glibc default)</text>
+<g fill="#4A7BA6">
+<rect x="150" y="90" width="70" height="7"/><rect x="223" y="90" width="70" height="7"/><rect x="296" y="90" width="70" height="7"/><rect x="369" y="90" width="70" height="7"/><rect x="442" y="90" width="70" height="7"/>
+<rect x="168" y="100" width="70" height="7"/><rect x="241" y="100" width="70" height="7"/><rect x="314" y="100" width="70" height="7"/><rect x="387" y="100" width="70" height="7"/><rect x="460" y="100" width="52" height="7"/>
+<rect x="150" y="110" width="40" height="7"/><rect x="193" y="110" width="70" height="7"/><rect x="266" y="110" width="70" height="7"/><rect x="339" y="110" width="70" height="7"/><rect x="412" y="110" width="70" height="7"/><rect x="485" y="110" width="27" height="7"/>
+<rect x="150" y="120" width="22" height="7"/><rect x="175" y="120" width="70" height="7"/><rect x="248" y="120" width="70" height="7"/><rect x="321" y="120" width="70" height="7"/><rect x="394" y="120" width="70" height="7"/><rect x="467" y="120" width="45" height="7"/></g>
+<rect x="212" y="134" width="300" height="10" fill="#F6E7DE" stroke="#B0532F" stroke-dasharray="4 3"/><path class="flow-r" d="M212 156 V146" marker-end="url(#arrow-r)"/>
+<text class="lbl-xs t-rust" x="216" y="168">writer arrives, waits: some reader is always inside</text>
+<g class="lbl-xs"><text x="526" y="100">1.19 M lookups/s</text><text x="526" y="114" class="t-rust">writer: 1 update in 2 s</text><text x="526" y="128" class="t-rust">waited 1,999.3 ms</text></g>
+<text class="lbl" x="20" y="208">rwlock-w</text><text class="lbl-xs" x="20" y="222">writers first,</text><text class="lbl-xs" x="20" y="234">non-recursive</text>
+<g fill="#4A7BA6">
+<rect x="150" y="194" width="70" height="7"/><rect x="223" y="194" width="48" height="7"/><rect x="305" y="194" width="70" height="7"/><rect x="378" y="194" width="70" height="7"/><rect x="451" y="194" width="61" height="7"/>
+<rect x="168" y="204" width="70" height="7"/><rect x="241" y="204" width="40" height="7"/><rect x="305" y="204" width="70" height="7"/><rect x="378" y="204" width="70" height="7"/><rect x="451" y="204" width="61" height="7"/>
+<rect x="150" y="214" width="40" height="7"/><rect x="193" y="214" width="48" height="7"/><rect x="305" y="214" width="70" height="7"/><rect x="378" y="214" width="70" height="7"/><rect x="451" y="214" width="61" height="7"/>
+<rect x="150" y="224" width="22" height="7"/><rect x="175" y="224" width="70" height="7"/><rect x="305" y="224" width="70" height="7"/><rect x="378" y="224" width="70" height="7"/><rect x="451" y="224" width="61" height="7"/></g>
+<g fill="#C98A2B" opacity=".55"><rect x="271" y="194" width="20" height="7"/><rect x="281" y="204" width="10" height="7"/><rect x="241" y="214" width="50" height="7"/><rect x="245" y="224" width="46" height="7"/></g>
+<rect x="291" y="236" width="12" height="10" fill="#B0532F"/><path class="flow-r" d="M240 258 V248" marker-end="url(#arrow-r)"/>
+<text class="lbl-xs t-rust" x="150" y="272">writer arrives: new readers wait (amber), current ones finish, writer runs</text>
+<g class="lbl-xs"><text x="526" y="204">1.24 M lookups/s</text><text x="526" y="218" class="t-green">writer: 1,000 updates</text><text x="526" y="232" class="t-green">worst wait 0.1 ms</text></g>
+<rect x="20" y="288" width="640" height="74" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="308" class="t-rust">WITH SHORT, 16-ENTRY LOOKUPS THE PICTURE FLIPS</text>
+<text x="34" y="326">mutex 14.43 M lookups/s · rwlock 7.39 · rwlock-w 7.59. Readers barely overlap when each lookup is</text>
+<text x="34" y="342">a few nanoseconds, and every read lock and unlock is an atomic update of the shared reader count:</text>
+<text x="34" y="356">one more contended cache line (FIG. 3), paid twice per lookup.</text></g>
+</svg></div><figcaption>FIG. 5 — a reader-writer lock pays off only when reads are long, and its preference decides whether a writer ever gets in.</figcaption></figure>
+<p>The second problem is fairness. glibc's default reader-writer lock prefers readers, and its man page says so plainly: as long as there are readers, the writer is starved. In the lab, four readers doing long lookups back to back always had at least one reader inside, and the writer, which tried once a millisecond, got in once in two seconds, after waiting 1,999.3&nbsp;ms. The writer-preferring kind, <code>PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP</code>, holds back new readers once a writer waits: 1,000 updates, worst wait 0.1&nbsp;ms, and the same reader throughput. Its condition is in its name: a thread must never take the read lock twice, because a writer queued between the two would deadlock it. Go's <code>sync.RWMutex</code> makes the same choice and documents the same restriction.</p>
+<div class="tradeoff"><table><thead><tr><th>What is shared</th><th>Reach for</th><th>Why</th></tr></thead><tbody>
+<tr><td>One counter, read rarely (metrics)</td><td>Per-thread or per-CPU shards, summed on read</td><td>No shared line on the hot path: 5.8&nbsp;billion/s against 17&nbsp;million/s</td></tr>
+<tr><td>One counter or flag, read often or needed exactly</td><td>Atomic fetch-add, load, store</td><td>One instruction, no lock, correct ordering when asked for</td></tr>
+<tr><td>One word updated by a rule (max, &ldquo;set if unset&rdquo;)</td><td>CAS loop</td><td>Any update expressible as old &rarr; new, retried on conflict</td></tr>
+<tr><td>Several fields that must change together</td><td>A mutex, held briefly, never across I/O</td><td>Only a lock makes a multi-word update indivisible</td></tr>
+<tr><td>Read-mostly data, long reads, rare writes</td><td>A writer-preferring rwlock, or an immutable snapshot swapped through an atomic pointer</td><td>Readers overlap; the snapshot makes reads a single load</td></tr>
+<tr><td>&ldquo;Wait until the queue has an item&rdquo;</td><td>A condition variable or semaphore</td><td>L09: waiting needs more than a lock</td></tr>
+<tr><td>Two or more locks at once</td><td>A global lock order</td><td>L10: otherwise threads can deadlock</td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;How would you let hundreds of request threads read a configuration that reloads every minute?&rdquo; Do not lock the read path at all. Build each new configuration as an immutable object and publish it by storing its pointer with a release store; readers do one acquire load and use whatever version they got. The hard part is freeing the old version only after the last reader has finished with it: a garbage collector does that for you in Java or Go, reference counting or the kernel's RCU (read-copy-update) style of grace periods does it elsewhere.</p></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> Build</div><h2>One counter, eight ways, and a table with a writer</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Docker · Debian 13 · GCC 14.2 · glibc 2.41 · strace 6.13</span></div><div class="wbody">
+<div class="wname">Seven experiments on shared memory</div><p class="wprompt"><code>incr.c</code> is three one-line functions, compiled to assembly so you can read what an increment becomes. <code>counter.c</code> runs the same increment eight ways and reports the count, the updates lost, wall and CPU time, throughput, and how many times threads went to sleep (voluntary context switches from <code>getrusage</code>). <code>rw.c</code> measures how fast four readers get through a table and how long a writer waits, under a mutex and both kinds of reader-writer lock. <code>l08-lab.sh</code> builds everything, including a ThreadSanitizer build, and traces the futex calls with <code>strace</code>.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running: what fraction of increments the <code>split</code> mode loses at 2 and 8 threads; whether 8 threads on one atomic counter are faster or slower in total than 1; how many futex calls an uncontended mutex makes; and which lock lets the writer in during long reads.</p></div><div class="ws"><span class="wsk">2 · Run</span><p>Put the five files in one folder and run <code>sh l08-lab.sh</code>. It takes about a minute, most of it in experiment 3.</p></div><div class="ws"><span class="wsk">3 · Explain each line</span><p>For every result, name what the cores were doing while they waited: retrying, spinning, sleeping, or moving a cache line.</p></div></div>
+<p class="codetag">C11 · incr.c</p>
+<pre class="code"><code>#include &lt;stdatomic.h&gt;
+long n;            /* an ordinary global */
+_Atomic long a;    /* an atomic one */
+void inc_plain(void)  { n++; }
+void inc_atomic(void) { atomic_fetch_add_explicit(&amp;a, 1, memory_order_relaxed); }
+void add_many(long k) { for (long i = 0; i &lt; k; i++) n++; }</code></pre>
+<p class="codetag">C11 · counter.c</p>
+<pre class="code"><code>/* counter.c: THREADS threads each add 1 to one shared counter ITERS times, using MODE.
+   Reports the final count, the updates lost, the cost per increment and the context switches. */
+#define _GNU_SOURCE
+#include &lt;pthread.h&gt;
+#include &lt;stdatomic.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/resource.h&gt;
+#include &lt;time.h&gt;
+
+static long plain;                          /* plain: an ordinary variable, no synchronisation    */
+static _Atomic long shared;                 /* split, atomic, cas: one atomic variable             */
+static long guarded;                        /* spin, mutex: ordinary variable, protected by a lock */
+static atomic_int spin_word;                /* spin: 0 free, 1 held                                */
+static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+static struct { _Alignas(64) _Atomic long n; } padded[64];   /* sharded: one cache line each      */
+static _Atomic long packed[64];                              /* falseshare: eight per cache line  */
+static atomic_long retries;
+static pthread_barrier_t go;
+static const char *mode; static long iters;
+
+static inline void cpu_relax(void) {
+#if defined(__x86_64__)
+    __builtin_ia32_pause();
+#elif defined(__aarch64__)
+    __asm__ __volatile__("yield");
+#endif
+}
+static void spin_lock(void) {               /* test-and-test-and-set */
+    while (atomic_exchange_explicit(&amp;spin_word, 1, memory_order_acquire))
+        while (atomic_load_explicit(&amp;spin_word, memory_order_relaxed)) cpu_relax();
+}
+static void spin_unlock(void) { atomic_store_explicit(&amp;spin_word, 0, memory_order_release); }
+
+static void *worker(void *arg) {
+    long id = (long)arg, fails = 0;
+    pthread_barrier_wait(&amp;go);
+    if (!strcmp(mode, "plain"))
+        for (long i = 0; i &lt; iters; i++) plain++;
+    else if (!strcmp(mode, "split"))         /* each access is atomic; the increment is not */
+        for (long i = 0; i &lt; iters; i++) {
+            long v = atomic_load_explicit(&amp;shared, memory_order_relaxed);
+            atomic_store_explicit(&amp;shared, v + 1, memory_order_relaxed);
+        }
+    else if (!strcmp(mode, "atomic"))
+        for (long i = 0; i &lt; iters; i++) atomic_fetch_add_explicit(&amp;shared, 1, memory_order_relaxed);
+    else if (!strcmp(mode, "cas"))
+        for (long i = 0; i &lt; iters; i++) {
+            long v = atomic_load_explicit(&amp;shared, memory_order_relaxed);
+            while (!atomic_compare_exchange_weak_explicit(&amp;shared, &amp;v, v + 1, memory_order_relaxed, memory_order_relaxed))
+                fails++;                     /* v now holds the value that beat us; try again from it */
+        }
+    else if (!strcmp(mode, "spin"))
+        for (long i = 0; i &lt; iters; i++) { spin_lock(); guarded++; spin_unlock(); }
+    else if (!strcmp(mode, "mutex"))
+        for (long i = 0; i &lt; iters; i++) { pthread_mutex_lock(&amp;mu); guarded++; pthread_mutex_unlock(&amp;mu); }
+    else if (!strcmp(mode, "sharded"))       /* one writer per slot, so load + store is safe */
+        for (long i = 0; i &lt; iters; i++)
+            atomic_store_explicit(&amp;padded[id].n, atomic_load_explicit(&amp;padded[id].n, memory_order_relaxed) + 1, memory_order_relaxed);
+    else if (!strcmp(mode, "falseshare"))
+        for (long i = 0; i &lt; iters; i++)
+            atomic_store_explicit(&amp;packed[id], atomic_load_explicit(&amp;packed[id], memory_order_relaxed) + 1, memory_order_relaxed);
+    atomic_fetch_add(&amp;retries, fails);
+    return NULL;
+}
+
+int main(int argc, char **argv) {
+    if (argc != 4) { fprintf(stderr, "usage: counter MODE THREADS ITERS\n"); return 1; }
+    mode = argv[1]; int n = atoi(argv[2]); iters = atol(argv[3]);
+    pthread_t t[64]; struct timespec a, b; struct rusage r0, r1;
+    pthread_barrier_init(&amp;go, NULL, n + 1);
+    for (long i = 0; i &lt; n; i++) pthread_create(&amp;t[i], NULL, worker, (void *)i);
+    getrusage(RUSAGE_SELF, &amp;r0);
+    clock_gettime(CLOCK_MONOTONIC, &amp;a);
+    pthread_barrier_wait(&amp;go);
+    for (int i = 0; i &lt; n; i++) pthread_join(t[i], NULL);
+    clock_gettime(CLOCK_MONOTONIC, &amp;b);
+    getrusage(RUSAGE_SELF, &amp;r1);
+    long got = plain + shared + guarded;
+    for (int i = 0; i &lt; n; i++) got += padded[i].n + packed[i];
+    long want = n * iters; double ns = ((b.tv_sec - a.tv_sec) * 1e9 + (b.tv_nsec - a.tv_nsec)) / want;
+    double cpu = (r1.ru_utime.tv_sec - r0.ru_utime.tv_sec + r1.ru_stime.tv_sec - r0.ru_stime.tv_sec) * 1e3
+               + (r1.ru_utime.tv_usec - r0.ru_utime.tv_usec + r1.ru_stime.tv_usec - r0.ru_stime.tv_usec) / 1e3;
+    printf("%-10s %d thr  got %8ld of %8ld  lost %4.1f%%  %6.0f ms wall  %6.0f ms CPU  %6.1f M inc/s  sleeps %6ld",
+           mode, n, got, want, 100.0 * (want - got) / want, ns * want / 1e6, cpu, 1e3 / ns, r1.ru_nvcsw - r0.ru_nvcsw);
+    if (!strcmp(mode, "cas")) printf("  CAS retries %ld", (long)retries);
+    printf("\n");
+    return 0;
+}</code></pre>
+<p class="codetag">C11 with GNU extensions · rw.c</p>
+<pre class="code"><code>/* rw.c: READERS threads look things up in a shared table for SECONDS while one writer thread tries
+   to update it every millisecond. LOCK is mutex, rwlock (glibc's default, readers first) or
+   rwlock-w (writers first). WORK is how many table entries one lookup reads. */
+#define _GNU_SOURCE
+#include &lt;pthread.h&gt;
+#include &lt;stdatomic.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;time.h&gt;
+#include &lt;unistd.h&gt;
+
+static long table[4096];
+static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_rwlock_t rw;
+static int use_mutex, work;
+static atomic_bool stop;
+static atomic_long lookups, sink;
+static long writes; static double worst, total;
+
+static double now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &amp;t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
+static void rd_lock(void) { if (use_mutex) pthread_mutex_lock(&amp;mu); else pthread_rwlock_rdlock(&amp;rw); }
+static void wr_lock(void) { if (use_mutex) pthread_mutex_lock(&amp;mu); else pthread_rwlock_wrlock(&amp;rw); }
+static void unlock(void)  { if (use_mutex) pthread_mutex_unlock(&amp;mu); else pthread_rwlock_unlock(&amp;rw); }
+
+static void *reader(void *arg) {
+    (void)arg; long n = 0, s = 0;
+    while (!atomic_load_explicit(&amp;stop, memory_order_relaxed)) {
+        rd_lock();
+        for (int i = 0; i &lt; work; i++) s += table[(i * 7) &amp; 4095];
+        unlock();
+        n++;
+    }
+    atomic_fetch_add(&amp;lookups, n); atomic_fetch_add(&amp;sink, s);
+    return NULL;
+}
+static void *writer(void *arg) {
+    (void)arg;
+    while (!atomic_load_explicit(&amp;stop, memory_order_relaxed)) {
+        usleep(1000);
+        double t0 = now_ms(); wr_lock(); double waited = now_ms() - t0;
+        table[writes &amp; 4095]++; unlock();
+        writes++; total += waited; if (waited &gt; worst) worst = waited;
+    }
+    return NULL;
+}
+
+int main(int argc, char **argv) {
+    if (argc != 5) { fprintf(stderr, "usage: rw LOCK READERS WORK SECONDS\n"); return 1; }
+    use_mutex = !strcmp(argv[1], "mutex"); int readers = atoi(argv[2]); work = atoi(argv[3]); double secs = atof(argv[4]);
+    pthread_rwlockattr_t at; pthread_rwlockattr_init(&amp;at);
+    if (!strcmp(argv[1], "rwlock-w")) pthread_rwlockattr_setkind_np(&amp;at, PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP);
+    pthread_rwlock_init(&amp;rw, &amp;at);
+    pthread_t t[64], w;
+    for (int i = 0; i &lt; readers; i++) pthread_create(&amp;t[i], NULL, reader, NULL);
+    pthread_create(&amp;w, NULL, writer, NULL);
+    usleep((useconds_t)(secs * 1e6));
+    atomic_store(&amp;stop, 1);                        /* readers finish their lookup and leave */
+    for (int i = 0; i &lt; readers; i++) pthread_join(t[i], NULL);
+    pthread_join(w, NULL);
+    printf("%-8s %d readers, %4d entries/lookup: %6.2f M lookups/s | writer: %4ld updates, avg wait %7.3f ms, worst %6.1f ms\n",
+           argv[1], readers, work, lookups / secs / 1e6, writes, writes ? total / writes : 0, worst);
+    return 0;
+}</code></pre>
+<p class="codetag">Dockerfile.l08</p>
+<pre class="code"><code>FROM debian:trixie-slim
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends gcc libc6-dev gcc-x86-64-linux-gnu strace util-linux procps binutils &amp;&amp; rm -rf /var/lib/apt/lists/*</code></pre>
+<p class="codetag">shell · l08-lab.sh · needs Docker</p>
+<pre class="code"><code>#!/bin/sh
+# Races, atomics and locks, measured. Needs Docker; run from the folder holding Dockerfile.l08,
+# incr.c, counter.c and rw.c. SYS_PTRACE is added so strace can follow the threads.
+set -eu
+docker build -q -t osn-l08 -f Dockerfile.l08 . &gt;/dev/null
+RUN() { docker run --rm --cap-add SYS_PTRACE -v "$PWD":/lab -w /lab osn-l08 sh -c "$1"; }
+RUN 'uname -r; nproc; gcc --version | head -1; ldd --version | head -1; strace -V | head -1
+  gcc -std=c11 -O2 -Wall -Wextra -Werror -pthread counter.c -o counter
+  gcc -std=c11 -g -O1 -fsanitize=thread -pthread counter.c -o counter-tsan
+  gcc -std=gnu11 -O2 -Wall -Wextra -Werror -pthread rw.c -o rw'
+FN='/^inc_plain:/,/ret/p;/^inc_atomic:/,/ret/p;/^add_many:/,/ret/p'
+
+echo "## 1 · what n++ compiles to: arm64 (default), arm64 with LSE atomics, x86-64"
+RUN "gcc -O2 -S -o - incr.c | sed -n '$FN' | grep -v '^\s*\.'
+  echo '-- arm64, -march=armv8.1-a'; gcc -O2 -march=armv8.1-a -S -o - incr.c | sed -n '/^inc_atomic:/,/ret/p' | grep -v '^\s*\.'
+  echo '-- x86-64'; x86_64-linux-gnu-gcc -O2 -S -o - incr.c | sed -n '$FN' | grep -v '^\s*\.'"
+
+echo "## 2 · lost updates: 5 million increments per thread, no lock"
+RUN 'for m in plain split; do for n in 1 2 4 8; do ./counter $m $n 5000000; done; done
+  echo "-- ThreadSanitizer, 2 threads x 100000"
+  for m in plain split; do ./counter-tsan $m 2 100000 2&gt;&amp;1 | grep -E "WARNING|of size|#0 worker|SUMMARY|^plain|^split" | sed "s/ (counter-tsan.*//"; done'
+
+echo "## 3 · correct, but one shared cache line: atomic add, CAS loop, spinlock, mutex"
+RUN 'for m in atomic cas spin mutex; do for n in 1 2 4 8; do ./counter $m $n 5000000; done; done'
+
+echo "## 4 · not sharing: one counter per thread, padded to 64 bytes or packed together"
+RUN 'for m in sharded falseshare; do for n in 1 2 4 8; do ./counter $m $n 5000000; done; done'
+
+echo "## 5 · eight threads squeezed onto two CPUs"
+RUN 'for m in spin mutex; do taskset -c 2,3 ./counter $m 8 500000; done'
+
+echo "## 6 · the futex fast path: system calls made by the mutex runs"
+RUN 'for n in 1 4; do echo "-- $n thread(s), 200000 increments each"; strace -f -c -e trace=futex ./counter mutex $n 200000 2&gt;&amp;1 | grep -E "^mutex|futex$|calls"; done
+  echo "-- 4 threads again: the futex calls that failed, by error"
+  strace -f -qq -Z -e trace=futex ./counter mutex 4 200000 2&gt;&amp;1 | grep -o "= -1 E[A-Z]*" | sort | uniq -c
+  echo "-- the first few lock-word calls with 2 threads"
+  strace -f -qq -e trace=futex ./counter mutex 2 20000 2&gt;&amp;1 | grep -E "FUTEX_WAIT_PRIVATE, 2|FUTEX_WAKE_PRIVATE, 1" | sed "s/ &lt;unfinished ...&gt;//" | head -6'
+
+echo "## 7 · readers and a writer: 4 readers for 2 s, one update attempt per millisecond"
+RUN 'for w in 16 1024; do for l in mutex rwlock rwlock-w; do ./rw $l 4 $w 2; done; done
+  rm -f counter counter-tsan rw'</code></pre>
+<p class="codetag">output from the verification run</p>
+<pre class="code"><code>6.10.14-linuxkit
+8
+gcc (Debian 14.2.0-19) 14.2.0
+ldd (Debian GLIBC 2.41-12+deb13u5) 2.41
+strace -- version 6.13
+## 1 · what n++ compiles to: arm64 (default), arm64 with LSE atomics, x86-64
+inc_plain:
+	adrp	x1, .LANCHOR0
+	ldr	x0, [x1, #:lo12:.LANCHOR0]
+	add	x0, x0, 1
+	str	x0, [x1, #:lo12:.LANCHOR0]
+	ret
+inc_atomic:
+	stp	x29, x30, [sp, -16]!
+	adrp	x1, .LANCHOR0
+	add	x1, x1, :lo12:.LANCHOR0
+	mov	x29, sp
+	add	x1, x1, 8
+	mov	x0, 1
+	bl	__aarch64_ldadd8_relax
+	ldp	x29, x30, [sp], 16
+	ret
+add_many:
+	cmp	x0, 0
+	ble	.L5
+	adrp	x2, .LANCHOR0
+	ldr	x1, [x2, #:lo12:.LANCHOR0]
+	add	x0, x1, x0
+	str	x0, [x2, #:lo12:.LANCHOR0]
+	ret
+-- arm64, -march=armv8.1-a
+inc_atomic:
+	adrp	x0, .LANCHOR0
+	add	x0, x0, :lo12:.LANCHOR0
+	add	x0, x0, 8
+	mov	x1, 1
+	ldadd	x1, x1, [x0]
+	ret
+-- x86-64
+inc_plain:
+	addq	$1, n(%rip)
+	ret
+inc_atomic:
+	lock addq	$1, a(%rip)
+	ret
+add_many:
+	testq	%rdi, %rdi
+	jle	.L4
+	addq	%rdi, n(%rip)
+	ret
+## 2 · lost updates: 5 million increments per thread, no lock
+plain      1 thr  got  5000000 of  5000000  lost  0.0%       0 ms wall       0 ms CPU  48583.3 M inc/s  sleeps      1
+plain      2 thr  got 10000000 of 10000000  lost  0.0%       0 ms wall       0 ms CPU  57734.1 M inc/s  sleeps      3
+plain      4 thr  got 20000000 of 20000000  lost  0.0%       0 ms wall       0 ms CPU  399002.5 M inc/s  sleeps      2
+plain      8 thr  got 40000000 of 40000000  lost  0.0%       0 ms wall       0 ms CPU  105668.6 M inc/s  sleeps      4
+split      1 thr  got  5000000 of  5000000  lost  0.0%       2 ms wall       2 ms CPU  2233.4 M inc/s  sleeps      2
+split      2 thr  got  5594853 of 10000000  lost 44.1%      10 ms wall      20 ms CPU   987.7 M inc/s  sleeps      2
+split      4 thr  got  5178005 of 20000000  lost 74.1%      14 ms wall      53 ms CPU  1441.1 M inc/s  sleeps      3
+split      8 thr  got  7774741 of 40000000  lost 80.6%      42 ms wall     256 ms CPU   962.8 M inc/s  sleeps      2
+-- ThreadSanitizer, 2 threads x 100000
+WARNING: ThreadSanitizer: data race (pid=45)
+  Write of size 8 at 0xaaaae73a0170 by thread T1:
+    #0 worker /lab/counter.c:40
+  Previous read of size 8 at 0xaaaae73a0170 by thread T2:
+    #0 worker /lab/counter.c:40
+  Location is global 'plain' of size 8 at 0xaaaae73a0170
+SUMMARY: ThreadSanitizer: data race /lab/counter.c:40 in worker
+plain      2 thr  got   100000 of   200000  lost 50.0%      22 ms wall      22 ms CPU     9.2 M inc/s  sleeps      6
+split      2 thr  got   104905 of   200000  lost 47.5%       3 ms wall       5 ms CPU    57.7 M inc/s  sleeps      2
+## 3 · correct, but one shared cache line: atomic add, CAS loop, spinlock, mutex
+atomic     1 thr  got  5000000 of  5000000  lost  0.0%      37 ms wall      36 ms CPU   135.7 M inc/s  sleeps      2
+atomic     2 thr  got 10000000 of 10000000  lost  0.0%     211 ms wall     418 ms CPU    47.4 M inc/s  sleeps      2
+atomic     4 thr  got 20000000 of 20000000  lost  0.0%     709 ms wall    2781 ms CPU    28.2 M inc/s  sleeps      3
+atomic     8 thr  got 40000000 of 40000000  lost  0.0%    2335 ms wall   18423 ms CPU    17.1 M inc/s  sleeps      4
+cas        1 thr  got  5000000 of  5000000  lost  0.0%      11 ms wall      10 ms CPU   451.1 M inc/s  sleeps      2  CAS retries 0
+cas        2 thr  got 10000000 of 10000000  lost  0.0%      88 ms wall     173 ms CPU   113.7 M inc/s  sleeps      4  CAS retries 2068666
+cas        4 thr  got 20000000 of 20000000  lost  0.0%     528 ms wall    2031 ms CPU    37.9 M inc/s  sleeps      3  CAS retries 8812561
+cas        8 thr  got 40000000 of 40000000  lost  0.0%    4646 ms wall   36920 ms CPU     8.6 M inc/s  sleeps      6  CAS retries 73379074
+spin       1 thr  got  5000000 of  5000000  lost  0.0%      37 ms wall      37 ms CPU   134.3 M inc/s  sleeps      2
+spin       2 thr  got 10000000 of 10000000  lost  0.0%     282 ms wall     562 ms CPU    35.5 M inc/s  sleeps      3
+spin       4 thr  got 20000000 of 20000000  lost  0.0%    2294 ms wall    9090 ms CPU     8.7 M inc/s  sleeps      5
+spin       8 thr  got 40000000 of 40000000  lost  0.0%    6344 ms wall   49999 ms CPU     6.3 M inc/s  sleeps      3
+mutex      1 thr  got  5000000 of  5000000  lost  0.0%      50 ms wall      50 ms CPU    99.3 M inc/s  sleeps      2
+mutex      2 thr  got 10000000 of 10000000  lost  0.0%     561 ms wall    1108 ms CPU    17.8 M inc/s  sleeps    255
+mutex      4 thr  got 20000000 of 20000000  lost  0.0%    1452 ms wall    5149 ms CPU    13.8 M inc/s  sleeps  89770
+mutex      8 thr  got 40000000 of 40000000  lost  0.0%    2614 ms wall   15643 ms CPU    15.3 M inc/s  sleeps 226304
+## 4 · not sharing: one counter per thread, padded to 64 bytes or packed together
+sharded    1 thr  got  5000000 of  5000000  lost  0.0%       2 ms wall       2 ms CPU  2447.2 M inc/s  sleeps      2
+sharded    2 thr  got 10000000 of 10000000  lost  0.0%       3 ms wall       5 ms CPU  3742.2 M inc/s  sleeps      4
+sharded    4 thr  got 20000000 of 20000000  lost  0.0%       4 ms wall      11 ms CPU  4617.2 M inc/s  sleeps      2
+sharded    8 thr  got 40000000 of 40000000  lost  0.0%       7 ms wall      24 ms CPU  5803.0 M inc/s  sleeps      5
+falseshare 1 thr  got  5000000 of  5000000  lost  0.0%       2 ms wall       2 ms CPU  2063.4 M inc/s  sleeps      2
+falseshare 2 thr  got 10000000 of 10000000  lost  0.0%       6 ms wall      10 ms CPU  1703.1 M inc/s  sleeps      2
+falseshare 4 thr  got 20000000 of 20000000  lost  0.0%      19 ms wall      66 ms CPU  1038.5 M inc/s  sleeps      4
+falseshare 8 thr  got 40000000 of 40000000  lost  0.0%      54 ms wall     395 ms CPU   740.4 M inc/s  sleeps      4
+## 5 · eight threads squeezed onto two CPUs
+spin       8 thr  got  4000000 of  4000000  lost  0.0%     303 ms wall     603 ms CPU    13.2 M inc/s  sleeps      2
+mutex      8 thr  got  4000000 of  4000000  lost  0.0%     205 ms wall     403 ms CPU    19.5 M inc/s  sleeps    438
+## 6 · the futex fast path: system calls made by the mutex runs
+-- 1 thread(s), 200000 increments each
+mutex      1 thr  got   200000 of   200000  lost  0.0%       4 ms wall       3 ms CPU    52.6 M inc/s  sleeps     18
+% time     seconds  usecs/call     calls    errors syscall
+100.00    0.002906         968         3           futex
+-- 4 thread(s), 200000 increments each
+mutex      4 thr  got   800000 of   800000  lost  0.0%      16 ms wall      18 ms CPU    49.0 M inc/s  sleeps    728
+% time     seconds  usecs/call     calls    errors syscall
+100.00    0.024590          70       347       114 futex
+-- 4 threads again: the futex calls that failed, by error
+    110 = -1 EAGAIN
+-- the first few lock-word calls with 2 threads
+[pid    41] futex(0xaaaac19e0150, FUTEX_WAKE_PRIVATE, 1
+[pid    40] futex(0xaaaac19e0150, FUTEX_WAIT_PRIVATE, 2, NULL
+[pid    41] futex(0xaaaac19e0150, FUTEX_WAIT_PRIVATE, 2, NULL
+[pid    40] futex(0xaaaac19e0150, FUTEX_WAKE_PRIVATE, 1
+[pid    41] futex(0xaaaac19e0150, FUTEX_WAKE_PRIVATE, 1) = 0
+[pid    41] futex(0xaaaac19e0150, FUTEX_WAIT_PRIVATE, 2, NULL
+## 7 · readers and a writer: 4 readers for 2 s, one update attempt per millisecond
+mutex    4 readers,   16 entries/lookup:  14.43 M lookups/s | writer: 1001 updates, avg wait   0.002 ms, worst    0.2 ms
+rwlock   4 readers,   16 entries/lookup:   7.39 M lookups/s | writer:  993 updates, avg wait   0.096 ms, worst    1.3 ms
+rwlock-w 4 readers,   16 entries/lookup:   7.59 M lookups/s | writer: 1001 updates, avg wait   0.008 ms, worst    0.1 ms
+mutex    4 readers, 1024 entries/lookup:   0.38 M lookups/s | writer: 1001 updates, avg wait   0.019 ms, worst    0.3 ms
+rwlock   4 readers, 1024 entries/lookup:   1.19 M lookups/s | writer:    1 updates, avg wait 1999.285 ms, worst 1999.3 ms
+rwlock-w 4 readers, 1024 entries/lookup:   1.24 M lookups/s | writer: 1000 updates, avg wait   0.023 ms, worst    0.1 ms</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li>The plain loop reports no losses at absurd speed, and the assembly for <code>add_many</code> shows why: one load, one add of <code>k</code>, one store.</li>
+<li>The <code>split</code> mode loses close to half its updates at two threads and most of them at eight, and ThreadSanitizer reports the plain version but not the split one.</li>
+<li>Every correct method on one shared counter delivers less total throughput at eight threads than at one, while padded shards deliver more.</li>
+<li>The spinlock's CPU time is close to wall time multiplied by the thread count; the mutex's sleeps rise into the hundreds of thousands instead.</li>
+<li>The single-threaded mutex makes no futex calls for locking, the contended one makes hundreds, and the waits that fail do so with <code>EAGAIN</code>.</li>
+<li>With 1,024-entry lookups the default rwlock lets the writer in about once, and the writer-preferring one about once a millisecond.</li>
+</ul>
+<p>Four details need the context of this machine. The <code>plain</code> speeds are not measurements of anything: the loop was folded, so the run times are rounding noise. The uncontended CAS loop beating the atomic add, 451 against 136 million per second, comes from this core and from GCC's default <code>-moutline-atomics</code>, which calls a helper that picks the LSE instruction at run time; experiment 1 shows the helper call, and the <code>ldadd</code> it becomes with <code>-march=armv8.1-a</code>. The <code>strace</code> runs are slowed by tracing, so their call counts show the fast path's existence, not production rates; the breakdown run is a separate execution, which is why it counts 110 failures against the summary run's 114. And on a virtual machine an idle virtual CPU takes time to wake, which inflates the cost of every sleep the mutex runs take.</p>
+<p><strong>Local verification:</strong> the script above was run unchanged on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64, 8 virtual CPUs) on 1 December 2026, and the listing is that run's output. The futex operations it observes, <code>FUTEX_WAIT_PRIVATE</code> with an expected value and <code>FUTEX_WAKE_PRIVATE</code> with a count, are the same on 6.18.66 and 7.3.7; the 0/1/2 lock protocol was read in glibc 2.41's source, and the kernel mutex and spinlock behaviour in the kernel's locking documentation, not measured. This run was not a test boot of either target kernel.</p>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;An increment is a load, an add and a store, so two threads can both load the same value and one update is lost. In C that unsynchronised access is a data race and undefined behaviour; making each access atomic removes the data race but not the lost update. The fixes make the whole read-modify-write indivisible: a fetch-add instruction, a compare-and-swap loop that retries when the value changed, or a lock. All of them serialise on one cache line, so a contended counter gets slower as you add cores; for hot statistics I shard per thread and sum on read, padded to avoid false sharing. A Linux mutex is a futex: uncontended it's a compare-and-swap in user space, and only waiting and waking go into the kernel, which checks the word before sleeping so no wakeup is lost. Spinning only pays when the holder is running and the section is tiny. Reader-writer locks help only for long reads, and glibc's default starves writers, so I'd use the writer-preferring kind or an immutable snapshot.&rdquo;</p><p class="plain">Follow-ups: data race versus race condition, volatile, ABA, lock-free versus wait-free, memory ordering on Arm, false sharing, futex internals, spinlocks in the kernel, and writer starvation.</p></div></div></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b>Run <code>l08-lab.sh</code>. Then change <code>_Alignas(64)</code> in <code>counter.c</code> to <code>_Alignas(8)</code> and predict what happens to the <code>sharded</code> row before running it. Finally, build any multithreaded program of your own with <code>-fsanitize=thread</code>, or run your Go tests with <code>-race</code>, and read the first report it prints.</div>
+<div class="rung"><b>Diagnose · 15 minutes</b>Three reports. (a) A service's request counter undercounts by a few percent on 16-core hosts and is exact on 2-core ones. (b) After a global statistics mutex was added, a 32-core service's CPU use rose and its throughput fell, and <code>/proc/PID/status</code> shows voluntary context switches climbing by hundreds of thousands per second. (c) A configuration reload thread occasionally takes several seconds to apply a change while request threads are busy. For each, name the mechanism, the evidence that would prove it, and the change you would test first.</div>
+<div class="rung"><b>Design · 25 minutes</b>A rate limiter runs in 64 threads and must enforce a per-tenant limit of 1,000 requests per second for 10,000 tenants. Decide how each request checks and updates its tenant's budget (atomic, CAS, sharded, or locked), how exact the limit has to be, and what a reader of the totals sees. Say what you would measure to show the hot path does not serialise.</div>
+</div><div class="callout tip"><span class="k">Practise the arithmetic</span><p>When one cache line is the bottleneck, the whole program's ceiling is roughly one over the line's hand-off time, whatever the thread count: the lab's atomic counter settled near 17 million per second at eight threads, about 60&nbsp;ns per hand-off. If a hot path does one contended atomic per request, that is your maximum request rate on that machine; shard it and the ceiling moves to what each core can do alone.</p></div></section>
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>Increments are three steps</b><span>Load, add, store: a thread between another's load and store makes one update vanish.</span></div>
+<div class="tk"><span class="num">02</span><b>Data race ≠ race condition</b><span>Atomic accesses remove undefined behaviour, not lost updates; the whole update must be indivisible.</span></div>
+<div class="tk"><span class="num">03</span><b>Atomics, CAS or a lock</b><span>Fetch-add never retries; CAS retries on conflict; a lock covers many fields.</span></div>
+<div class="tk"><span class="num">04</span><b>Sharing is the cost</b><span>One contended line caps total throughput; padded shards scale, packed ones false-share.</span></div>
+<div class="tk"><span class="num">05</span><b>Futex: kernel only to wait</b><span>Uncontended mutexes never enter the kernel; spin only when the holder is surely running.</span></div>
+<div class="tk"><span class="num">06</span><b>Readers can starve writers</b><span>rwlocks help long reads only; glibc's default prefers readers, so choose writer preference.</span></div>
+</div></section>
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. Two threads each run <code>n++</code> a million times on a shared variable. Why can the result be less than two million?</summary><p>Because <code>n++</code> is a load, an add and a store. If thread B loads <code>n</code> after thread A loaded it but before A stored, both store the same incremented value and one increment is lost. The lab's split load-and-store version lost 44.1% at two threads and 80.6% at eight. With a plain variable the compiler may also restructure the loop entirely, because the unsynchronised access is undefined behaviour.</p></details>
+<details class="self-test-question"><summary>2. What is the difference between a data race and a race condition? Give an example of one without the other.</summary><p>A data race is concurrent unsynchronised access to one memory location, at least one a write and at least one non-atomic; in C and C++ it is undefined behaviour. A race condition is any bug where the result depends on the interleaving. An atomic load followed by a separate atomic store is a race condition without a data race: well defined, still losing updates, and invisible to ThreadSanitizer. A check-then-act sequence on atomics, such as &ldquo;if the balance is enough, subtract&rdquo;, is another.</p></details>
+<details class="self-test-question"><summary>3. How does a compare-and-swap loop avoid lost updates, and what does it cost under contention?</summary><p>It reads the value, computes the new one, and asks the hardware to store it only if memory still holds the value it read, as one indivisible step. If another thread changed it in between, the swap fails, returns the current value, and the loop retries from there, so no update is overwritten. Under contention the failures multiply: the lab saw 73.4 million retries for 40 million increments at eight threads, and each failure is another trip for the cache line.</p></details>
+<details class="self-test-question"><summary>4. What is a futex, and when does a glibc mutex actually make a system call?</summary><p>A futex is a 32-bit word in user memory plus two kernel operations: wait until woken if the word still holds an expected value, and wake some waiters. glibc's mutex takes the lock with a compare-and-swap from 0 to 1, entirely in user space. Only if that fails does it set the word to 2 and call <code>FUTEX_WAIT</code>; and only if the word was 2 at unlock does the owner call <code>FUTEX_WAKE</code>. An uncontended lock and unlock therefore make no system call at all; the lab's single-threaded run made none for 200,000 pairs.</p></details>
+<details class="self-test-question"><summary>5. When is a spinlock better than a mutex, and when is it much worse?</summary><p>Better when the critical section is a few instructions and the holder is certain to be running, so the wait is shorter than sleeping and waking would be: the kernel guarantees that by disabling preemption while a spinlock is held. Worse whenever threads can outnumber CPUs or the holder can block, because waiters burn CPU waiting for a thread that may not be running: the lab's spinlock used 50 seconds of CPU where the mutex used 15.6 for the same work.</p></details>
+<details class="self-test-question"><summary>6. When does a reader-writer lock beat a mutex, and what is writer starvation?</summary><p>It beats a mutex when read sections are long enough for readers to overlap: with 1,024-entry lookups the lab's rwlock did 1.19 million lookups per second against the mutex's 0.38. With 16-entry lookups it was half as fast, because the read lock itself updates a shared count. Writer starvation happens with reader preference, glibc's default: if readers keep overlapping, the count never reaches zero and the writer never gets in; the lab's writer waited the whole two seconds. The writer-preferring kind blocks new readers once a writer waits.</p></details>
+</section>
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li><a href="https://man7.org/linux/man-pages/man2/futex.2.html">futex(2)</a> — the compare-and-block wait, wake, <code>FUTEX_PRIVATE_FLAG</code>, and the user-space fast path; <a href="https://man7.org/linux/man-pages/man7/futex.7.html">futex(7)</a> — futexes as a building block for locks</li>
+<li>glibc 2.41 source: <a href="https://github.com/bminor/glibc/blob/release/2.41/master/nptl/lowlevellock.c">nptl/lowlevellock.c — __lll_lock_wait</a> and <a href="https://github.com/bminor/glibc/blob/release/2.41/master/sysdeps/nptl/lowlevellock.h">sysdeps/nptl/lowlevellock.h — __lll_lock and __lll_unlock</a> (mirror of sourceware.org's glibc repository); <a href="https://github.com/bminor/glibc/blob/release/2.41/master/manual/tunables.texi">manual/tunables.texi — glibc.pthread.mutex_spin_count</a></li>
+<li><a href="https://man7.org/linux/man-pages/man3/pthread_rwlockattr_setkind_np.3.html">pthread_rwlockattr_setkind_np(3)</a> — reader preference by default, writer starvation, and the non-recursive writer-preferring kind; <a href="https://man7.org/linux/man-pages/man3/pthread_spin_lock.3.html">pthread_spin_lock(3)</a>; <a href="https://man7.org/linux/man-pages/man3/pthread_mutex_lock.3p.html">pthread_mutex_lock(3p)</a></li>
+<li><a href="https://docs.kernel.org/locking/mutex-design.html">Linux kernel documentation — generic mutex subsystem: fast path, optimistic spinning, slow path</a>; <a href="https://docs.kernel.org/locking/locktypes.html">lock types and their rules: spinning locks disable preemption, PREEMPT_RT</a></li>
+<li><a href="https://gcc.gnu.org/onlinedocs/gcc/_005f_005fatomic-Builtins.html">GCC — built-in functions for memory model aware atomic operations</a>; <a href="https://gcc.gnu.org/onlinedocs/gcc/AArch64-Options.html">AArch64 options — <code>-moutline-atomics</code>, on by default, and <code>+lse</code></a>; <a href="https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html">instrumentation options — <code>-fsanitize=thread</code></a></li>
+<li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/atomic/LongAdder.html">Java SE 25 — LongAdder against AtomicLong under contention</a>; <a href="https://pkg.go.dev/sync">Go sync package — RWMutex blocks new readers once a writer waits</a>; <a href="https://go.dev/doc/articles/race_detector">Go race detector</a></li>
+<li><a href="https://www.kernel.org/">Linux Kernel Archives — stable 7.3.7 and longterm 6.18.66 on 1 December 2026</a></li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-07-cpu-scheduling-from-round-robin-to-eevdf.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="lesson-18-layers-and-encapsulation.html">Next &rarr;</a></nav>
+<footer>LESSON 08 &middot; RACE CONDITIONS, ATOMICS &amp; LOCKS &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+
+  /* FIG 2 — lost update, then compare-and-swap, then one atomic instruction */
+  var RCL=['rc-l1','rc-s1','rc-l2','rc-s2'];
+  makeStepper(_g('fig-race'), [
+    {text:'Two threads each run n++ once. n holds 41, so the right answer afterwards is 43.', mode:'PLAIN LOAD, ADD, STORE', r1:'–', r2:'–', n:'41', o1:'next: load n', o2:'next: load n', ar:[], log:[], cm:'node', ran:0, got:0,
+     t:'Two increments, one shared word', a:'n++ is load, add, store: three steps with gaps between them.', b:'Nothing stops the other thread from acting inside a gap.', c:'', lab:'inc_plain:  ldr x0, [x1]  ·  add x0, x0, 1  ·  str x0, [x1]'},
+    {text:'T1 loads n into a register. From now until it stores, T1 works on a private copy: 41.', mode:'PLAIN LOAD, ADD, STORE', r1:'41', r2:'–', n:'41', o1:'next: add, store', o2:'next: load n', ar:['rc-l1'], log:['T1  load   n → reg      reads 41'], cm:'node', ran:0, got:0,
+     t:'T1 loads', a:'The copy in T1\'s register is correct right now.', b:'It goes stale the moment anyone else writes n.', c:'', lab:''},
+    {text:'Before T1 stores, T2 loads n as well. It also sees 41. The update is already doomed.', mode:'PLAIN LOAD, ADD, STORE', r1:'41', r2:'41', n:'41', o1:'next: add, store', o2:'next: add, store', ar:['rc-l2'], log:['T1  load   n → reg      reads 41','T2  load   n → reg      reads 41'], cm:'node', ran:0, got:0,
+     t:'T2 loads the same old value', a:'Both threads now intend to write 42.', b:'No single step has failed; the order of the steps is the bug.', c:'', lab:''},
+    {text:'T1 adds one and stores 42. So far, so good.', mode:'PLAIN LOAD, ADD, STORE', r1:'42', r2:'41', n:'42', o1:'done', o2:'next: add, store', ar:['rc-s1'], log:['T1  load   n → reg      reads 41','T2  load   n → reg      reads 41','T1  add, store reg → n  writes 42'], cm:'node', ran:1, got:1,
+     t:'T1 stores', a:'Memory is right for one increment.', b:'T2\'s register still says 41.', c:'', lab:''},
+    {text:'T2 adds one to its stale 41 and stores 42 over T1\'s 42. Two increments ran; n moved by one.', mode:'PLAIN LOAD, ADD, STORE', r1:'42', r2:'42', n:'42', o1:'done', o2:'done', ar:['rc-s2'], log:['T1  load   n → reg      reads 41','T2  load   n → reg      reads 41','T1  add, store reg → n  writes 42','T2  add, store reg → n  writes 42  ✗'], cm:'node-r', ran:2, got:1,
+     t:'A lost update', a:'T1\'s increment was overwritten, not added to.', b:'Nothing crashes and nothing is logged: the count is simply low.', c:'In the lab, eight threads lost 80.6% of 40 million increments this way.', lab:'split  8 thr  got  7774741 of 40000000  lost 80.6%'},
+    {text:'Replay with compare-and-swap. n is 41 again and both threads have read it; each will ask the hardware: if n is still 41, make it 42.', mode:'COMPARE-AND-SWAP LOOP', r1:'41', r2:'41', n:'41', o1:'next: CAS(41 → 42)', o2:'next: CAS(41 → 42)', ar:['rc-l1','rc-l2'], log:['T1  load   n            reads 41','T2  load   n            reads 41'], cm:'node', ran:0, got:0,
+     t:'Same start, different final step', a:'The read is the same as before; the write becomes conditional.', b:'CAS compares and stores as one indivisible step.', c:'', lab:'lock cmpxchg on x86-64 · cas, or ldaxr/stlxr, on Arm'},
+    {text:'T1\'s CAS finds 41, as it expected, and stores 42.', mode:'COMPARE-AND-SWAP LOOP', r1:'42', r2:'41', n:'42', o1:'CAS succeeded: done', o2:'next: CAS(41 → 42)', ar:['rc-s1'], log:['T1  load   n            reads 41','T2  load   n            reads 41','T1  CAS(41 → 42)        ok, n = 42'], cm:'node', ran:1, got:1,
+     t:'T1 wins', a:'The comparison passed, so the store happened.', b:'', c:'', lab:''},
+    {text:'T2\'s CAS expected 41 but memory holds 42. It stores nothing, fails, and hands back the current value, 42.', mode:'COMPARE-AND-SWAP LOOP', r1:'42', r2:'42', n:'42', o1:'done', o2:'CAS failed: retry from 42', ar:[], log:['T1  load   n            reads 41','T2  load   n            reads 41','T1  CAS(41 → 42)        ok, n = 42','T2  CAS(41 → 42)        fails: n is 42'], cm:'node-a', ran:1, got:1,
+     t:'The stale update is refused', a:'There is no gap between the check and the store to slip into.', b:'Failure is information: T2 now holds the value that beat it.', c:'', lab:''},
+    {text:'T2 retries from 42 and succeeds: n is 43. Nothing was lost; the price was one retry.', mode:'COMPARE-AND-SWAP LOOP', r1:'42', r2:'43', n:'43', o1:'done', o2:'CAS succeeded: done', ar:['rc-s2'], log:['T1  load   n            reads 41','T2  load   n            reads 41','T1  CAS(41 → 42)        ok, n = 42','T2  CAS(41 → 42) fails; CAS(42 → 43) ok'], cm:'node-g', ran:2, got:2,
+     t:'Correct, at the cost of retries', a:'Two increments, n moved by two.', b:'With more threads, more of the attempts fail and repeat.', c:'Lab, 8 threads: 73.4 million retries for 40 million increments.', lab:'cas  8 thr  got 40000000 of 40000000 … CAS retries 73379074'},
+    {text:'A dedicated atomic instruction does load, add and store while the core holds the cache line exclusively, so it never fails and never retries.', mode:'ONE ATOMIC INSTRUCTION', r1:'–', r2:'–', n:'43', o1:'fetch_add(n, 1)', o2:'fetch_add(n, 1)', ar:['rc-s1','rc-s2'], log:['T1  ldadd / lock add      n: 41 → 42','T2  ldadd / lock add      n: 42 → 43'], cm:'node-g', ran:2, got:2,
+     t:'fetch-add: no window, no retry', a:'The hardware makes the read-modify-write one step.', b:'But each core still has to take the line from the last one.', c:'Lab: 135.7 M/s on one thread, 17.1 M/s in total on eight.', lab:'inc_atomic:  lock addq $1, a(%rip)  ·  ldadd x1, x1, [x0]'}
+  ], function(index, s){
+    _g('rc-mode').textContent='TWO THREADS, ONE n++ EACH · '+s.mode;
+    _g('rc-r1').textContent=s.r1; _g('rc-r2').textContent=s.r2; _g('rc-n').textContent=s.n;
+    _g('rc-o1').textContent=s.o1; _g('rc-o2').textContent=s.o2;
+    _g('rc-mem').setAttribute('class',s.cm);
+    RCL.forEach(function(id){_g(id).style.opacity=s.ar.indexOf(id)!==-1?'1':'0';});
+    for(var k=0;k<4;k++){_g('rc-g'+k).textContent=s.log[k]||'';}
+    _g('rc-tally').textContent='increments run: '+s.ran;
+    _g('rc-tally2').textContent='n moved by: '+s.got+(s.ran>s.got?'  ✗':'');
+    _g('rc-t').textContent=s.t; _g('rc-1').textContent=s.a; _g('rc-2').textContent=s.b; _g('rc-3').textContent=s.c;
+    _g('rc-lab').textContent=s.lab;
+  });
+
+  /* FIG 4 — glibc's mutex on a futex word: 0 free, 1 locked, 2 locked and possibly contended */
+  var FXW={0:['node-g','unlocked'],1:['node-b','locked, no waiters'],2:['node-r','locked, maybe waiters']};
+  makeStepper(_g('fig-futex'), [
+    {text:'The lock is one 32-bit integer in the process\'s own memory. While it is 0, the kernel holds no state for it at all.', w:0,
+     s1:'running', a1:'', b1:'', s2:'running', a2:'', b2:'', c1:0, c2:0, q:'empty', qc:'node-dash',
+     t:'A futex is just a word', a:'0 = unlocked, 1 = locked with no waiters, 2 = locked and maybe contended.', b:'Those three values are glibc 2.41\'s protocol, in lowlevellock.h.', c:'', lab:'', lab2:''},
+    {text:'T1 locks: a compare-and-swap from 0 to 1 succeeds. No system call; the kernel never hears about it.', w:1,
+     s1:'owns the lock', a1:'CAS(0 → 1) ok', b1:'user space only', s2:'running', a2:'', b2:'', c1:0, c2:0, q:'empty', qc:'node-dash',
+     t:'The fast path: one atomic instruction', a:'Unlock is one more: exchange the word back to 0.', b:'One thread, 200,000 lock/unlock pairs: zero futex calls for them.', c:'About 10 ns per lock, increment and unlock in the lab.', lab:'mutex  1 thr  … 99.3 M inc/s', lab2:'strace -c:  3 futex calls in total (thread start and join)'},
+    {text:'T2 tries to lock: its CAS from 0 to 1 fails, because the word is 1. It exchanges 2 into the word to say "someone is waiting".', w:2,
+     s1:'owns the lock', a1:'', b1:'', s2:'trying', a2:'CAS(0 → 1) fails', b2:'exchange(2) returns 1', c1:0, c2:0, q:'empty', qc:'node-dash',
+     t:'Contention: mark the word, then wait', a:'The exchange returned 1, not 0, so T2 still does not own the lock.', b:'Writing 2 tells the owner it must wake someone when it unlocks.', c:'', lab:'', lab2:''},
+    {text:'T2 calls futex(FUTEX_WAIT, 2). The kernel checks that the word is still 2, as one step with queueing T2, and puts T2 to sleep.', w:2,
+     s1:'owns the lock', a1:'', b1:'', s2:'asleep in the kernel', a2:'FUTEX_WAIT, 2', b2:'voluntary switch', c1:0, c2:1, q:'T2 sleeping', qc:'node-a',
+     t:'The slow path enters the kernel', a:'The value 2 is a condition: sleep only if the word still holds it.', b:'The queue is found by hashing the word\'s address; nothing was set up in advance.', c:'', lab:'futex(0xaaaac19e0150, FUTEX_WAIT_PRIVATE, 2, NULL', lab2:''},
+    {text:'T1 unlocks: it exchanges 0 into the word. The old value was 2, so someone may be asleep; it calls futex(FUTEX_WAKE, 1).', w:0,
+     s1:'unlocking', a1:'exchange(0) returns 2', b1:'FUTEX_WAKE, 1', s2:'being woken', a2:'', b2:'', c1:1, c2:0, q:'T2 woken', qc:'node-g',
+     t:'Unlock: wake one waiter, only if marked', a:'Had the old value been 1, unlock would have stayed in user space.', b:'Waking one is enough: the next owner wakes the next waiter.', c:'', lab:'futex(0xaaaac19e0150, FUTEX_WAKE_PRIVATE, 1', lab2:''},
+    {text:'T2 wakes and takes the lock by exchanging 2 into the word; it gets 0 back, so it is the owner. It writes 2, not 1, because it cannot know who else is asleep.', w:2,
+     s1:'running', a1:'', b1:'', s2:'owns the lock', a2:'exchange(2) returns 0', b2:'', c1:0, c2:0, q:'empty', qc:'node-dash',
+     t:'The woken thread re-competes for the lock', a:'Being woken is not being given the lock; it must still win the exchange.', b:'Writing 2 is conservative: its unlock may make one unneeded wake call.', c:'That is the price of not counting waiters.', lab:'', lab2:''},
+    {text:'The race the kernel closes: if T1 unlocked between T2\'s exchange and its FUTEX_WAIT, the word is no longer 2, so the kernel refuses to sleep and returns EAGAIN.', w:0,
+     s1:'unlocked just now', a1:'exchange(0)', b1:'', s2:'retrying', a2:'FUTEX_WAIT, 2', b2:'→ EAGAIN, loop', c1:0, c2:1, q:'refused: word is 0, not 2', qc:'node-r',
+     t:'Compare, then block, as one step', a:'Without the check, T2 would sleep with nobody left to wake it: a lost wakeup.', b:'With it, T2 simply loops and takes the now-free lock.', c:'Every failed wait in the lab\'s breakdown run was this case.', lab:'mutex  4 thr … 347 futex calls, 114 errors', lab2:'breakdown run:  110 = -1 EAGAIN'},
+    {text:'Summary: no contention, no kernel. Under contention each waiter costs a system call and a sleep, which is why a busy lock is expensive and an idle one is nearly free.', w:0,
+     s1:'running', a1:'', b1:'', s2:'running', a2:'', b2:'', c1:0, c2:0, q:'empty', qc:'node-dash',
+     t:'What a mutex costs', a:'Uncontended: two atomic instructions, about 10 ns here.', b:'Contended: a syscall (~170 ns, L02) and a context switch (~0.5 µs, L05) per wait.', c:'At eight threads the lab\'s mutex threads slept 226,304 times.', lab:'mutex  8 thr … 15.3 M inc/s  sleeps 226304', lab2:''}
+  ], function(index, s){
+    _g('fx-v').textContent=s.w; _g('fx-w').setAttribute('class',FXW[s.w][0]); _g('fx-m').textContent=FXW[s.w][1];
+    _g('fx-s1').textContent=s.s1; _g('fx-a1').textContent=s.a1; _g('fx-b1').textContent=s.b1;
+    _g('fx-s2').textContent=s.s2; _g('fx-a2').textContent=s.a2; _g('fx-b2').textContent=s.b2;
+    _g('fx-c1').style.opacity=s.c1?'1':'0'; _g('fx-c2').style.opacity=s.c2?'1':'0';
+    _g('fx-qt').textContent=s.q; _g('fx-q').setAttribute('class',s.qc);
+    _g('fx-t').textContent=s.t; _g('fx-1').textContent=s.a; _g('fx-2').textContent=s.b; _g('fx-3').textContent=s.c;
+    _g('fx-lab').textContent=s.lab; _g('fx-lab2').textContent=s.lab2;
+  });
+</script></body></html>
