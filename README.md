@@ -78,8 +78,8 @@ prep, hosted as static HTML on GitHub Pages.
   concurrency & synchronization, virtual memory, files, the page cache & `epoll`/`io_uring`,
   network foundations (layers, IP & CIDR, routing & NAT), TCP and congestion control, DNS,
   HTTP/2, TLS 1.3, QUIC & HTTP/3, load balancers & CDNs, WebSockets & gRPC streaming,
-  containers & Kubernetes networking, production debugging, and an interview capstone. Nineteen
-  lessons are live and interactive (19 of 37): all four Phase 0 lessons — why OS & networking
+  containers & Kubernetes networking, production debugging, and an interview capstone. Twenty
+  lessons are live and interactive (20 of 37): all four Phase 0 lessons — why OS & networking
   matter to a backend engineer, the kernel boundary (user space, kernel space & system calls),
   the latency ladder (what every operation costs), and a hands-on lab watching one request
   with `strace`, `ss` & `tcpdump` — then all four Phase 1 lessons, processes (`fork`,
@@ -95,8 +95,10 @@ prep, hosted as static HTML on GitHub Pages.
   wakeups, semaphore ordering, signal vs broadcast, bounded queues & backpressure), and
   deadlock, livelock & priority inversion (the four Coffman conditions, lock ordering, wait-for
   graphs and database deadlock detection, ThreadSanitizer lock-order reports, livelock vs
-  starvation, unfair mutexes, priority inheritance with PI-futexes), plus all three
-  network-foundations lessons: layers & encapsulation (Ethernet frames, MAC addresses & ARP,
+  starvation, unfair mutexes, priority inheritance with PI-futexes), then the first
+  memory lesson, virtual memory: address spaces, pages & the TLB (a process's mappings and
+  ASLR, four-level page tables, TLB reach and huge pages, `SEGV_MAPERR` vs `SEGV_ACCERR`), plus
+  all three network-foundations lessons: layers & encapsulation (Ethernet frames, MAC addresses & ARP,
   the MTU), IP addressing, subnets & CIDR (subnet math, private ranges, IPv6 and sizing a
   VPC), and routing & NAT (longest-prefix match, TTL & `traceroute`, NAT and connection
   tracking, cloud NAT gateway limits, BGP at a glance) — and all four transport lessons,

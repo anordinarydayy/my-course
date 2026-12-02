@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept 11 — Virtual Memory: Address Spaces, Pages &amp; the TLB (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 3</div>
+<div class="brandtitle">Virtual Memory: Address Spaces, Pages &amp; the TLB</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>Same data, 16&times; slower</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>Why addresses are virtual</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>The layout of a process ▸</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>Pages and page tables ▸</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>The TLB and its reach</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>Protection and faults</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>Build: one address space, seven ways</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">11</span><span>Concept &middot; Core &middot; Phase 3 &middot; OS &amp; Networking</span></div>
+<h1>Virtual Memory: Address Spaces, Pages &amp; the TLB</h1><p class="lede">Every pointer your program holds is a virtual address, and every load and store is translated by hardware before it reaches memory. That translation is what keeps processes apart, lets every one of them use the same layout, and lets a hundred processes share one copy of libc. It also has a cost, and that cost shows up in latency once a working set spans more pages than the translation cache can hold. This chapter maps one process's address space, follows one address through four levels of page tables to a physical frame, measures the TLB, and shows what the permission bits in each entry stop.</p><div class="disclaimer"><strong>Original study chapter &middot; Concept.</strong> Kernel behaviour targets <strong>Linux 7.3.7 stable</strong> and <strong>6.18 LTS</strong> (6.18.66), checked on 2 December 2026 against kernel.org, the kernel documentation (page tables, the x86-64 and arm64 memory layouts, pagemap, transparent huge pages, page-table isolation and the <code>randomize_va_space</code> sysctl) and the man pages (man-pages 6.19); the page-table accounting for huge pages was read in 6.18's <code>mm/huge_memory.c</code>. The lab uses Debian 13 user space (GCC 14.2, glibc 2.41) in Docker Desktop's <code>6.10.14-linuxkit</code> kernel on 8 virtual CPUs of an Apple M1 Pro, so its addresses and page tables are arm64's: 4&nbsp;KiB pages, 48-bit virtual addresses, four levels, the same shape as x86-64's default. Every listing and number comes from one run of the &sect;06 script; translation timings from a virtual machine include the hypervisor's own translation, so they show ratios, not your hardware's numbers. Contains <strong>five original SVG figures, two interactive</strong>. L04 covers processes and <code>fork</code>, L05 context switches and TLB tags, L12 page faults and when huge pages hurt, L13 <code>mmap</code> and copy-on-write, and L14 <code>malloc</code>, RSS and the OOM killer.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>The same data, sixteen times slower</h2>
+<p>A service keeps a hot set of a few megabytes in memory: small records, read at random, millions of times a second. It fits in the CPU's caches with room to spare. After a refactor, each hot record sits next to a large block of cold data, so the same few megabytes are now spread across hundreds of megabytes of heap. Lookups get much slower, though the hot set is the same size and the caches can still hold all of it.</p>
+<p>The lab reproduces the effect in its purest form. It reads 65,536 cache lines, 4&nbsp;MiB of data, in a random order where each address comes from the previous load. Packed together, those lines sit in 1,024 pages, and each read cost a median of 8.3&nbsp;ns. Spread out, one line per page with the same cache-set pattern, they sit in 65,536 pages, and each read cost 133.7&nbsp;ns. Same data, same caches, sixteen times slower. The difference is not the data. It is finding out where the data is.</p>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>Every address a program uses is virtual. The memory-management unit translates it, page by page, through the page tables of the running process, and caches recent translations in the TLB. Separate tables give each process a private address space; shared entries let processes share code; permission bits in each entry enforce read, write and execute. Translation is free while the TLB covers the working set, and costs a walk through memory on every miss once it does not.</strong></p></div>
+<p>The chapter builds that sentence piece by piece: why addresses are virtual at all, what a process's address space looks like, how one address is translated, what the TLB covers, and what the permission bits stop. Page faults and what the kernel does when a page is missing are L12; sharing and copy-on-write are L13.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The idea</div><h2>Why every process gets its own addresses</h2>
+<p>If programs used physical addresses directly, every process would need to know which RAM was free, any bug could overwrite another program or the kernel, and a program could not be loaded at the same place twice. Virtual memory removes all three problems with one indirection. Each process gets an <strong>address space</strong>: a range of virtual addresses, 256&nbsp;TiB on the lab's arm64 machine and about 128&nbsp;TiB for user space on x86-64 with four-level paging. Memory is handed out in fixed-size <strong>pages</strong>, 4&nbsp;KiB here, and each process's <strong>page tables</strong> say which physical <strong>frame</strong> backs each virtual page, if any, and what the process may do with it.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 360" role="img" aria-label="Static figure of two address spaces mapped onto one physical memory, from the lab's fork experiment: the parent and the child both use the virtual address 0xaaaac3bce2a0; before the child writes, both map it to frame 0x2340f5; after the child's write the child maps it to frame 0x201b0f and holds the value 1000 while the parent still maps frame 0x2340f5 holding 41; libc's printf code page maps to the same frame 0x11126c in both; most of each address space maps to nothing">
+<text class="lbl-xs" x="20" y="18">TWO PROCESSES, ONE PHYSICAL MEMORY · §06, experiment 3</text>
+<rect class="node-b" x="20" y="30" width="200" height="250" rx="10"/><text class="lbl" x="34" y="52">parent · pid 1</text><text class="lbl-xs" x="34" y="68">its own page tables</text>
+<rect class="node-b" x="460" y="30" width="200" height="250" rx="10"/><text class="lbl" x="474" y="52">child · pid 7</text><text class="lbl-xs" x="474" y="68">its own page tables</text>
+<rect class="node" x="36" y="88" width="168" height="40" rx="6"/><text class="lbl-xs" x="46" y="104">0xffff…cb40 libc printf</text><text class="lbl-xs" x="46" y="120">r-xp, from libc.so.6</text>
+<rect class="node" x="476" y="88" width="168" height="40" rx="6"/><text class="lbl-xs" x="486" y="104">0xffff…cb40 libc printf</text><text class="lbl-xs" x="486" y="120">r-xp, from libc.so.6</text>
+<rect class="node-g" x="36" y="186" width="168" height="40" rx="6"/><text class="lbl-xs" x="46" y="202">v = 0xaaaac3bce2a0</text><text class="lbl-xs" x="46" y="218">*v = 41</text>
+<rect class="node-a" x="476" y="186" width="168" height="40" rx="6"/><text class="lbl-xs" x="486" y="202">v = 0xaaaac3bce2a0</text><text class="lbl-xs" x="486" y="218">*v = 1000</text>
+<text class="lbl-xs" x="36" y="254">rest: mostly unmapped</text><text class="lbl-xs" x="476" y="254">rest: mostly unmapped</text>
+<rect class="node-v" x="250" y="30" width="180" height="250" rx="10"/><text class="lbl" x="264" y="52">physical frames</text><text class="lbl-xs" x="264" y="68">4 KiB each, in RAM</text>
+<rect class="node" x="266" y="88" width="148" height="40" rx="6"/><text class="lbl-xs" x="276" y="104">frame 0x11126c</text><text class="lbl-xs" x="276" y="120">libc code, shared</text>
+<rect class="node-g" x="266" y="160" width="148" height="34" rx="6"/><text class="lbl-xs" x="276" y="181">frame 0x2340f5 · 41</text>
+<rect class="node-a" x="266" y="208" width="148" height="34" rx="6"/><text class="lbl-xs" x="276" y="229">frame 0x201b0f · 1000</text>
+<path class="flow" d="M206 108 H262" marker-end="url(#arrow)"/><path class="flow" d="M474 108 H418" marker-end="url(#arrow)"/>
+<path class="flow-g" d="M206 204 C232 204 238 178 262 178" marker-end="url(#arrow-g)"/>
+<path class="flow-o" d="M474 206 C450 206 444 226 418 226" marker-end="url(#arrow-o)"/>
+<path class="flow-d" d="M474 196 C440 186 444 176 418 174" marker-end="url(#arrow-s)"/><text class="lbl-xs t-blue" x="436" y="160">before</text><text class="lbl-xs t-blue" x="436" y="172">its write</text>
+<rect x="20" y="292" width="640" height="60" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="312">Same address, different frames: after the child's write, *v is 1000 in one process, 41 in the other.</text>
+<text x="34" y="328">Same frame, different processes: libc's code page is frame 0x11126c in both (and in experiment 4).</text>
+<text x="34" y="344">Frames were read from /proc/self/pagemap, which shows them only with CAP_SYS_ADMIN.</text></g>
+</svg></div><figcaption>FIG. 1 — each process's tables map its own virtual pages onto shared physical memory: private where they point at different frames, shared where they point at the same one.</figcaption></figure>
+<p>Four properties fall out of the indirection, and each one is used every day by the software you run:</p>
+<ul>
+<li><strong>Isolation.</strong> A process can only reach frames its own tables point at, so a wild pointer can crash its own process and nothing else. Threads of one process share one set of tables, which is exactly why they can corrupt each other's data (L08).</li>
+<li><strong>A fixed layout.</strong> Every process can be linked as if it owned the whole address space; the kernel picks frames anywhere in RAM.</li>
+<li><strong>Sharing.</strong> Two tables can point at the same frame: shared library code, shared memory, and pages a parent and child have not yet written after <code>fork</code> (L13).</li>
+<li><strong>Sparseness.</strong> Most of an address space maps to nothing and costs nothing. Mapping a page and giving it a frame are separate steps; the frame usually arrives on first touch, through a page fault (L12).</li>
+</ul>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Two processes log the same pointer value. Do they share that memory?&rdquo; Not necessarily, and usually not: a pointer is meaningful only inside the address space that produced it. In the lab, parent and child both held <code>0xaaaac3bce2a0</code>, and after the child's write that address held 1000 in one process and 41 in the other, in different physical frames. To share memory, both must map the same object (L13), and even then it may appear at different addresses in each.</p></div></section>
+
+<section id="s2"><div class="steptag"><b>02</b> The map</div><h2>The layout of one process ▸</h2>
+<p>An address space is not one block but a list of <strong>mappings</strong>, each a range of pages with its own permissions and its own source: part of a file, or anonymous memory filled with zeros. <code>/proc/PID/maps</code> prints that list, one line per mapping: the address range, the permissions (<code>r</code>, <code>w</code>, <code>x</code>, and <code>p</code> for private or <code>s</code> for shared), the offset into the file, its device and inode, and its path. The lab's program printed where nine kinds of thing live, and the mapping that holds each. Step through it from the bottom up.</p>
+<figure><div class="blueprint stepper" id="fig-layout"><svg viewBox="0 0 680 470" role="img" aria-label="Interactive map of the lab's process, from address 0 up to the kernel's half: the unmapped lowest pages; the program's code, read and execute; its data and bss, read and write; the heap growing up; a vast unmapped gap; the mapping area growing down, holding a 1 MiB malloc block, a second thread's stack and libc; the vDSO; the main stack growing down; then the end of user space at 0x0000ffffffffffff and the kernel's half, translated through a separate table; finally the same three addresses with ASLR on, different in each run, and off, identical">
+<rect id="ly-r10" class="node-v" x="20" y="22" width="190" height="34" rx="6"/><text class="lbl-xs" x="30" y="43">kernel half · own tables</text>
+<rect id="ly-r9" class="node-dash" x="20" y="60" width="190" height="22" rx="6"/><text class="lbl-xs" x="30" y="75">top of user space</text>
+<rect id="ly-r8" class="node-b" x="20" y="86" width="190" height="30" rx="6"/><text class="lbl-xs" x="30" y="105">[stack] main thread ↓</text>
+<rect id="ly-r7" class="node-o" x="20" y="122" width="190" height="22" rx="6"/><text class="lbl-xs" x="30" y="137">[vdso]</text>
+<rect id="ly-r6" class="node-a" x="20" y="148" width="190" height="26" rx="6"/><text class="lbl-xs" x="30" y="165">libc.so.6</text>
+<rect id="ly-r5" class="node-b" x="20" y="178" width="190" height="22" rx="6"/><text class="lbl-xs" x="30" y="193">second thread's stack</text>
+<rect id="ly-r4" class="node-g" x="20" y="204" width="190" height="22" rx="6"/><text class="lbl-xs" x="30" y="219">malloc(1 MiB) mapping</text>
+<rect id="ly-r3" class="node-dash" x="20" y="230" width="190" height="92" rx="6"/><text class="lbl-xs" x="30" y="272">unmapped: 85 TiB</text><text class="lbl-xs" x="30" y="286">mappings grow down ↓</text><text class="lbl-xs" x="30" y="308">heap grows up ↑</text>
+<rect id="ly-r2" class="node-g" x="20" y="326" width="190" height="24" rx="6"/><text class="lbl-xs" x="30" y="342">[heap]</text>
+<rect id="ly-r1" class="node-b" x="20" y="354" width="190" height="24" rx="6"/><text class="lbl-xs" x="30" y="370">vm .data .bss · rw-p</text>
+<rect id="ly-r0" class="node-a" x="20" y="382" width="190" height="24" rx="6"/><text class="lbl-xs" x="30" y="398">vm code · r-xp</text>
+<rect id="ly-rz" class="node-dash" x="20" y="410" width="190" height="22" rx="6"/><text class="lbl-xs" x="30" y="425">address 0, lowest pages</text>
+<text class="lbl-xs" x="20" y="452">not to scale · high on top</text>
+<path id="ly-ptr" d="M214 0 l12 -7 v14 z" fill="#B0532F" transform="translate(0,421)"/>
+<rect x="236" y="22" width="424" height="438" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="ly-t" class="lbl" x="252" y="48"></text>
+<text id="ly-1" class="lbl-sm" x="252" y="76"></text>
+<text id="ly-2" class="lbl-sm" x="252" y="98"></text>
+<text id="ly-3" class="lbl-sm" x="252" y="120"></text>
+<text id="ly-4" class="lbl-sm" x="252" y="142"></text>
+<text class="lbl-xs" x="252" y="182">FROM THE LAB</text>
+<text id="ly-l1" class="wire-mono t-blue" x="252" y="206"></text>
+<text id="ly-l2" class="wire-mono t-blue" x="252" y="228"></text>
+<text id="ly-l3" class="wire-mono t-blue" x="252" y="250"></text>
+<text id="ly-l4" class="wire-mono t-blue" x="252" y="272"></text>
+<text id="ly-n1" class="lbl-xs" x="252" y="314"></text>
+<text id="ly-n2" class="lbl-xs" x="252" y="332"></text>
+<text id="ly-n3" class="lbl-xs" x="252" y="350"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 2 — interactive: about twenty mappings in a space of 256 TiB; the program and heap at the bottom, libraries and stacks near the top, and the kernel's half out of reach.</figcaption></figure>
+<p>The whole process used 21 mappings. Its <code>VmSize</code>, the total size of every mapping, was 11,564&nbsp;kB; its <code>VmRSS</code>, the memory actually backed by frames right now, was 932&nbsp;kB. That gap is the sparseness of FIG.&nbsp;1 in numbers, and it is why the virtual size of a process tells you almost nothing about its memory use (L14).</p>
+<div class="tradeoff"><table><thead><tr><th>Region</th><th>Comes from</th><th>Lab line from <code>/proc/self/maps</code></th><th>Grows</th></tr></thead><tbody>
+<tr><td>Code and constants</td><td>The executable, mapped from its file</td><td><code>r-xp /lab/vm</code></td><td>Fixed</td></tr>
+<tr><td><code>.data</code>, <code>.bss</code></td><td>The file's initialised data; zeros for <code>.bss</code>; a small <code>r--p</code> part is made read-only once the loader has relocated it</td><td><code>rw-p /lab/vm</code></td><td>Fixed</td></tr>
+<tr><td>Heap</td><td><code>brk</code>: small <code>malloc</code> requests</td><td><code>rw-p [heap]</code></td><td>Up</td></tr>
+<tr><td>Anonymous mappings</td><td><code>mmap</code>: <code>malloc</code> above 128&nbsp;KiB by default, thread stacks</td><td><code>rw-p</code> with no path</td><td>Placed downward from below the stack</td></tr>
+<tr><td>Shared libraries</td><td>The dynamic loader maps each <code>.so</code></td><td><code>r-xp /usr/lib/aarch64-linux-gnu/libc.so.6</code></td><td>Fixed per library</td></tr>
+<tr><td>vDSO</td><td>The kernel: code for fast <code>clock_gettime</code> and friends (L01)</td><td><code>r-xp [vdso]</code></td><td>Fixed</td></tr>
+<tr><td>Main stack</td><td>Created by <code>execve</code></td><td><code>rw-p [stack]</code></td><td>Down, up to its limit</td></tr>
+</tbody></table></div>
+<p><strong>Address-space layout randomisation</strong> (ASLR) moves each region's base on every run, so an attacker who finds a memory bug cannot rely on knowing where code or data lives. With <code>randomize_va_space</code> at 2, Linux randomises the stack, the mapping area, the vDSO and the heap; a position-independent executable, Debian's default, is moved as well. The lab's two runs put the code at <code>0xaaaaba101300</code> and <code>0xaaaabf961300</code>; with randomisation turned off for the process (<code>setarch -R</code>), both runs used <code>0xaaaaaaaa1300</code> exactly. Only the order of the regions is fixed.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Where does a thread's stack live, and what happens when it overflows?&rdquo; The main thread's stack is the <code>[stack]</code> mapping that grows down; every other thread's stack is an ordinary anonymous mapping that the thread library allocates, with a guard page below it that is mapped with no permissions. Running off the end touches the guard page, the access faults, and the process gets <code>SIGSEGV</code> instead of silently overwriting the neighbouring mapping. Deep recursion and large arrays on the stack are the usual causes.</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> Translation</div><h2>Pages, page tables, and one address walked ▸</h2>
+<p>A flat table with one entry per virtual page would be simple and absurdly large: a 48-bit address space has 2<sup>36</sup> pages of 4&nbsp;KiB, so at 8 bytes per entry the table alone would need 512&nbsp;GiB, per process. Page tables are therefore a tree. Each table is one 4&nbsp;KiB page holding 512 eight-byte entries, so each level consumes 9 bits of the address, and a branch of the tree is created only where something is mapped. Four levels of 9 bits plus a 12-bit offset within the page make 48 bits. Linux calls the levels PGD, PUD, PMD and PTE (a fifth, the P4D, is folded away unless the machine uses five-level paging). Step through the lab's heap address.</p>
+<figure><div class="blueprint stepper" id="fig-walk"><svg viewBox="0 0 680 470" role="img" aria-label="Interactive page walk of the lab's heap address 0xaaaaf47662a0: the address splits into four nine-bit indices, 341, 171, 419 and 358, and a twelve-bit offset 0x2a0; the table base register points at the process's PGD; entry 341 points at a PUD table, entry 171 at a PMD table, entry 419 at a page table, and entry 358 gives frame 0x20182e; adding the offset gives physical address 0x20182e2a0; the TLB then caches the translation so the next access to that page needs no walk; with a 2 MiB page the walk ends at the PMD; inside a virtual machine every table read is itself translated by the hypervisor">
+<text class="lbl-xs" x="20" y="18">THE LAB'S HEAP ADDRESS · 0xaaaaf47662a0 · §06, experiment 4</text>
+<rect id="pw-b0" class="node" x="20" y="28" width="120" height="44" rx="6"/><text class="lbl-xs" x="30" y="44">bits 47–39</text><text class="lbl" x="30" y="63">PGD 341</text>
+<rect id="pw-b1" class="node" x="146" y="28" width="120" height="44" rx="6"/><text class="lbl-xs" x="156" y="44">bits 38–30</text><text class="lbl" x="156" y="63">PUD 171</text>
+<rect id="pw-b2" class="node" x="272" y="28" width="120" height="44" rx="6"/><text class="lbl-xs" x="282" y="44">bits 29–21</text><text class="lbl" x="282" y="63">PMD 419</text>
+<rect id="pw-b3" class="node" x="398" y="28" width="120" height="44" rx="6"/><text class="lbl-xs" x="408" y="44">bits 20–12</text><text class="lbl" x="408" y="63">PTE 358</text>
+<rect id="pw-b4" class="node" x="524" y="28" width="136" height="44" rx="6"/><text class="lbl-xs" x="534" y="44">bits 11–0</text><text class="lbl" x="534" y="63">offset 0x2a0</text>
+<g id="pw-reg"><text class="lbl-xs" x="20" y="98">table base register</text><text class="lbl-xs" x="20" y="110">TTBR0 (arm64) · CR3 (x86-64)</text></g>
+<path id="pw-a0" class="flow" d="M60 116 V136" marker-end="url(#arrow)"/>
+<g id="pw-t0"><rect class="node-b" x="20" y="140" width="120" height="110" rx="6"/><text class="lbl-xs" x="30" y="158">PGD · 512 entries</text></g>
+<g id="pw-t1"><rect class="node-b" x="168" y="140" width="120" height="110" rx="6"/><text class="lbl-xs" x="178" y="158">PUD · 512 entries</text></g>
+<g id="pw-t2"><rect class="node-b" x="316" y="140" width="120" height="110" rx="6"/><text class="lbl-xs" x="326" y="158">PMD · 512 entries</text></g>
+<g id="pw-t3"><rect class="node-b" x="464" y="140" width="120" height="110" rx="6"/><text class="lbl-xs" x="474" y="158">PTE · 512 entries</text></g>
+<g id="pw-e0"><rect x="30" y="200" width="100" height="18" rx="3" fill="#F6E7DE" stroke="#B0532F"/><text class="lbl-xs" x="36" y="213">[341] → PUD</text></g>
+<g id="pw-e1"><rect x="178" y="186" width="100" height="18" rx="3" fill="#F6E7DE" stroke="#B0532F"/><text class="lbl-xs" x="184" y="199">[171] → PMD</text></g>
+<g id="pw-e2"><rect x="326" y="214" width="100" height="18" rx="3" fill="#F6E7DE" stroke="#B0532F"/><text id="pw-e2t" class="lbl-xs" x="332" y="227">[419] → table</text></g>
+<g id="pw-e3"><rect x="474" y="208" width="100" height="18" rx="3" fill="#F6E7DE" stroke="#B0532F"/><text class="lbl-xs" x="480" y="221">[358] → 0x20182e</text></g>
+<path id="pw-a1" class="flow-r" d="M130 209 C150 209 150 196 174 195" marker-end="url(#arrow-r)"/>
+<path id="pw-a2" class="flow-r" d="M278 195 C300 195 300 222 322 223" marker-end="url(#arrow-r)"/>
+<path id="pw-a3" class="flow-r" d="M426 223 C448 223 448 217 470 217" marker-end="url(#arrow-r)"/>
+<path id="pw-a4" class="flow-r" d="M574 222 C612 232 618 258 606 276" marker-end="url(#arrow-r)"/>
+<path id="pw-hp" class="flow-g" d="M426 230 C446 262 450 296 466 300" marker-end="url(#arrow-g)"/>
+<g id="pw-f"><rect class="node-g" x="470" y="280" width="190" height="44" rx="6"/><text id="pw-f1" class="lbl-xs" x="480" y="297">frame 0x20182e + 0x2a0</text><text id="pw-f2" class="lbl" x="480" y="316">phys 0x20182e2a0</text></g>
+<g id="pw-tlb"><rect class="node-o" x="20" y="280" width="300" height="44" rx="6"/><text class="lbl-xs" x="30" y="297">TLB: virtual page 0xaaaaf4766</text><text class="lbl" x="30" y="316">→ frame 0x20182e · rw · user</text></g>
+<rect x="20" y="336" width="640" height="124" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="pw-t" class="lbl" x="36" y="360"></text>
+<text id="pw-1" class="lbl-sm" x="36" y="384"></text>
+<text id="pw-2" class="lbl-sm" x="36" y="404"></text>
+<text id="pw-3" class="lbl-sm" x="36" y="424"></text>
+<text id="pw-lab" class="wire-mono t-blue" x="36" y="448"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 3 — interactive: four table reads turn a virtual page number into a frame; the TLB remembers the answer so the next access to that page skips them.</figcaption></figure>
+<p>The tree is cheap while a process is small and grows with what it touches. The lab mapped 1&nbsp;GiB and wrote one byte in every 4&nbsp;KiB page: the process's page tables (<code>VmPTE</code> in <code>/proc/PID/status</code>) grew by 2,052&nbsp;kB, almost exactly 262,144 entries of 8 bytes plus the tables above them, about 0.2% of the memory they describe. A process that touches 64&nbsp;GiB carries about 128&nbsp;MiB of page tables, and <code>fork</code> copies them (L04), which is why forking a large in-memory database for a snapshot can stall it. One surprise from the lab: backing the same gigabyte with 2&nbsp;MiB pages, which ends each walk one level early, did not shrink <code>VmPTE</code>. For transparent huge pages on anonymous memory, the kind the lab used, Linux keeps a spare page table in reserve for every 2&nbsp;MiB page, so that splitting it back into 4&nbsp;KiB pages later can never fail for lack of memory; <code>mm/huge_memory.c</code> deposits it and counts it. There, huge pages buy fewer TLB entries and shorter walks, not smaller tables.</p>
+<div class="callout"><span class="k">Bigger address spaces</span><p>Four levels cover 48 bits, 256&nbsp;TiB. x86-64 splits that range in half between user space and the kernel; arm64 gives each a 48-bit range of its own, with its own table base register (TTBR0 for user space, TTBR1 for the kernel). x86-64's five-level paging adds the P4D level and 57-bit addresses: 128&nbsp;PiB of virtual space, about 64&nbsp;PiB of it for user space, at the cost of one more read per walk. arm64 can use 52 bits with 64&nbsp;KiB pages on CPUs that support it. On both, the larger space is opt-in for programs: the kernel returns addresses above the old 47-bit or 48-bit line only to an <code>mmap</code> call whose hint address is above it, because some just-in-time compilers keep tags in a pointer's upper bits. For services, the practical limit is never the address space; it is RAM, and the cost of translating addresses spread across it.</p></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Why are page tables multi-level?&rdquo; Because address spaces are sparse: a flat table would need an entry for every possible page, 512&nbsp;GiB of entries for 48 bits, while a tree allocates a 4&nbsp;KiB table only for regions that are used. The price is that a translation takes several dependent memory reads, one per level, which is tolerable only because the TLB caches the result. The natural follow-up is &ldquo;so what does a TLB miss cost?&rdquo;, which is the next section.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> Making it fast</div><h2>The TLB, its reach, and huge pages</h2>
+<p>If every load needed four extra memory reads, programs would run several times slower. The <strong>translation lookaside buffer</strong> prevents that. It is a small cache inside each core that maps recently used virtual page numbers to frames, together with their permissions; a hit costs nothing visible, and a miss triggers a <strong>page walk</strong> in hardware, helped by caches of the upper table levels. What matters for a working set is the TLB's <strong>reach</strong>: the number of entries multiplied by the page size. As an illustration, a second-level TLB with 2,048 entries reaches 8&nbsp;MiB with 4&nbsp;KiB pages and 4&nbsp;GiB with 2&nbsp;MiB pages. Data that is spread over more pages than that pays for walks, however well it fits in the data caches.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 360" role="img" aria-label="Static chart of the lab's TLB experiment, median nanoseconds per dependent load on a log scale against the number of cache lines read, 16 to 65,536: packed lines stay between 1.0 and 8.3 ns; the same lines spread one per 4 KiB page rise from 1.1 ns at 16 and 64 pages to 3.4 at 256, 8.0 at 1,024, 32.2 at 4,096, 47.2 at 16,384 and 133.7 ns at 65,536 pages; spread over 2 MiB pages they cost 6.9, 8.0, 23.5 and 102.3 ns from 1,024 lines up">
+<text class="lbl-xs" x="20" y="18">NS PER DEPENDENT LOAD, MEDIAN OF 5 · same cache lines, different page counts · §06, experiment 6</text>
+<g stroke="#E3DBCB"><line x1="80" y1="260" x2="640" y2="260"/><line x1="80" y1="164" x2="640" y2="164"/><line x1="80" y1="69" x2="640" y2="69"/></g>
+<g class="lbl-xs" text-anchor="end"><text x="72" y="264">1 ns</text><text x="72" y="168">10 ns</text><text x="72" y="73">100 ns</text></g>
+<g class="lbl-xs" text-anchor="middle"><text x="80" y="280">16</text><text x="173" y="280">64</text><text x="267" y="280">256</text><text x="360" y="280">1,024</text><text x="453" y="280">4,096</text><text x="547" y="280">16,384</text><text x="640" y="280">65,536</text></g>
+<text class="lbl-xs" x="360" y="298" text-anchor="middle">cache lines read (64 B each): 1 KiB to 4 MiB of data; spread = one line per page</text>
+<polyline points="80,260 173,260 267,260 360,260 453,184 547,183 640,172" fill="none" stroke="#4A7BA6" stroke-width="2.5"/>
+<polyline points="80,256 173,256 267,209 360,174 453,116 547,100 640,57" fill="none" stroke="#B0532F" stroke-width="2.5"/>
+<polyline points="360,180 453,174 547,129 640,68" fill="none" stroke="#69B34C" stroke-width="2.5" stroke-dasharray="6 3"/>
+<g fill="#4A7BA6"><circle cx="80" cy="260" r="3.5"/><circle cx="173" cy="260" r="3.5"/><circle cx="267" cy="260" r="3.5"/><circle cx="360" cy="260" r="3.5"/><circle cx="453" cy="184" r="3.5"/><circle cx="547" cy="183" r="3.5"/><circle cx="640" cy="172" r="3.5"/></g>
+<g fill="#B0532F"><circle cx="80" cy="256" r="3.5"/><circle cx="173" cy="256" r="3.5"/><circle cx="267" cy="209" r="3.5"/><circle cx="360" cy="174" r="3.5"/><circle cx="453" cy="116" r="3.5"/><circle cx="547" cy="100" r="3.5"/><circle cx="640" cy="57" r="3.5"/></g>
+<g fill="#69B34C"><circle cx="360" cy="180" r="3.5"/><circle cx="453" cy="174" r="3.5"/><circle cx="547" cy="129" r="3.5"/><circle cx="640" cy="68" r="3.5"/></g>
+<g class="lbl-xs"><text x="610" y="48" class="t-rust">133.7</text><text x="647" y="84" class="t-green">102.3</text><text x="626" y="196" class="t-blue">8.3</text><text x="425" y="108" class="t-rust">32.2</text><text x="458" y="200" class="t-blue">6.2</text><text x="428" y="168" class="t-green">8.0</text></g>
+<rect x="20" y="308" width="640" height="44" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><rect x="34" y="318" width="14" height="4" fill="#4A7BA6"/><text x="54" y="323">packed: 64 lines per page</text><rect x="230" y="318" width="14" height="4" fill="#B0532F"/><text x="250" y="323">spread over 4 KiB pages</text><rect x="436" y="318" width="14" height="4" fill="#69B34C"/><text x="456" y="323">spread over 2 MiB pages</text>
+<text x="34" y="342">Regions under 2 MiB cannot use a huge page, so the green line starts at 1,024 lines (4 MiB spanned).</text></g>
+</svg></div><figcaption>FIG. 4 — the data never changes size between the red and blue lines; only the number of pages it touches does, and with it the number of translations.</figcaption></figure>
+<p>Reading the chart from left to right: up to 64 pages, spreading costs nothing, consistent with every translation staying in the first-level TLB. At 256 pages it costs about 2&nbsp;ns more per load, the size of a miss that a larger second-level TLB still catches; at 4,096 pages, 32&nbsp;ns instead of 6; at 65,536 pages, 134&nbsp;ns instead of 8, a walk on nearly every load. With 2&nbsp;MiB pages the same 4,096 lines sit in eight pages, and the cost falls back to 8.0&nbsp;ns, almost the packed figure. At 65,536 lines, 128 huge pages helped much less (102.3&nbsp;ns), and that cell varied from 83 to 151&nbsp;ns between runs. The likely reason is the virtual machine: every guest address is translated a second time by the hypervisor's own tables, and a cached translation can cover no more than the smaller of the two page sizes, so a guest's huge page only partly helps if the host backs it with small pages. The host's page sizes cannot be seen from inside the guest, so this is an inference, not a measurement; expect a bigger gain on bare metal, and measure it there before relying on it.</p>
+<div class="vs"><div class="col"><h4>Shrink the number of pages</h4><ul><li>Keep hot data together: arrays and arenas instead of one allocation per object.</li><li>Huge pages for large, long-lived heaps: transparent huge pages, or a reserved <code>hugetlbfs</code> pool; databases and JVMs expose options for both.</li><li>Lab: 4,096 spread lines, 32.2&nbsp;ns with 4&nbsp;KiB pages, 8.0&nbsp;ns with 2&nbsp;MiB pages.</li></ul></div><div class="col"><h4>What it costs elsewhere</h4><ul><li>Huge pages can waste memory: one byte touched in an empty 2&nbsp;MiB region may get a whole 2&nbsp;MiB page.</li><li>They need 2&nbsp;MiB of contiguous physical memory; the kernel may stall to find it, and its background thread, <code>khugepaged</code>, spends CPU merging small pages into huge ones (L12).</li><li>Every context switch to another process brings a different set of translations; tags (PCID on x86-64, ASIDs on arm64) avoid flushing the TLB, but the new process still starts cold (L05).</li></ul></div></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Why are thread switches cheaper than process switches?&rdquo; Threads share one address space, so switching between them keeps the page tables and the TLB contents; switching processes loads another table base, and even with PCID or ASID tags the incoming process finds few of its translations cached. On x86-64 kernels that isolate their page tables from user space as a defence against the Meltdown attack, every system call and interrupt also switches tables, which PCID makes affordable. L05 measured the switch itself; this chapter's FIG.&nbsp;4 shows what a cold TLB costs afterwards.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> Protection</div><h2>Permission bits, and what a bad access gets</h2>
+<p>Each entry carries rules as well as a frame: whether the page is present at all, whether it may be written, whether user-mode code may touch it, and whether instructions may be fetched from it. The hardware checks them on every access, using the copy cached in the TLB, and when a check fails it raises a <strong>page fault</strong>, an exception the kernel handles. Most page faults are legitimate and invisible: the page is mapped but has no frame yet, or it is shared copy-on-write, and the kernel fixes the entry and resumes the instruction (L12). When the access is not allowed by any mapping, the kernel sends the thread <code>SIGSEGV</code>, the segmentation fault.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 330" role="img" aria-label="Static figure: a page-table entry holds a frame number and permission bits, present, writable, user, no-execute, accessed and dirty, with architecture-specific names; below, the lab's five accesses: reading address 0 got SIGSEGV with SEGV_MAPERR because nothing is mapped there; writing to the program's own code got SEGV_ACCERR because the mapping is read and execute only; reading a kernel-half address got SEGV_MAPERR; reading a read-only page worked; writing it got SEGV_ACCERR">
+<text class="lbl-xs" x="20" y="18">ONE PAGE-TABLE ENTRY · 64 bits · the frame, and the rules for using it</text>
+<rect class="node-g" x="20" y="28" width="300" height="40" rx="5"/><text class="lbl" x="34" y="53">frame number (physical page)</text>
+<rect class="node-b" x="324" y="28" width="56" height="40" rx="5"/><text class="lbl-xs" x="334" y="52">present</text>
+<rect class="node-a" x="384" y="28" width="62" height="40" rx="5"/><text class="lbl-xs" x="392" y="52">writable</text>
+<rect class="node-v" x="450" y="28" width="46" height="40" rx="5"/><text class="lbl-xs" x="460" y="52">user</text>
+<rect class="node-r" x="500" y="28" width="58" height="40" rx="5"/><text class="lbl-xs" x="508" y="52">no-exec</text>
+<rect class="node" x="562" y="28" width="98" height="40" rx="5"/><text class="lbl-xs" x="570" y="46">accessed,</text><text class="lbl-xs" x="570" y="60">dirty</text>
+<text class="lbl-xs" x="20" y="86">x86-64 names them P, R/W, U/S, NX, A, D; arm64 valid, AP, UXN/PXN, AF, DBM.</text>
+<text class="lbl-xs" x="20" y="116">FIVE ACCESSES FROM THE LAB · §06, experiment 7</text>
+<g class="lbl-xs">
+<rect class="node-r" x="20" y="126" width="640" height="30" rx="5"/><text x="32" y="145">read address 0 (a NULL pointer)</text><text x="300" y="145">no mapping at all</text><text x="522" y="145" class="t-rust">SIGSEGV · SEGV_MAPERR</text>
+<rect class="node-r" x="20" y="160" width="640" height="30" rx="5"/><text x="32" y="179">write to the program's own code</text><text x="300" y="179">mapped r-x: writable bit clear</text><text x="522" y="179" class="t-rust">SIGSEGV · SEGV_ACCERR</text>
+<rect class="node-r" x="20" y="194" width="640" height="30" rx="5"/><text x="32" y="213">read 0xffff800008000000</text><text x="300" y="213">kernel half: no user mapping</text><text x="522" y="213" class="t-rust">SIGSEGV · SEGV_MAPERR</text>
+<rect class="node-g" x="20" y="228" width="640" height="30" rx="5"/><text x="32" y="247">read a PROT_READ page</text><text x="300" y="247">mapped r--: reading allowed</text><text x="522" y="247" class="t-green">works</text>
+<rect class="node-r" x="20" y="262" width="640" height="30" rx="5"/><text x="32" y="281">write the same page</text><text x="300" y="281">mapped r--: writable bit clear</text><text x="522" y="281" class="t-rust">SIGSEGV · SEGV_ACCERR</text>
+</g>
+<text class="lbl-xs" x="20" y="316">MAPERR: no mapping covers the address. ACCERR: a mapping does, but forbids this kind of access.</text>
+</svg></div><figcaption>FIG. 5 — the same bits that make translation possible enforce isolation: no entry, no access; wrong permission, no access.</figcaption></figure>
+<p>The <code>si_code</code> that comes with the signal tells two failures apart. <code>SEGV_MAPERR</code> means no mapping covers the address: a NULL pointer, a pointer into memory that has since been unmapped, a kernel address. <code>SEGV_ACCERR</code> means a mapping exists but forbids the access: writing to code or to a string constant, executing data, or touching the no-permission guard page below a thread's stack. Ordinary processes may not map the lowest part of the address space at all (the <code>vm.mmap_min_addr</code> sysctl, 32,768 bytes on the lab's kernel), so a NULL pointer with a small offset faults too, instead of reading something an attacker placed there. Data, heap and stacks are mapped without execute permission, so bytes written into them cannot simply be run; a just-in-time compiler asks for executable memory explicitly with <code>mmap</code> or <code>mprotect</code>, and hardened systems refuse memory that is writable and executable at once.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;What is the difference between a page fault and a segmentation fault?&rdquo; A page fault is the hardware exception raised whenever a translation or a permission check fails; the kernel handles millions of them as a matter of course, by allocating a frame, reading a page in, or copying a shared page. A segmentation fault is the outcome when the kernel finds that no mapping allows the access, and it sends <code>SIGSEGV</code>. Every segfault starts as a page fault; very few page faults end as segfaults. L12 counts both kinds of legitimate fault.</p></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> Build</div><h2>One address space, looked at seven ways</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Docker · Debian 13 · GCC 14.2 · glibc 2.41 · 4 KiB pages</span></div><div class="wbody">
+<div class="wname">One C program, seven experiments</div><p class="wprompt"><code>vm.c</code> prints where each kind of memory lives with its line from <code>/proc/self/maps</code>; forks and compares the physical frames behind one heap address in parent and child, read from <code>/proc/self/pagemap</code>; splits addresses into their four table indices; measures the page-table memory for 1&nbsp;GiB with 4&nbsp;KiB and 2&nbsp;MiB pages; runs a pointer chase over the same cache lines packed into few pages or spread over many; and makes five accesses that the permission bits allow or forbid. <code>l11-lab.sh</code> runs it in a container with <code>CAP_SYS_ADMIN</code>, which <code>pagemap</code> requires before it shows frame numbers, and once without the default seccomp profile, which otherwise blocks <code>setarch -R</code>.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running: which regions sit near the bottom of the address space and which near the top; whether parent and child see the same frame before and after the child's write; how much page-table memory 1&nbsp;GiB needs; and how much slower the spread chase is at 65,536 lines.</p></div><div class="ws"><span class="wsk">2 · Run</span><p>Put the three files in one folder and run <code>sh l11-lab.sh</code>. Experiment 6 takes about a minute; the others a few seconds each.</p></div><div class="ws"><span class="wsk">3 · Read the evidence</span><p>For each experiment, say which part of the translation it shows: the mapping list, the page-table tree, the frames, the TLB, or the permission bits.</p></div></div>
+<p class="codetag">c · vm.c</p>
+<pre class="code"><code>/* vm.c: one process's virtual address space, looked at six ways.
+   ./vm layout   where code, globals, heap, mappings, libraries and stacks live, with their /proc/self/maps lines
+   ./vm fork     the same heap address in a parent and a child, and the physical frames behind it
+   ./vm walk     how one address splits into four page-table indices and an offset (4 KiB pages, 48-bit)
+   ./vm pte      the memory the page tables themselves use for 1 GiB, with 4 KiB pages and with 2 MiB pages
+   ./vm tlb      a pointer chase over the same cache lines, packed into few pages or spread over many
+   ./vm fault    five accesses, four of them forbidden, and what the kernel says about each
+   Physical frame numbers come from /proc/self/pagemap and read as 0 without CAP_SYS_ADMIN. */
+#define _GNU_SOURCE
+#include &lt;fcntl.h&gt;
+#include &lt;pthread.h&gt;
+#include &lt;setjmp.h&gt;
+#include &lt;signal.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/auxv.h&gt;
+#include &lt;sys/mman.h&gt;
+#include &lt;sys/wait.h&gt;
+#include &lt;time.h&gt;
+#include &lt;unistd.h&gt;
+
+int main(int argc, char **argv);
+
+#define PAGE 4096UL
+#define HUGE (2UL &lt;&lt; 20)
+
+long initialised = 41;          /* .data */
+long zeroed;                    /* .bss  */
+
+static uint64_t frame_of(void *va) {                 /* physical frame number from /proc/self/pagemap */
+    int fd = open("/proc/self/pagemap", O_RDONLY); uint64_t e = 0;
+    if (fd &gt;= 0) { if (pread(fd, &amp;e, 8, (off_t)((uintptr_t)va / PAGE) * 8) != 8) e = 0; close(fd); }
+    return (e &gt;&gt; 63) ? (e &amp; ((1ULL &lt;&lt; 55) - 1)) : 0;   /* bit 63: present; bits 0-54: frame */
+}
+
+static void map_line(void *va, char *out, size_t n) {   /* the /proc/self/maps line that contains va */
+    FILE *f = fopen("/proc/self/maps", "r"); char line[512]; snprintf(out, n, "?");
+    while (f &amp;&amp; fgets(line, sizeof line, f)) {
+        uintptr_t lo, hi; char perms[8], path[256] = "";
+        if (sscanf(line, "%lx-%lx %7s %*s %*s %*s %255[^\n]", &amp;lo, &amp;hi, perms, path) &lt; 3) continue;
+        if ((uintptr_t)va &gt;= lo &amp;&amp; (uintptr_t)va &lt; hi) {
+            char *p = path; while (*p == ' ') p++;
+            snprintf(out, n, "%s %s", perms, *p ? p : "(anonymous)"); break;
+        }
+    }
+    if (f) fclose(f);
+}
+
+static long status_kb(const char *key) {               /* a "Key:   123 kB" line from /proc/self/status or smaps_rollup */
+    const char *files[] = { "/proc/self/status", "/proc/self/smaps_rollup" };
+    char line[256]; size_t k = strlen(key);
+    for (int i = 0; i &lt; 2; i++) {
+        FILE *f = fopen(files[i], "r");
+        while (f &amp;&amp; fgets(line, sizeof line, f)) if (!strncmp(line, key, k) &amp;&amp; line[k] == ':') { fclose(f); return atol(line + k + 1); }
+        if (f) fclose(f);
+    }
+    return -1;
+}
+
+static int count_maps(void) {
+    FILE *f = fopen("/proc/self/maps", "r"); int c = 0, ch;
+    while (f &amp;&amp; (ch = fgetc(f)) != EOF) c += ch == '\n';
+    if (f) fclose(f);
+    return c;
+}
+
+static uintptr_t thread_stack_addr;
+static pthread_barrier_t seen, printed;
+static void *thread_fn(void *arg) {                   /* stays alive, on its own stack, until main has printed */
+    int on_its_stack = 0; thread_stack_addr = (uintptr_t)&amp;on_its_stack; (void)arg;
+    pthread_barrier_wait(&amp;seen); pthread_barrier_wait(&amp;printed); return NULL;
+}
+
+struct item { const char *what; void *va; };
+static int by_addr(const void *a, const void *b) { uintptr_t x = (uintptr_t)((const struct item *)a)-&gt;va, y = (uintptr_t)((const struct item *)b)-&gt;va; return x &lt; y ? -1 : x &gt; y; }
+
+static void layout(void) {
+    int local = 0; pthread_t t;
+    pthread_barrier_init(&amp;seen, NULL, 2); pthread_barrier_init(&amp;printed, NULL, 2);
+    pthread_create(&amp;t, NULL, thread_fn, NULL); pthread_barrier_wait(&amp;seen);
+    char *small = malloc(64), *large = malloc(1 &lt;&lt; 20);
+    struct item it[] = {
+        { "code: main()", (void *)main }, { "global, initialised (.data)", &amp;initialised }, { "global, zeroed (.bss)", &amp;zeroed },
+        { "malloc(64): the heap", small }, { "malloc(1 MiB): its own mapping", large }, { "libc code: printf()", (void *)printf },
+        { "a second thread's stack", (void *)thread_stack_addr }, { "main thread's stack", &amp;local },
+        { "vDSO (kernel-provided code)", (void *)getauxval(AT_SYSINFO_EHDR) },
+    };
+    int n = sizeof it / sizeof it[0];
+    qsort(it, n, sizeof it[0], by_addr);
+    for (int i = 0; i &lt; n; i++) { char m[300]; map_line(it[i].va, m, sizeof m); printf("  %#14lx  %-31s %s\n", (unsigned long)(uintptr_t)it[i].va, it[i].what, m); }
+    printf("  mappings: %d lines in /proc/self/maps · VmSize %ld kB · VmRSS %ld kB\n", count_maps(), status_kb("VmSize"), status_kb("VmRSS"));
+    pthread_barrier_wait(&amp;printed); pthread_join(t, NULL);
+}
+
+static void forked(void) {
+    long *v = malloc(sizeof *v); *v = 41;                 /* a heap value, written before the fork */
+    printf("  before fork  pid %-5d v = %p  *v = %-4ld frame %#lx\n", getpid(), (void *)v, *v, (unsigned long)frame_of(v));
+    fflush(stdout);                                       /* or the child inherits this line in its buffer */
+    pid_t pid = fork();
+    if (pid == 0) {
+        printf("  child        pid %-5d v = %p  *v = %-4ld frame %#lx  shared, not written yet\n", getpid(), (void *)v, *v, (unsigned long)frame_of(v));
+        *v = 1000;
+        printf("  child        pid %-5d v = %p  *v = %-4ld frame %#lx  after the child's write\n", getpid(), (void *)v, *v, (unsigned long)frame_of(v));
+        printf("  child        libc's printf() code page: frame %#lx\n", (unsigned long)frame_of((void *)printf));
+        fflush(stdout); _exit(0);
+    }
+    waitpid(pid, NULL, 0);
+    printf("  parent       pid %-5d v = %p  *v = %-4ld frame %#lx  untouched by the child's write\n", getpid(), (void *)v, *v, (unsigned long)frame_of(v));
+    printf("  parent       libc's printf() code page: frame %#lx\n", (unsigned long)frame_of((void *)printf));
+}
+
+static void walk_one(const char *what, void *p) {
+    uintptr_t va = (uintptr_t)p;
+    printf("  %-24s %#14lx = PGD %3lu | PUD %3lu | PMD %3lu | PTE %3lu | offset %#05lx   frame %#lx\n", what, (unsigned long)va,
+           (unsigned long)((va &gt;&gt; 39) &amp; 511), (unsigned long)((va &gt;&gt; 30) &amp; 511), (unsigned long)((va &gt;&gt; 21) &amp; 511),
+           (unsigned long)((va &gt;&gt; 12) &amp; 511), (unsigned long)(va &amp; 4095), (unsigned long)frame_of(p));
+}
+static void walk(void) {
+    int local = 0; long *h = malloc(64); *h = 1;
+    walk_one("global (.data)", &amp;initialised); walk_one("malloc(64) (heap)", h);
+    walk_one("libc code: printf()", (void *)printf); walk_one("main thread's stack", &amp;local);
+}
+
+static char *aligned_region(size_t bytes, int huge) {   /* 2 MiB-aligned anonymous memory, 4 KiB or 2 MiB pages */
+    char *raw = mmap(NULL, bytes + HUGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (raw == MAP_FAILED) { perror("mmap"); exit(1); }
+    char *p = (char *)(((uintptr_t)raw + HUGE - 1) &amp; ~(HUGE - 1));
+    madvise(p, bytes, huge ? MADV_HUGEPAGE : MADV_NOHUGEPAGE);
+    return p;
+}
+
+static void pte(void) {
+    for (int huge = 0; huge &lt;= 1; huge++) {
+        long before = status_kb("VmPTE");
+        char *p = aligned_region(1UL &lt;&lt; 30, huge);
+        for (size_t off = 0; off &lt; (1UL &lt;&lt; 30); off += PAGE) p[off] = 1;      /* touch every 4 KiB */
+        printf("  1 GiB touched, %s pages: page tables grew by %5ld kB (VmPTE), AnonHugePages %7ld kB\n",
+               huge ? "2 MiB" : "4 KiB", status_kb("VmPTE") - before, status_kb("AnonHugePages"));
+        munmap(p, 1UL &lt;&lt; 30);
+    }
+}
+
+static double now_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &amp;t); return t.tv_sec * 1e9 + t.tv_nsec; }
+
+/* one 64-byte line per slot; "packed" slots are adjacent, "spread" slots sit one per 4 KiB page,
+   at a line offset that rotates through the page so cache sets are used exactly as in the packed case */
+static double chase(size_t n, int spread, int huge, long *huge_kb) {
+    size_t bytes = spread ? n * PAGE : n * 64; if (bytes &lt; PAGE) bytes = PAGE;
+    char *base = aligned_region(bytes, huge);
+    memset(base, 0, bytes);                                               /* fault everything in first */
+    char **slot = malloc(n * sizeof *slot); size_t *perm = malloc(n * sizeof *perm);
+    for (size_t i = 0; i &lt; n; i++) { slot[i] = base + (spread ? i * PAGE + (i % 64) * 64 : i * 64); perm[i] = i; }
+    srand(12345);
+    for (size_t i = n - 1; i &gt; 0; i--) { size_t j = (size_t)rand() % (i + 1), t = perm[i]; perm[i] = perm[j]; perm[j] = t; }
+    for (size_t i = 0; i &lt; n; i++) *(char **)slot[perm[i]] = slot[perm[(i + 1) % n]];   /* one random cycle */
+    long hops = 20000000; char *p = slot[perm[0]];
+    for (long i = 0; i &lt; hops / 10; i++) p = *(char **)p;                 /* warm up caches and TLB */
+    double t0 = now_ns();
+    for (long i = 0; i &lt; hops; i++) p = *(char **)p;
+    double ns = (now_ns() - t0) / hops;
+    if (huge_kb) *huge_kb = status_kb("AnonHugePages");
+    if (p == NULL) puts("");                                              /* keep the chase */
+    munmap(base, bytes); free(slot); free(perm);
+    return ns;
+}
+static int cmp_d(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x &lt; y ? -1 : x &gt; y; }
+static void tlb(void) {           /* each cell: 5 runs, each on a fresh allocation; median (min-max) */
+    printf("  %6s %8s %9s %10s | %8s %21s %28s\n", "lines", "data", "packed in", "spread on", "packed", "spread, 4 KiB pages", "spread, 2 MiB pages");
+    size_t ns_[] = { 16, 64, 256, 1024, 4096, 16384, 65536 };
+    for (int i = 0; i &lt; 7; i++) {
+        size_t n = ns_[i]; long hk = 0; double a[5], b[5], c[5];
+        for (int r = 0; r &lt; 5; r++) { a[r] = chase(n, 0, 0, NULL); b[r] = chase(n, 1, 0, NULL); c[r] = chase(n, 1, 1, &amp;hk); }
+        qsort(a, 5, sizeof a[0], cmp_d); qsort(b, 5, sizeof b[0], cmp_d); qsort(c, 5, sizeof c[0], cmp_d);
+        char spread4k[64], huge[400];
+        snprintf(spread4k, sizeof spread4k, "%6.1f ns (%5.1f-%5.1f)", b[2], b[0], b[4]);
+        if (hk &gt; 0) snprintf(huge, sizeof huge, "%6.1f ns (%5.1f-%5.1f) %3ld MiB huge", c[2], c[0], c[4], hk / 1024);
+        else snprintf(huge, sizeof huge, "%28s", "n/a: region under 2 MiB");
+        printf("  %6zu %4zu KiB %6zu pg %7zu pg | %5.1f ns %21s %s\n", n, n * 64 / 1024, (n * 64 + PAGE - 1) / PAGE, n, a[2], spread4k, huge);
+    }
+    printf("  median of 5 runs per cell, each on a fresh allocation, (min-max); 20 million dependent loads per run\n");
+}
+
+static sigjmp_buf back; static volatile siginfo_t got;
+static void on_segv(int sig, siginfo_t *si, void *uc) { (void)sig; (void)uc; got = *si; siglongjmp(back, 1); }
+static void try_access(const char *what, volatile char *addr, int write) {
+    if (sigsetjmp(back, 1) == 0) { if (write) *addr = 1; else (void)*addr; printf("  %-34s no fault\n", what); return; }
+    printf("  %-34s SIGSEGV at %#lx, si_code %s\n", what, (unsigned long)(uintptr_t)got.si_addr,
+           got.si_code == SEGV_MAPERR ? "SEGV_MAPERR (nothing mapped there)" : got.si_code == SEGV_ACCERR ? "SEGV_ACCERR (mapped, not allowed)" : "other");
+}
+static void fault(void) {
+    struct sigaction sa = { 0 }; sa.sa_sigaction = on_segv; sa.sa_flags = SA_SIGINFO; sigaction(SIGSEGV, &amp;sa, NULL);
+    try_access("read address 0 (a NULL pointer)", (volatile char *)0, 0);
+    try_access("write to our own code (r-x)", (volatile char *)(uintptr_t)layout, 1);
+    try_access("read a kernel-half address", (volatile char *)(uintptr_t)0xffff800008000000UL, 0);
+    char *ro = mmap(NULL, PAGE, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    try_access("read a PROT_READ page", ro, 0);
+    try_access("write a PROT_READ page", ro, 1);
+}
+
+int main(int argc, char **argv) {
+    if (argc &lt; 2) { fprintf(stderr, "usage: vm layout|fork|walk|pte|tlb|fault\n"); return 2; }
+    if (!strcmp(argv[1], "layout")) layout();
+    else if (!strcmp(argv[1], "fork")) forked();
+    else if (!strcmp(argv[1], "walk")) walk();
+    else if (!strcmp(argv[1], "pte")) pte();
+    else if (!strcmp(argv[1], "tlb")) tlb();
+    else if (!strcmp(argv[1], "fault")) fault();
+    else { fprintf(stderr, "unknown: %s\n", argv[1]); return 2; }
+    return 0;
+}</code></pre>
+<p class="codetag">Dockerfile.l11</p>
+<pre class="code"><code>FROM debian:trixie-slim
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends gcc libc6-dev util-linux procps &amp;&amp; rm -rf /var/lib/apt/lists/*</code></pre>
+<p class="codetag">shell · l11-lab.sh · needs Docker</p>
+<pre class="code"><code>#!/bin/sh
+# One process's virtual address space: layout, ASLR, physical frames, page tables, the TLB, protection.
+# Needs Docker; run from the folder holding Dockerfile.l11 and vm.c. CAP_SYS_ADMIN lets pagemap show frames.
+set -eu
+docker build -q -t osn-l11 -f Dockerfile.l11 . &gt;/dev/null
+RUN() { docker run --rm --cap-add SYS_ADMIN -v "$PWD":/lab -w /lab "$@"; }
+RUN osn-l11 sh -c 'uname -r; nproc; echo "page size $(getconf PAGESIZE)"; gcc --version | head -1; ldd --version | head -1
+  echo "randomize_va_space $(cat /proc/sys/kernel/randomize_va_space) · THP $(cat /sys/kernel/mm/transparent_hugepage/enabled)"
+  gcc -std=gnu11 -O2 -Wall -Wextra -Werror -pthread vm.c -o vm'
+THREE='/main\(\)/{c=$1} /heap/{h=$1} /main thread/{s=$1} END{print "code " c "   heap " h "   stack " s}'
+
+echo "## 1 · one process, lowest address first, with the /proc/self/maps line for each"
+RUN osn-l11 ./vm layout
+
+echo "## 2 · ASLR: the same three addresses in two runs, then in two runs with randomisation off"
+RUN osn-l11 sh -c "for i in 1 2; do printf '  on,  run %s: ' \$i; ./vm layout | awk '$THREE'; done"
+RUN --security-opt seccomp=unconfined osn-l11 sh -c "for i in 1 2; do printf '  off, run %s: ' \$i; setarch -R ./vm layout | awk '$THREE'; done"
+
+echo "## 3 · one heap address in two processes, and the physical frames behind it"
+RUN osn-l11 ./vm fork
+
+echo "## 4 · each address is four table indices and an offset"
+RUN osn-l11 ./vm walk
+
+echo "## 5 · what the page tables cost: 1 GiB of memory, every page touched"
+RUN osn-l11 ./vm pte
+
+echo "## 6 · the TLB: the same cache lines, packed into few pages or spread one per page (about a minute)"
+RUN osn-l11 ./vm tlb
+
+echo "## 7 · protection: five accesses, and what the kernel reports for each"
+RUN osn-l11 sh -c './vm fault; rm -f vm'</code></pre>
+<p class="codetag">output from the verification run</p>
+<pre class="code"><code>6.10.14-linuxkit
+8
+page size 4096
+gcc (Debian 14.2.0-19) 14.2.0
+ldd (Debian GLIBC 2.41-12+deb13u5) 2.41
+randomize_va_space 2 · THP [always] madvise never
+## 1 · one process, lowest address first, with the /proc/self/maps line for each
+  0xaaaac5b61300  code: main()                    r-xp /lab/vm
+  0xaaaac5b80180  global, initialised (.data)     rw-p /lab/vm
+  0xaaaac5b80390  global, zeroed (.bss)           rw-p /lab/vm
+  0xaaaae6bdd3c0  malloc(64): the heap            rw-p [heap]
+  0xffff94cff010  malloc(1 MiB): its own mapping  rw-p (anonymous)
+  0xffff9560e8ec  a second thread's stack         rw-p (anonymous)
+  0xffff9567cb40  libc code: printf()             r-xp /usr/lib/aarch64-linux-gnu/libc.so.6
+  0xffff95837000  vDSO (kernel-provided code)     r-xp [vdso]
+  0xffffced0c90c  main thread's stack             rw-p [stack]
+  mappings: 21 lines in /proc/self/maps · VmSize 11564 kB · VmRSS 932 kB
+## 2 · ASLR: the same three addresses in two runs, then in two runs with randomisation off
+  on,  run 1: code 0xaaaaba101300   heap 0xaaaadce033c0   stack 0xfffff0fd874c
+  on,  run 2: code 0xaaaabf961300   heap 0xaaaac88213c0   stack 0xffffefdd48ec
+  off, run 1: code 0xaaaaaaaa1300   heap 0xaaaaaaac13c0   stack 0xfffffffff66c
+  off, run 2: code 0xaaaaaaaa1300   heap 0xaaaaaaac13c0   stack 0xfffffffff66c
+## 3 · one heap address in two processes, and the physical frames behind it
+  before fork  pid 1     v = 0xaaaac3bce2a0  *v = 41   frame 0x2340f5
+  child        pid 7     v = 0xaaaac3bce2a0  *v = 41   frame 0x2340f5  shared, not written yet
+  child        pid 7     v = 0xaaaac3bce2a0  *v = 1000 frame 0x201b0f  after the child's write
+  child        libc's printf() code page: frame 0x11126c
+  parent       pid 1     v = 0xaaaac3bce2a0  *v = 41   frame 0x2340f5  untouched by the child's write
+  parent       libc's printf() code page: frame 0x11126c
+## 4 · each address is four table indices and an offset
+  global (.data)           0xaaaae57f0180 = PGD 341 | PUD 171 | PMD 299 | PTE 496 | offset 0x180   frame 0x13b9b1
+  malloc(64) (heap)        0xaaaaf47662a0 = PGD 341 | PUD 171 | PMD 419 | PTE 358 | offset 0x2a0   frame 0x20182e
+  libc code: printf()      0xffffa7b0cb40 = PGD 511 | PUD 510 | PMD 317 | PTE 268 | offset 0xb40   frame 0x11126c
+  main thread's stack      0xffffd5939c48 = PGD 511 | PUD 511 | PMD 172 | PTE 313 | offset 0xc48   frame 0x201848
+## 5 · what the page tables cost: 1 GiB of memory, every page touched
+  1 GiB touched, 4 KiB pages: page tables grew by  2052 kB (VmPTE), AnonHugePages       0 kB
+  1 GiB touched, 2 MiB pages: page tables grew by  2052 kB (VmPTE), AnonHugePages 1048576 kB
+## 6 · the TLB: the same cache lines, packed into few pages or spread one per page (about a minute)
+   lines     data packed in  spread on |   packed   spread, 4 KiB pages          spread, 2 MiB pages
+      16    1 KiB      1 pg      16 pg |   1.0 ns    1.1 ns (  1.0-  1.2)      n/a: region under 2 MiB
+      64    4 KiB      1 pg      64 pg |   1.0 ns    1.1 ns (  1.0-  1.3)      n/a: region under 2 MiB
+     256   16 KiB      4 pg     256 pg |   1.0 ns    3.4 ns (  3.0-  4.7)      n/a: region under 2 MiB
+    1024   64 KiB     16 pg    1024 pg |   1.0 ns    8.0 ns (  7.6-  9.7)    6.9 ns (  6.8-  8.2)   4 MiB huge
+    4096  256 KiB     64 pg    4096 pg |   6.2 ns   32.2 ns ( 31.0- 74.6)    8.0 ns (  7.9- 12.2)  16 MiB huge
+   16384 1024 KiB    256 pg   16384 pg |   6.4 ns   47.2 ns ( 43.2- 61.9)   23.5 ns ( 22.4- 27.2)  64 MiB huge
+   65536 4096 KiB   1024 pg   65536 pg |   8.3 ns  133.7 ns (103.7-149.5)  102.3 ns ( 83.1-151.0) 256 MiB huge
+  median of 5 runs per cell, each on a fresh allocation, (min-max); 20 million dependent loads per run
+## 7 · protection: five accesses, and what the kernel reports for each
+  read address 0 (a NULL pointer)    SIGSEGV at 0, si_code SEGV_MAPERR (nothing mapped there)
+  write to our own code (r-x)        SIGSEGV at 0xaaaacc581cf0, si_code SEGV_ACCERR (mapped, not allowed)
+  read a kernel-half address         SIGSEGV at 0xffff800008000000, si_code SEGV_MAPERR (nothing mapped there)
+  read a PROT_READ page              no fault
+  write a PROT_READ page             SIGSEGV at 0xffffb1c3b000, si_code SEGV_ACCERR (mapped, not allowed)</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li>Code, globals and heap sit low, near <code>0xaaaa…</code> on arm64 (<code>0x55…</code> or <code>0x56…</code> is typical on x86-64); libraries, large allocations, thread stacks and the main stack sit high. <code>VmSize</code> is many times <code>VmRSS</code>.</li>
+<li>With ASLR on, every base moves between runs; with <code>setarch -R</code>, the addresses repeat exactly.</li>
+<li>Before the child writes, parent and child map the heap page to the same frame; afterwards the child has a new frame and its own value. libc's code page has one frame in both.</li>
+<li>The indices of two addresses on the same page differ only in the offset; nearby addresses share their upper indices.</li>
+<li>One gigabyte touched page by page costs about 2&nbsp;MB of page tables, with either page size.</li>
+<li>The spread chase grows from about 1&nbsp;ns to over 100&nbsp;ns as the page count grows, while the packed chase stays under about 10&nbsp;ns; 2&nbsp;MiB pages pull the middle sizes back down.</li>
+</ul>
+<p>Three details need the lab's context. The fork experiment uses a heap value on purpose: a first version used a global, and the parent's copy changed frames before the parent wrote it, because the global shares a page with the table that the dynamic linker fills in lazily, and the parent's first call to <code>waitpid</code> wrote into it. The TLB timings include the hypervisor's translation and varied between runs, which is why each cell is a median of five with its range. And frame numbers are those of the virtual machine's memory, not the Mac's.</p>
+<p><strong>Local verification:</strong> the script above was run unchanged on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64, 8 virtual CPUs, 4&nbsp;KiB pages) on 2 December 2026, and the listing is that run's output. Address-space layout, <code>pagemap</code>, the page-table accounting and the permission checks behave the same way on 6.18.66 and 7.3.7; that was read in the documentation and source listed below, not measured on those kernels.</p>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;Every process has its own virtual address space, described by its own page tables. The MMU translates each address page by page: on x86-64 or arm64 with 4 KB pages that's a four-level tree, nine bits per level and a twelve-bit offset, so a translation is up to four dependent memory reads. That gives isolation, since a process can only reach frames its tables point to, sharing, since two tables can point at the same frame like libc's code, and sparseness, since unmapped ranges cost nothing. The TLB caches translations; a hit is free, and a miss costs a page walk. What matters is reach, entries times page size, so scattering hot data across many pages makes it slow even if it fits in cache, and huge pages extend reach. Each entry also carries permission bits; a bad access faults, and if no mapping allows it the kernel sends SIGSEGV, MAPERR for no mapping, ACCERR for the wrong permission.&rdquo;</p><p class="plain">Follow-ups: why multi-level tables, what a TLB miss costs, TLB reach and huge pages, threads versus processes on a switch, PCID and page-table isolation, the layout of a process, ASLR, VSZ versus RSS, and page fault versus segfault.</p></div></div></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b>Run <code>l11-lab.sh</code>. Then run <code>cat /proc/self/maps</code> and <code>grep -E 'VmSize|VmRSS|VmPTE' /proc/PID/status</code> for a real service on a machine you use, and label every mapping with a row of the table in &sect;02. Finally, change experiment 6 to put eight lines in each page instead of one and predict where its curve will fall between the two in FIG.&nbsp;4 before running it.</div>
+<div class="rung"><b>Diagnose · 15 minutes</b>Three reports. (a) A cache service holding 100&nbsp;GB of small objects stalls for hundreds of milliseconds whenever it forks a child to write a snapshot. (b) A latency-sensitive service gets 20% slower after its in-memory index switches from one large array to one allocation per entry, with the same number of entries. (c) A crash report shows <code>SIGSEGV</code> with <code>si_code</code> <code>SEGV_ACCERR</code> at an address inside the program's own read-only data. For each, name the part of virtual memory involved, the evidence that would prove it, and the fix to try.</div>
+<div class="rung"><b>Design · 25 minutes</b>A service keeps a 20&nbsp;GB in-memory index read at random by 32 threads. Decide how you would lay out its memory for translation cost, whether you would use huge pages and of which kind, what you would measure before and after, and what the choice costs for <code>fork</code>, for memory use and for start-up time.</div>
+</div><div class="callout tip"><span class="k">Practise the arithmetic</span><p>Page-table entries: memory touched &divide; page size; at 8 bytes each, 1&nbsp;GiB of 4&nbsp;KiB pages needs 262,144 entries, 2&nbsp;MiB of tables (the lab measured 2,052&nbsp;kB), and 64&nbsp;GiB needs 128&nbsp;MiB. Index split: with 4&nbsp;KiB pages and four levels, an address's indices are bits 47&ndash;39, 38&ndash;30, 29&ndash;21 and 20&ndash;12, and the offset bits 11&ndash;0. TLB reach: entries &times; page size; 2,048 entries reach 8&nbsp;MiB with 4&nbsp;KiB pages and 4&nbsp;GiB with 2&nbsp;MiB pages.</p></div></section>
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>Every address is virtual</b><span>Each process has its own tables: same pointer, different frames, different values.</span></div>
+<div class="tk"><span class="num">02</span><b>A list of mappings</b><span>Code, data, heap, mappings, libraries, stacks; VmSize 11,564 kB, VmRSS 932 kB.</span></div>
+<div class="tk"><span class="num">03</span><b>A tree of tables</b><span>Four levels of 512 entries plus a 12-bit offset; about 2 MB of tables per GiB touched.</span></div>
+<div class="tk"><span class="num">04</span><b>The TLB hides the walk</b><span>Free on a hit, a walk on a miss: 8.3 ns packed, 133.7 ns spread, for the same data.</span></div>
+<div class="tk"><span class="num">05</span><b>Reach is entries × page size</b><span>Huge pages extend it: 32.2 → 8.0 ns at 4,096 lines; less inside a VM.</span></div>
+<div class="tk"><span class="num">06</span><b>Bits enforce isolation</b><span>No mapping: SEGV_MAPERR. Wrong permission: SEGV_ACCERR. Most page faults are not errors.</span></div>
+</div></section>
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. Name three things virtual memory gives a process that physical addressing could not.</summary><p>Isolation: a process can reach only the frames its own page tables point to, so its bugs cannot corrupt other processes or the kernel. A uniform layout: every process can be linked and loaded as if it owned the whole address space, while the kernel puts its pages in any free frames. Sharing and sparseness: tables can point at the same frame, as libc's code page did in both lab processes, and unmapped ranges cost nothing, which is why the lab process's virtual size was 11,564&nbsp;kB and its resident size 932&nbsp;kB.</p></details>
+<details class="self-test-question"><summary>2. Walk through translating a virtual address with four-level page tables and 4&nbsp;KiB pages.</summary><p>The table base register (CR3 on x86-64, TTBR0 for user space on arm64) holds the physical address of the process's top-level table. Bits 47&ndash;39 index it, and that entry gives the next table; bits 38&ndash;30, 29&ndash;21 and 20&ndash;12 index the next three levels in turn; the last entry gives the frame and its permissions, and bits 11&ndash;0 are the offset within it. For the lab's <code>0xaaaaf47662a0</code>: indices 341, 171, 419, 358, frame <code>0x20182e</code>, physical address <code>0x20182e2a0</code>. Four dependent reads, unless the TLB already holds the answer.</p></details>
+<details class="self-test-question"><summary>3. Why are page tables a tree rather than one flat array?</summary><p>Because address spaces are sparse. A flat table for 48-bit addresses and 4&nbsp;KiB pages needs 2<sup>36</sup> entries, 512&nbsp;GiB at 8 bytes each, for every process. A tree of 512-entry tables allocates only the branches that cover mapped regions, so a small process needs a handful of 4&nbsp;KiB tables, and the cost grows with what is touched: about 2&nbsp;MB per gibibyte in the lab. The price is several reads per translation, which the TLB hides.</p></details>
+<details class="self-test-question"><summary>4. What is TLB reach, and how can the same data be fast in one layout and slow in another?</summary><p>Reach is the number of TLB entries times the page size: the amount of memory whose translations can be cached at once. Data spread over more pages than that needs page walks, even if the bytes themselves fit in the data caches. In the lab, 65,536 cache lines packed into 1,024 pages cost 8.3&nbsp;ns per load, and the same lines spread one per page over 65,536 pages cost 133.7&nbsp;ns. Packing hot data together or using huge pages raises the effective reach.</p></details>
+<details class="self-test-question"><summary>5. Do transparent huge pages reduce the memory used by page tables on Linux?</summary><p>They shorten walks and cut the number of TLB entries a working set needs, but for anonymous memory they did not shrink the page tables in the lab: <code>VmPTE</code> grew by 2,052&nbsp;kB for 1&nbsp;GiB with either page size. Linux deposits a spare page table for each anonymous 2&nbsp;MiB page, so that splitting it into 4&nbsp;KiB pages later never needs a fresh allocation, and counts it. Huge pages also have costs: memory wasted in sparsely used regions, and the work of finding and assembling contiguous memory (L12).</p></details>
+<details class="self-test-question"><summary>6. What is the difference between <code>SEGV_MAPERR</code> and <code>SEGV_ACCERR</code>, and how does a segfault relate to a page fault?</summary><p>Both come with <code>SIGSEGV</code>. <code>SEGV_MAPERR</code> means no mapping covers the address, as with a NULL pointer or a kernel address; <code>SEGV_ACCERR</code> means a mapping covers it but forbids that access, as with writing to code or to a read-only page. Every segfault starts as a page fault, the hardware exception for a failed translation or check, but most page faults are not errors: the kernel resolves them by supplying a frame or copying a shared page and the program never notices.</p></details>
+</section>
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li><a href="https://docs.kernel.org/mm/page_tables.html">Linux kernel documentation — Page Tables (PGD, P4D, PUD, PMD, PTE; folding; TLBs and page walks)</a>; <a href="https://docs.kernel.org/arch/x86/x86_64/mm.html">x86-64 memory layout: four- and five-level user space</a>; <a href="https://docs.kernel.org/arch/x86/x86_64/5level-paging.html">5-level paging</a>; <a href="https://docs.kernel.org/arch/arm64/memory.html">arm64 memory layout: 48-bit addresses, TTBR0 and TTBR1</a></li>
+<li><a href="https://docs.kernel.org/admin-guide/mm/pagemap.html">Examining process page tables — /proc/PID/pagemap bits and the CAP_SYS_ADMIN rule</a>; <a href="https://docs.kernel.org/admin-guide/mm/transhuge.html">Transparent Hugepage Support</a>; <a href="https://docs.kernel.org/admin-guide/sysctl/kernel.html#randomize-va-space">kernel sysctls — randomize_va_space</a>; <a href="https://docs.kernel.org/admin-guide/sysctl/vm.html#mmap-min-addr">vm sysctls — mmap_min_addr</a>; <a href="https://docs.kernel.org/arch/x86/pti.html">Page Table Isolation (PTI)</a></li>
+<li><a href="https://github.com/torvalds/linux/blob/v6.18/mm/huge_memory.c">Linux 6.18 mm/huge_memory.c — pgtable_trans_huge_deposit and mm_inc_nr_ptes for anonymous huge pages</a></li>
+<li><a href="https://man7.org/linux/man-pages/man5/proc_pid_maps.5.html">proc_pid_maps(5)</a>; <a href="https://man7.org/linux/man-pages/man5/proc_pid_pagemap.5.html">proc_pid_pagemap(5)</a>; <a href="https://man7.org/linux/man-pages/man5/proc_pid_status.5.html">proc_pid_status(5)</a> — VmSize, VmRSS, VmPTE (man-pages 6.19)</li>
+<li><a href="https://man7.org/linux/man-pages/man2/mmap.2.html">mmap(2)</a>; <a href="https://man7.org/linux/man-pages/man2/madvise.2.html">madvise(2)</a> — MADV_HUGEPAGE, MADV_NOHUGEPAGE; <a href="https://man7.org/linux/man-pages/man3/mallopt.3.html">mallopt(3)</a> — M_MMAP_THRESHOLD, 128 KiB by default; <a href="https://man7.org/linux/man-pages/man2/sigaction.2.html">sigaction(2)</a> — SEGV_MAPERR, SEGV_ACCERR; <a href="https://man7.org/linux/man-pages/man8/setarch.8.html">setarch(8)</a>; <a href="https://man7.org/linux/man-pages/man7/vdso.7.html">vdso(7)</a></li>
+<li><a href="https://www.kernel.org/">Linux Kernel Archives — stable 7.3.7 and longterm 6.18.66 on 2 December 2026</a></li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-10-deadlock-livelock-and-priority-inversion.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="lesson-18-layers-and-encapsulation.html">Next &rarr;</a></nav>
+<footer>LESSON 11 &middot; VIRTUAL MEMORY: ADDRESS SPACES, PAGES &amp; THE TLB &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+  var SVGNS='http://www.w3.org/2000/svg';
+
+  /* FIG 2 — the lab's process, mapping by mapping, lowest address first */
+  var LYR=['ly-rz','ly-r0','ly-r1','ly-r2','ly-r3','ly-r4','ly-r5','ly-r6','ly-r7','ly-r8','ly-r9','ly-r10'];
+  var LYY={'ly-rz':421,'ly-r0':394,'ly-r1':366,'ly-r2':338,'ly-r3':276,'ly-r4':215,'ly-r5':189,'ly-r6':161,'ly-r7':133,'ly-r8':101,'ly-r9':71,'ly-r10':39};
+  makeStepper(_g('fig-layout'), [
+    {text:'Start at the bottom. Ordinary processes may not map address 0 or the pages just above it, so a NULL pointer faults instead of reading something.', at:'ly-rz', on:['ly-rz'],
+     t:'Address 0: nothing there, on purpose', a:'Ordinary processes may not map the lowest pages:', b:'vm.mmap_min_addr was 32,768 bytes on the lab kernel.', c:'A NULL dereference, even p->field, faults.', d:'',
+     l1:'read address 0 (a NULL pointer)', l2:'  SIGSEGV at 0, si_code SEGV_MAPERR', l3:'', l4:'', n1:'', n2:'', n3:''},
+    {text:'The program\'s code, mapped straight from the executable file, readable and executable but not writable.', at:'ly-r0', on:['ly-r0'],
+     t:'The program\'s code: read and execute', a:'Mapped from the executable file, /lab/vm.', b:'Not writable: §05 shows the fault when the lab tries.', c:'Every process running the same file shares these pages.', d:'',
+     l1:'0xaaaac5b61300  main()  r-xp /lab/vm', l2:'', l3:'', l4:'', n1:'Debian builds position-independent executables,', n2:'so the code itself moves with ASLR (the last step).', n3:''},
+    {text:'Just above the code: the globals. Initialised ones come from the file, zeroed ones need nothing stored at all.', at:'ly-r1', on:['ly-r1'],
+     t:'Globals: .data and .bss', a:'.data starts as a private copy of the file\'s bytes;', b:'.bss is zero-filled memory with nothing in the file.', c:'Both rw-p: readable, writable, private to the process.', d:'',
+     l1:'0xaaaac5b80180  .data  rw-p /lab/vm', l2:'0xaaaac5b80390  .bss   rw-p /lab/vm', l3:'', l4:'', n1:'', n2:'', n3:''},
+    {text:'The heap: glibc grows this region with brk and carves small malloc blocks out of it.', at:'ly-r2', on:['ly-r2'],
+     t:'The heap: small malloc requests', a:'glibc carves small blocks out of one region', b:'and grows it upward with brk as it fills.', c:'It starts a random distance above the program.', d:'',
+     l1:'0xaaaae6bdd3c0  malloc(64)  rw-p [heap]', l2:'', l3:'', l4:'', n1:'', n2:'', n3:''},
+    {text:'Between the heap and the lowest mapping: 85 TiB with nothing in it. Unmapped space needs no page tables and no memory.', at:'ly-r3', on:['ly-r3'],
+     t:'The gap: 85 TiB of nothing', a:'From the heap to the next mapping: 85.3 TiB.', b:'Unmapped space costs no memory and no page tables.', c:'The heap grows up into it; mappings are placed downward.', d:'',
+     l1:'mappings: 21 lines in /proc/self/maps', l2:'VmSize 11564 kB · VmRSS 932 kB', l3:'', l4:'', n1:'VmSize adds up every mapping; VmRSS counts only pages', n2:'that have a frame right now (L14).', n3:''},
+    {text:'A 1 MiB malloc does not use the heap: above glibc\'s mmap threshold, the block gets a mapping of its own.', at:'ly-r4', on:['ly-r4'],
+     t:'A large malloc gets its own mapping', a:'Above 128 KiB by default (M_MMAP_THRESHOLD),', b:'glibc calls mmap for the block instead of using the heap,', c:'and free hands it straight back to the kernel.', d:'',
+     l1:'0xffff94cff010  malloc(1 MiB)  rw-p (anonymous)', l2:'', l3:'', l4:'', n1:'The threshold rises as large blocks are freed: mallopt(3).', n2:'', n3:''},
+    {text:'The second thread\'s stack is an ordinary anonymous mapping, allocated by the thread library.', at:'ly-r5', on:['ly-r5'],
+     t:'Another thread\'s stack', a:'Every thread but the first gets an anonymous mapping', b:'with a no-permission guard page below it.', c:'All threads share every mapping, stacks included.', d:'',
+     l1:'0xffff9560e8ec  thread stack  rw-p (anonymous)', l2:'', l3:'', l4:'', n1:'', n2:'', n3:''},
+    {text:'Shared libraries are mapped from their files by the dynamic loader; their code pages are shared by every process that uses them.', at:'ly-r6', on:['ly-r6'],
+     t:'Shared libraries', a:'The dynamic loader maps libc.so.6 and the rest here.', b:'Its code pages are shared by every process using it:', c:'FIG. 1 showed one frame behind printf in both processes.', d:'',
+     l1:'0xffff9567cb40  printf()  r-xp', l2:'  /usr/lib/aarch64-linux-gnu/libc.so.6', l3:'', l4:'', n1:'', n2:'', n3:''},
+    {text:'The vDSO: a small library the kernel maps into every process, so that some calls need no system call.', at:'ly-r7', on:['ly-r7'],
+     t:'The vDSO: kernel code in user space', a:'A page of code the kernel maps into every process', b:'so clock_gettime can run without a system call (L01).', c:'', d:'',
+     l1:'0xffff95837000  vDSO  r-xp [vdso]', l2:'', l3:'', l4:'', n1:'', n2:'', n3:''},
+    {text:'The main thread\'s stack sits near the top of user space and grows down as functions call functions.', at:'ly-r8', on:['ly-r8'],
+     t:'The main thread\'s stack', a:'Created by execve with the arguments and environment;', b:'it grows down on demand, up to its size limit.', c:'Here it sat 787 MiB below the top of user space.', d:'',
+     l1:'0xffffced0c90c  a local  rw-p [stack]', l2:'', l3:'', l4:'', n1:'', n2:'', n3:''},
+    {text:'User space ends at 0x0000ffffffffffff. The kernel\'s half lives at the top of the 64-bit range, behind tables user code cannot use.', at:'ly-r10', on:['ly-r9','ly-r10'],
+     t:'Above it all: the kernel\'s half', a:'User space ends at 0x0000ffffffffffff: 48 bits, 256 TiB.', b:'arm64 kernel addresses start at 0xffff000000000000,', c:'translated through TTBR1, which user code cannot use.', d:'',
+     l1:'read a kernel-half address', l2:'  SIGSEGV at 0xffff800008000000, SEGV_MAPERR', l3:'', l4:'', n1:'x86-64 marks kernel pages supervisor-only, and with', n2:'page-table isolation leaves most of them out of the', n3:'tables used while user code runs.'},
+    {text:'Run the program again and every region moves; turn randomisation off for the process and the addresses repeat exactly.', at:'ly-r0', on:['ly-r0','ly-r2','ly-r8'],
+     t:'ASLR: the same order, new places', a:'Run it twice: every region starts somewhere new.', b:'setarch -R turns randomisation off for one process,', c:'and then two runs use exactly the same addresses.', d:'',
+     l1:'on,  run 1: code 0xaaaaba101300 stack 0xfffff0fd874c', l2:'on,  run 2: code 0xaaaabf961300 stack 0xffffefdd48ec', l3:'off, run 1: code 0xaaaaaaaa1300 stack 0xfffffffff66c', l4:'off, run 2: code 0xaaaaaaaa1300 stack 0xfffffffff66c',
+     n1:'Only the order of the regions is fixed, so an attacker', n2:'with a memory bug must first leak an address.', n3:''}
+  ], function(index, s){
+    LYR.forEach(function(id){_g(id).style.opacity=s.on.indexOf(id)>=0?'1':'0.35';});
+    _g('ly-ptr').setAttribute('transform','translate(0,'+LYY[s.at]+')');
+    _g('ly-t').textContent=s.t; _g('ly-1').textContent=s.a; _g('ly-2').textContent=s.b; _g('ly-3').textContent=s.c; _g('ly-4').textContent=s.d;
+    _g('ly-l1').textContent=s.l1; _g('ly-l2').textContent=s.l2; _g('ly-l3').textContent=s.l3; _g('ly-l4').textContent=s.l4;
+    _g('ly-n1').textContent=s.n1; _g('ly-n2').textContent=s.n2; _g('ly-n3').textContent=s.n3;
+  });
+
+  /* FIG 3 — one heap address walked through four levels */
+  var PWB=['pw-b0','pw-b1','pw-b2','pw-b3','pw-b4'];
+  var PWS=['pw-a0','pw-t0','pw-e0','pw-a1','pw-t1','pw-e1','pw-a2','pw-t2','pw-e2','pw-a3','pw-t3','pw-e3','pw-a4','pw-f','pw-tlb','pw-hp'];
+  var UPTO=function(n){return PWS.slice(0,n);};
+  var WALK='malloc(64)  0xaaaaf47662a0 = PGD 341 | PUD 171 | PMD 419 | PTE 358 | offset 0x2a0';
+  makeStepper(_g('fig-walk'), [
+    {text:'The heap address from experiment 4. With 4 KiB pages and four levels, its 48 bits split into four 9-bit table indices and a 12-bit offset.', bits:['pw-b0','pw-b1','pw-b2','pw-b3','pw-b4'], show:[], huge:false,
+     t:'One address, five fields', a:'Bits 47–12 are the virtual page number, cut into four 9-bit indices;', b:'bits 11–0 are the offset of the byte inside its 4 KiB page.', c:'9 bits pick one of 512 entries: exactly one 4 KiB table of 8-byte entries.', lab:WALK},
+    {text:'The walk starts from a register that holds the physical address of this process\'s top-level table.', bits:['pw-b0'], show:UPTO(2), path:'pw-a0', huge:false,
+     t:'Start at the table base register', a:'It holds the physical address of this process\'s top table, the PGD.', b:'Each process has its own; switching process loads another (L05).', c:'arm64 uses TTBR0 for user addresses and TTBR1 for the kernel\'s; x86-64 has CR3.', lab:''},
+    {text:'Read 1. Bits 47–39 are 341, so the hardware reads entry 341 of the PGD, which points at a PUD table.', bits:['pw-b0'], show:UPTO(5), path:'pw-a1', huge:false,
+     t:'Read 1: PGD entry 341', a:'Entry 341 holds the physical address of a PUD table, and permission bits.', b:'Each PGD entry covers 512 GiB, so all the lab\'s low addresses share it:', c:'the code, the globals and the heap all start their walk here.', lab:'global (.data)  0xaaaae57f0180 = PGD 341 | PUD 171 | PMD 299 | PTE 496'},
+    {text:'Read 2. Bits 38–30 are 171: entry 171 of the PUD table points at a PMD table.', bits:['pw-b1'], show:UPTO(8), path:'pw-a2', huge:false,
+     t:'Read 2: PUD entry 171', a:'Each PUD entry covers 1 GiB of addresses.', b:'An empty entry means nothing is mapped anywhere in that GiB,', c:'and no tables exist below it: that is how a sparse space stays cheap.', lab:''},
+    {text:'Read 3. Bits 29–21 are 419: entry 419 of the PMD table points at the last-level table.', bits:['pw-b2'], show:UPTO(11), path:'pw-a3', huge:false,
+     t:'Read 3: PMD entry 419', a:'Each PMD entry covers 2 MiB.', b:'The heap and the globals part ways here: PMD 419 against 299.', c:'Normally the entry points at one last table of 512 page-table entries.', lab:''},
+    {text:'Read 4. Bits 20–12 are 358: that page-table entry holds the frame number, 0x20182e, and the page\'s permissions.', bits:['pw-b3'], show:UPTO(14), path:'pw-a4', huge:false,
+     t:'Read 4: entry 358 gives the frame', a:'The entry holds frame 0x20182e and the page\'s permission bits:', b:'present, writable, user-accessible, not executable (§05).', c:'Four dependent reads, each needing the result of the one before.', lab:'malloc(64)  0xaaaaf47662a0 = … | PTE 358 | offset 0x2a0   frame 0x20182e'},
+    {text:'Add the 12-bit offset to the frame\'s address. Only now can the load itself go to the caches and memory.', bits:['pw-b4'], show:UPTO(14), huge:false,
+     t:'Add the offset: physical 0x20182e2a0', a:'0x20182e × 4096 + 0x2a0 = 0x20182e2a0.', b:'Only now can the load itself go to the cache and to memory.', c:'With no help, every load would cost five memory accesses instead of one.', lab:''},
+    {text:'The TLB stores the result. Any other byte of that page now translates with no walk at all, until the entry is evicted or flushed.', bits:['pw-b0','pw-b1','pw-b2','pw-b3'], show:UPTO(15), huge:false,
+     t:'The TLB remembers the answer', a:'Virtual page 0xaaaaf4766 → frame 0x20182e, with its permissions.', b:'Every other byte of that page now translates with no walk.', c:'A miss repeats the walk; caches of the upper levels shorten it (§04).', lab:''},
+    {text:'With a 2 MiB page, the PMD entry points straight at a 2 MiB frame: one read fewer, and one TLB entry covers 512 times as much.', bits:['pw-b3','pw-b4'], show:['pw-a0','pw-t0','pw-e0','pw-a1','pw-t1','pw-e1','pw-a2','pw-t2','pw-e2','pw-hp','pw-f'], path:'pw-hp', huge:true,
+     t:'With a 2 MiB page the walk ends at the PMD', a:'The PMD entry points straight at a 2 MiB frame; bits 20–0 are the offset.', b:'Three reads instead of four, and one TLB entry covers 512 times as much.', c:'1 GiB pages end the walk one level earlier still, at the PUD.', lab:'1 GiB touched, 2 MiB pages: … AnonHugePages 1048576 kB'},
+    {text:'In a virtual machine, every one of these physical addresses is the guest\'s idea of physical. The hypervisor translates each again with its own tables.', bits:['pw-b0','pw-b1','pw-b2','pw-b3','pw-b4'], show:UPTO(15), huge:false,
+     t:'Inside a virtual machine, twice over', a:'The lab\'s frame numbers are the VM\'s "physical" addresses.', b:'The hypervisor\'s own tables translate each of them again, table reads included:', c:'with four levels each, a full miss can take up to 24 memory reads.', lab:''}
+  ], function(index, s){
+    PWB.forEach(function(id){_g(id).setAttribute('class', s.bits.indexOf(id)>=0?(s.huge&&(id==='pw-b3'||id==='pw-b4')?'node-g':'node-a'):'node');});
+    PWS.forEach(function(id){_g(id).style.opacity=s.show.indexOf(id)>=0?'1':'0.12';});
+    _g('pw-e2t').textContent=s.huge?'[419] → 2 MiB':'[419] → table';
+    _g('pw-f1').textContent=s.huge?'2 MiB frame + bits 20–0':'frame 0x20182e + 0x2a0';
+    _g('pw-f2').textContent=s.huge?'one read fewer':'phys 0x20182e2a0';
+    _g('pw-t').textContent=s.t; _g('pw-1').textContent=s.a; _g('pw-2').textContent=s.b; _g('pw-3').textContent=s.c;
+    _g('pw-lab').textContent=s.lab;
+  });
+</script></body></html>
