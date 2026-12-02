@@ -78,8 +78,8 @@ prep, hosted as static HTML on GitHub Pages.
   concurrency & synchronization, virtual memory, files, the page cache & `epoll`/`io_uring`,
   network foundations (layers, IP & CIDR, routing & NAT), TCP and congestion control, DNS,
   HTTP/2, TLS 1.3, QUIC & HTTP/3, load balancers & CDNs, WebSockets & gRPC streaming,
-  containers & Kubernetes networking, production debugging, and an interview capstone. Twenty-one
-  lessons are live and interactive (21 of 37): all four Phase 0 lessons — why OS & networking
+  containers & Kubernetes networking, production debugging, and an interview capstone. Twenty-two
+  lessons are live and interactive (22 of 37): all four Phase 0 lessons — why OS & networking
   matter to a backend engineer, the kernel boundary (user space, kernel space & system calls),
   the latency ladder (what every operation costs), and a hands-on lab watching one request
   with `strace`, `ss` & `tcpdump` — then all four Phase 1 lessons, processes (`fork`,
@@ -108,13 +108,15 @@ prep, hosted as static HTML on GitHub Pages.
   reliable (ACKs, SACK & RACK, retransmission timeouts, flow vs congestion control, slow start,
   Reno, CUBIC & BBR, why warm connections win), and a build lab on tuning & debugging TCP in
   production (Nagle vs delayed ACKs, keepalive & `TCP_USER_TIMEOUT`, accept-queue overflow &
-  SYN cookies, `SO_REUSEPORT`, ephemeral-port exhaustion & `TIME-WAIT`) — plus the first two
+  SYN cookies, `SO_REUSEPORT`, ephemeral-port exhaustion & `TIME-WAIT`) — plus the first three
   application-protocol lessons, DNS: resolution, records & caching (recursive vs authoritative
   servers, the referral walk & QNAME minimisation, A/AAAA/CNAME/MX/TXT records, TTLs & negative
-  caching, search lists, `ndots` & resolver timeouts), and HTTP/1.1 & HTTP/2: connections, pools &
+  caching, search lists, `ndots` & resolver timeouts), HTTP/1.1 & HTTP/2: connections, pools &
   multiplexing (keep-alive and the idle-close race, sizing connection pools with Little's law,
-  HTTP/2 frames, streams, HPACK and `GOAWAY`, and the TCP head-of-line blocking HTTP/2 kept). The
-  rest are mapped.
+  HTTP/2 frames, streams, HPACK and `GOAWAY`, and the TCP head-of-line blocking HTTP/2 kept), and
+  TLS 1.3: handshake, certificates & trust (the one-round-trip handshake and forward secrecy,
+  chains of trust and missing intermediates, SAN-only names and shrinking certificate lifetimes,
+  resumption, 0-RTT replay, SNI & ECH, the hybrid post-quantum key share). The rest are mapped.
 
 ## How to use
 
