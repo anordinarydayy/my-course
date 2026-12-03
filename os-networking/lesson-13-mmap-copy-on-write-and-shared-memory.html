@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept 13 — mmap, Copy-on-Write &amp; Shared Memory (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 3</div>
+<div class="brandtitle"><code>mmap</code>, Copy-on-Write &amp; Shared Memory</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>The snapshot that killed the server</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>Four kinds of mapping</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>read() or mmap()?</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>fork and copy-on-write ▸</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>Snapshots by fork ▸</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>Shared memory between processes</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>Build: one program, nine experiments</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">13</span><span>Concept &middot; Phase 3 &middot; OS &amp; Networking</span></div>
+<h1><code>mmap</code>, Copy-on-Write &amp; Shared Memory</h1><p class="lede">Every range of a process's memory is a mapping, and each mapping answers two questions: where its pages come from, a file or nowhere, and whether writes to them are shared or kept private. Those two answers explain why four processes reading one file can use the memory of one, why <code>fork</code> of a gigabyte takes three milliseconds and copies nothing, and why the same <code>fork</code> can later double a server's memory and get it killed. This chapter maps one file two ways and watches whose writes each sees, compares <code>read()</code> with <code>mmap()</code> across four processes, measures what <code>fork</code> and copy-on-write cost with small and huge pages, reproduces a snapshot that takes down its own server, and fills <code>/dev/shm</code> until it raises <code>SIGBUS</code>.</p><div class="disclaimer"><strong>Original study chapter &middot; Concept.</strong> Kernel behaviour targets <strong>Linux 7.3.7 stable</strong> and <strong>6.18 LTS</strong> (6.18.66), checked on 3 December 2026 against kernel.org, the kernel documentation (transparent huge pages, cgroup&nbsp;v2's memory controller) and the man pages (man-pages 6.19: <code>mmap</code>, <code>msync</code>, <code>fork</code>, <code>posix_spawn</code>, <code>shm_overview</code>, <code>memfd_create</code>, <code>tmpfs</code>, <code>proc_pid_smaps</code>); the page-table copy at <code>fork</code>, the reuse of unshared pages and the splitting of shared huge pages were read in 6.18's <code>mm/memory.c</code> and <code>mm/huge_memory.c</code>. Redis behaviour is taken from Redis 8.12.0's <code>redis.conf</code> and the Redis documentation on latency and <code>INFO</code>; Python's from the current Python documentation. The lab uses Debian 13 user space (GCC 14.2, glibc 2.41) in Docker 28.4's <code>6.10.14-linuxkit</code> kernel on 8 virtual CPUs of an Apple M1 Pro, with transparent huge pages set to <code>always</code>. Every listing and number comes from one run of the &sect;06 script; times inside a virtual machine vary between runs, sometimes twofold, so read them as ratios. Contains <strong>five original SVG figures, two interactive</strong>. L04 covers <code>fork</code>, <code>exec</code> and <code>posix_spawn</code>, L11 page tables, L12 page faults and huge pages, L14 <code>malloc</code>, overcommit and the OOM killer, L16 <code>fsync</code> and write-back, and L31 container limits.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>The snapshot that killed the server</h2>
+<p>A Redis primary holds about a gigabyte of data in a container limited to one and a half. Every few minutes it saves a snapshot to disk in the background, and for months that is uneventful. Then, on a busy afternoon, the container restarts with <code>OOMKilled</code> in the middle of a save. Nothing had leaked: the dataset was the same size before the save as after the restart. The only thing that changed was how much the clients were writing while the snapshot was being taken.</p>
+<p>The lab reproduces it with a small program in Redis's place: a 1&nbsp;GiB heap, written in full, in a container with <code>memory.max</code> at 1,536&nbsp;MiB and no swap. It forks a child that holds the snapshot, and the parent goes on rewriting its heap, as a server under write load does. The container's memory went from 1,026&nbsp;MiB to 1,131 after a tenth of the heap was rewritten, then 1,233, 1,336 and 1,438&nbsp;MiB; before the parent reached half, the OOM killer struck, and it chose the parent. The process standing in for the server died with exit status 137, and the snapshot with it. Run again with the child volunteering first, by raising its own <code>oom_score_adj</code>, the child was killed instead, memory fell back to 1,026&nbsp;MiB, and the parent carried on, without its snapshot.</p>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>A mapping is a range of addresses plus two choices: whether its pages come from a file or start as zeros, and whether writes to them are shared with everyone who maps the same pages or kept private. <code>fork()</code> copies the parent's page tables, not its pages. Afterwards both processes map every private page read-only, and the first write by either side to a page copies that page, 4&nbsp;KiB at a time. So a fork is cheap when it happens and grows more expensive for as long as both processes live: in the worst case, memory doubles. Shared mappings never copy: every process that maps them reads and writes the same physical pages.</strong></p></div>
+<p>The chapter builds that sentence up: the four kinds of mapping and whose writes each one sees, what <code>mmap</code> does differently from <code>read()</code>, how <code>fork</code> and copy-on-write work and what they cost, how a server takes snapshots with <code>fork</code> and how that fails, and how processes share memory on purpose. Page tables are L11 and page faults L12; how <code>malloc</code> obtains memory, overcommit and the OOM killer's scoring are L14.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The model</div><h2>Four kinds of mapping</h2>
+<p><code>mmap()</code> adds a range to a process's address space and says what is behind it. With a file descriptor, the range is <strong>file-backed</strong>: its pages are the file's pages in the page cache, faulted in on first touch (L12). With <code>MAP_ANONYMOUS</code>, it is <strong>anonymous</strong>: backed by no file, every page starting as zeros. Independently, <code>MAP_SHARED</code> makes writes visible to every process that maps the same pages, and to the file if there is one, while <code>MAP_PRIVATE</code> makes the mapping <strong>copy-on-write</strong>: a write gives this process its own copy of the page, which nobody else sees and which never reaches the file. Every line of <code>/proc/PID/maps</code> is one of the four, shown by an <code>s</code> or a <code>p</code> at the end of the permissions and by whether a path follows.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 420" role="img" aria-label="Static two-by-two figure of the four kinds of mapping. Rows: file-backed, created with a file descriptor, and anonymous, created with MAP_ANONYMOUS. Columns: MAP_PRIVATE, where writes stay in the process, and MAP_SHARED, where writes are seen by everyone. Private file mapping: pages come from the page cache, a write copies the page and never reaches the file, used for program code and libraries. Shared file mapping: the pages are the page cache itself, writes are seen by read and by every process mapping the file, used by databases and for model weights. Private anonymous mapping: zero-filled on first touch, used for the heap and stacks, copied on write after fork. Shared anonymous mapping: zero-filled shared memory that parent and children see after fork, shown in maps as /dev/zero deleted. Below, the lab's two maps lines for one file mapped both ways, rw-s and rw-p">
+<text class="lbl-xs" x="20" y="18">FOUR KINDS OF MAPPING · what backs the pages × who sees the writes</text>
+<text class="lbl-sm" x="140" y="42">MAP_PRIVATE · writes stay private</text>
+<text class="lbl-sm" x="405" y="42">MAP_SHARED · writes seen by all</text>
+<text class="lbl" x="20" y="80">FILE</text><text class="lbl-xs" x="20" y="98">mmap(..., fd, off)</text><text class="lbl-xs" x="20" y="112">pages from the</text><text class="lbl-xs" x="20" y="126">page cache</text>
+<text class="lbl" x="20" y="230">ANONYMOUS</text><text class="lbl-xs" x="20" y="248">MAP_ANONYMOUS,</text><text class="lbl-xs" x="20" y="262">fd -1: pages</text><text class="lbl-xs" x="20" y="276">start as zeros</text>
+<rect class="node-b" x="140" y="54" width="255" height="140" rx="8"/>
+<g class="lbl-xs"><text class="lbl-sm" x="152" y="74">private file mapping</text>
+<text x="152" y="94">a write copies the page: the copy is</text><text x="152" y="108">this process's, and never reaches the</text><text x="152" y="122">file; unwritten pages still follow it</text>
+<text x="152" y="144">uses: program code, libraries,</text><text x="152" y="158">read-only data files</text>
+<text x="152" y="180" fill="#1F4E79">maps: r-xp or rw-p, with a path</text></g>
+<rect class="node-g" x="405" y="54" width="255" height="140" rx="8"/>
+<g class="lbl-xs"><text class="lbl-sm" x="417" y="74">shared file mapping</text>
+<text x="417" y="94">the pages are the page cache itself:</text><text x="417" y="108">read() and every process mapping the</text><text x="417" y="122">file see a write at once; msync or</text><text x="417" y="136">fsync makes it durable (L16)</text>
+<text x="417" y="158">uses: databases, model weights, indexes</text>
+<text x="417" y="180" fill="#1F4E79">maps: rw-s, with a path</text></g>
+<rect class="node-a" x="140" y="204" width="255" height="140" rx="8"/>
+<g class="lbl-xs"><text class="lbl-sm" x="152" y="224">private anonymous mapping</text>
+<text x="152" y="244">zero-filled on first touch (L12)</text>
+<text x="152" y="266">uses: the heap, malloc, thread stacks</text>
+<text x="152" y="288">after fork: shared read-only, copied</text><text x="152" y="302">on the first write by either side</text>
+<text x="152" y="330" fill="#1F4E79">maps: rw-p, no path, or [heap]</text></g>
+<rect class="node-v" x="405" y="204" width="255" height="140" rx="8"/>
+<g class="lbl-xs"><text class="lbl-sm" x="417" y="224">shared anonymous mapping</text>
+<text x="417" y="244">zero-filled shared memory, kept in RAM</text><text x="417" y="258">or swap like a tmpfs file</text>
+<text x="417" y="280">after fork: parent and children see</text><text x="417" y="294">each other's writes</text>
+<text x="417" y="312">named cousins: shm_open, memfd_create</text>
+<text x="417" y="334" fill="#1F4E79">maps: rw-s /dev/zero (deleted)</text></g>
+<text class="lbl-xs" x="20" y="370">THE LAB'S /proc/self/maps, ONE FILE MAPPED BOTH WAYS · §06, experiment 1</text>
+<text class="wire-mono t-blue" x="20" y="390">rw-s 00000000 00:46 393946    /var/tmp/four-pages.bin</text>
+<text class="wire-mono t-blue" x="20" y="408">rw-p 00000000 00:46 393946    /var/tmp/four-pages.bin</text>
+</svg></div><figcaption>FIG. 1 — two independent choices give four kinds of mapping; the heap, the stack, the code and every shared-memory segment are each one of them.</figcaption></figure>
+<p>The lab's first experiment wrote a letter at the start of each page of a four-page file, mapped it twice in one process, once each way, and then wrote through each mapping and through <code>write()</code>, reading every page through all three after each step.</p>
+<div class="tradeoff"><table><thead><tr><th>Step</th><th>File, via <code>pread</code></th><th><code>MAP_SHARED</code></th><th><code>MAP_PRIVATE</code></th><th>Private copies</th></tr></thead><tbody>
+<tr><td>At the start</td><td><code>abcd</code></td><td><code>abcd</code></td><td><code>abcd</code></td><td>0&nbsp;kB</td></tr>
+<tr><td>The shared mapping writes <code>S</code> to page 0</td><td><code>Sbcd</code></td><td><code>Sbcd</code></td><td><code>Sbcd</code></td><td>0&nbsp;kB</td></tr>
+<tr><td>The private mapping writes <code>P</code> to page 1</td><td><code>Sbcd</code></td><td><code>Sbcd</code></td><td><code>SPcd</code></td><td>4&nbsp;kB</td></tr>
+<tr><td><code>write()</code> puts <code>W</code> in pages 1 and 2</td><td><code>SWWd</code></td><td><code>SWWd</code></td><td><code>SPWd</code></td><td>4&nbsp;kB</td></tr>
+</tbody></table></div>
+<p>The shared mapping and the file never disagree, because they are the same pages: a store through <code>MAP_SHARED</code> is visible to <code>read()</code> at once, with no system call in between. Visible is not durable, though; the page reaches the disk when write-back gets to it, or when <code>msync(MS_SYNC)</code> or <code>fsync</code> forces it (L16). The private mapping's write made one page of its own, the 4&nbsp;kB in the last column, which the file never saw. The surprise is in the private column of the last two rows: pages 0 and 2, which the private mapping had never written, show the other writers' changes. <code>MAP_PRIVATE</code> is not a snapshot. POSIX leaves it unspecified whether later changes to the file appear in a private mapping; on Linux, a private page that has not been written <em>is</em> the page-cache page, and it changes when the file does, until the process's own write gives it a copy.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;A process maps its configuration file <code>MAP_PRIVATE</code> so that a deploy rewriting the file cannot change what it sees. Does that work?&rdquo; No: unwritten pages follow the file, so a rewrite in place shows through, part old and part new. A truncation is worse: pages past the new end of the file raise <code>SIGBUS</code> when touched, which the lab triggered at offset 12,288 of a file cut to one page (&sect;06, experiment 5). The safe pattern is for the writer to write a new file and <code>rename()</code> it over the old name. A process that still has the old file mapped keeps the old inode and its pages, and the next <code>open()</code> gets the new one. Log rotation that truncates in place, such as <code>logrotate</code>'s <code>copytruncate</code>, is exactly the operation a mapping cannot survive.</p></div></section>
+
+<section id="s2"><div class="steptag"><b>02</b> Trade-off</div><h2><code>read()</code> or <code>mmap()</code>?</h2>
+<p>There are two ways to get a file's bytes into a process. <code>read()</code> copies them from the page cache into a buffer that the process owns, so the data then exists twice: once in the cache, once in the process's anonymous memory. <code>mmap()</code> copies nothing; it points the process's page-table entries at the page-cache pages themselves. With one process the difference is a copy. With many processes reading the same file, it is the difference between one copy in memory and one per process. The lab started four processes on one cached 256&nbsp;MiB file, first with <code>read()</code> into a private buffer, then with <code>mmap()</code>, and measured all four while they were alive together.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 400" role="img" aria-label="Static figure comparing read and mmap for four processes and one 256 MiB file that is already in the page cache. On the left, read: each process has its own 256 MiB anonymous buffer, filled by copying from the page cache; each shows RSS 263,096 kB and PSS 262,340 kB, the container's memory grew 1,027 MiB, and each read took 145 to 200 ms. On the right, mmap: each process's page table points at the same page-cache pages; each shows RSS 264,052 kB but PSS 65,919 kB, the container's memory grew 2 MiB, and each pass took 5.0 to 8.2 ms. Below, what each costs: read makes a system call and a copy, and reports errors as return values; mmap takes a fault per 16 pages and reports errors as SIGBUS">
+<text class="lbl-xs" x="20" y="18">FOUR PROCESSES, ONE CACHED 256 MiB FILE · §06, experiment 2</text>
+<rect x="20" y="28" width="310" height="300" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<rect x="350" y="28" width="310" height="300" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text class="lbl-sm" x="32" y="48">read(): a copy per process</text>
+<text class="lbl-sm" x="362" y="48">mmap(): one copy, mapped by all</text>
+<g class="lbl-xs">
+<rect class="node-b" x="32" y="60" width="66" height="30" rx="6"/><text x="42" y="79">proc 1</text>
+<rect class="node-b" x="104" y="60" width="66" height="30" rx="6"/><text x="114" y="79">proc 2</text>
+<rect class="node-b" x="176" y="60" width="66" height="30" rx="6"/><text x="186" y="79">proc 3</text>
+<rect class="node-b" x="248" y="60" width="66" height="30" rx="6"/><text x="258" y="79">proc 4</text>
+<rect class="node-a" x="32" y="96" width="66" height="48" rx="6"/><text x="40" y="115">buffer</text><text x="40" y="131">256 MiB</text>
+<rect class="node-a" x="104" y="96" width="66" height="48" rx="6"/><text x="112" y="115">buffer</text><text x="112" y="131">256 MiB</text>
+<rect class="node-a" x="176" y="96" width="66" height="48" rx="6"/><text x="184" y="115">buffer</text><text x="184" y="131">256 MiB</text>
+<rect class="node-a" x="248" y="96" width="66" height="48" rx="6"/><text x="256" y="115">buffer</text><text x="256" y="131">256 MiB</text>
+</g>
+<g><path class="flow" d="M65 206 V150" marker-end="url(#arrow)"/><path class="flow" d="M137 206 V150" marker-end="url(#arrow)"/><path class="flow" d="M209 206 V150" marker-end="url(#arrow)"/><path class="flow" d="M281 206 V150" marker-end="url(#arrow)"/></g>
+<text class="lbl-xs t-blue" x="70" y="180">copy</text><text class="lbl-xs t-blue" x="142" y="180">copy</text><text class="lbl-xs t-blue" x="214" y="180">copy</text><text class="lbl-xs t-blue" x="286" y="180">copy</text>
+<rect class="node-g" x="32" y="208" width="282" height="40" rx="7"/><text class="lbl-xs" x="44" y="232">page cache: the file, 256 MiB, held once</text>
+<g class="lbl-xs"><text x="32" y="272">each: Rss 263,096 kB · Pss 262,340 kB</text><text x="32" y="288">container memory: +1,027 MiB</text><text x="32" y="304">each read: 145–200 ms, a copy and a</text><text x="32" y="320">fault per buffer page</text></g>
+<g class="lbl-xs">
+<rect class="node-b" x="362" y="60" width="66" height="30" rx="6"/><text x="372" y="79">proc 1</text>
+<rect class="node-b" x="434" y="60" width="66" height="30" rx="6"/><text x="444" y="79">proc 2</text>
+<rect class="node-b" x="506" y="60" width="66" height="30" rx="6"/><text x="516" y="79">proc 3</text>
+<rect class="node-b" x="578" y="60" width="66" height="30" rx="6"/><text x="588" y="79">proc 4</text>
+<rect class="node-dash" x="362" y="96" width="66" height="48" rx="6"/><text x="370" y="115">page</text><text x="370" y="131">table</text>
+<rect class="node-dash" x="434" y="96" width="66" height="48" rx="6"/><text x="442" y="115">page</text><text x="442" y="131">table</text>
+<rect class="node-dash" x="506" y="96" width="66" height="48" rx="6"/><text x="514" y="115">page</text><text x="514" y="131">table</text>
+<rect class="node-dash" x="578" y="96" width="66" height="48" rx="6"/><text x="586" y="115">page</text><text x="586" y="131">table</text>
+</g>
+<g><path class="flow-g" d="M395 144 L470 204" marker-end="url(#arrow-g)"/><path class="flow-g" d="M467 144 L490 204" marker-end="url(#arrow-g)"/><path class="flow-g" d="M539 144 L520 204" marker-end="url(#arrow-g)"/><path class="flow-g" d="M611 144 L540 204" marker-end="url(#arrow-g)"/></g>
+<rect class="node-g" x="362" y="208" width="282" height="40" rx="7"/><text class="lbl-xs" x="374" y="232">page cache: the file, 256 MiB, held once</text>
+<g class="lbl-xs"><text x="362" y="272">each: Rss 264,052 kB · Pss 65,919 kB</text><text x="362" y="288">container memory: +2 MiB</text><text x="362" y="304">each pass: 5.0–8.2 ms, one fault</text><text x="362" y="320">per 16 pages (fault-around, L12)</text></g>
+<g class="lbl-xs"><text x="20" y="350">read(): a system call and a copy each time; errors come back as -1 and errno.</text>
+<text x="20" y="366">mmap(): no copy and shared pages; errors, and pages past the end of the file, arrive as SIGBUS.</text>
+<text x="20" y="382">Rss counts every page a process maps; Pss divides each page among the processes that map it.</text></g>
+</svg></div><figcaption>FIG. 2 — the same file in four processes: four extra copies with <code>read()</code>, none with <code>mmap()</code>; RSS cannot tell the two apart, PSS can.</figcaption></figure>
+<p>With <code>read()</code>, each process held 262,144&nbsp;kB of anonymous memory, its own copy, and the container grew by 1,027&nbsp;MiB: four copies on top of the cache. With <code>mmap()</code>, each process showed slightly <em>more</em> resident memory, 264,052&nbsp;kB, almost all of it file pages, yet the container grew by 2&nbsp;MiB, the four processes' page tables. The resident set size, <strong>RSS</strong>, counts every page a process has mapped, however many others map it too; it cannot distinguish a private gigabyte from a shared one. The proportional set size, <strong>PSS</strong> in <code>/proc/PID/smaps_rollup</code>, charges each page to the processes mapping it in equal parts: 65,919&nbsp;kB each here, and the four add up to 263,676&nbsp;kB, about the file. Mapping was also faster, 5 to 8&nbsp;ms against 145 to 200&nbsp;ms, since no byte was copied and fault-around mapped sixteen cached pages per fault (L12).</p>
+<div class="vs"><div class="col"><h4>Reach for <code>mmap()</code> when</h4><ul><li>Many processes read the same large file: model weights shared by worker processes, a static index, a read-mostly embedded database.</li><li>Access is random over a big file, and a system call per access would cost more than an occasional page fault.</li><li>You want the kernel to keep only the hot parts resident and to evict cold ones as clean pages, which costs nothing to drop.</li></ul></div><div class="col"><h4>Reach for <code>read()</code> when</h4><ul><li>You need errors as return values: on a mapping, a failed read from disk or an access past a shortened file is a <code>SIGBUS</code> in the middle of ordinary code.</li><li>You stream through a file once; readahead serves <code>read()</code> as well, without page-table setup and teardown.</li><li>You need to control what is cached and when it is written. Most database engines keep their own buffer pool, read with <code>pread</code> or <code>O_DIRECT</code>, and decide eviction and flushing themselves (L16).</li></ul></div></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Eight worker processes each show 3&nbsp;GB resident on a 16&nbsp;GB machine, and it is not swapping. Where is the memory?&rdquo; Shared pages counted eight times. Workers forked from one parent share its pages copy-on-write until they write them, and workers that map the same file share the page cache; RSS counts every such page in every process. Sum PSS instead (<code>grep Pss /proc/PID/smaps_rollup</code>), or read the container's <code>memory.current</code>, which charges each page once. A monitoring alert built on the sum of RSS over-reports a pre-fork server; one built on a single worker's RSS cannot see the shared pages that worker is about to copy.</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> The mechanism</div><h2><code>fork</code> and copy-on-write ▸</h2>
+<p><code>fork()</code> has to give the child a copy of the parent's memory (L04). Copying every page would make <code>fork</code> as slow as copying the heap, and usually pointless, since most children call <code>exec</code> at once and throw the copy away. Linux copies the page tables instead. For each private, writable page, it makes the entry read-only in <em>both</em> processes and counts the page as shared; the first write by either side to such a page faults, and only then is that one page copied. Step through four pages of a private heap.</p>
+<figure><div class="blueprint stepper" id="fig-cow"><svg viewBox="0 0 680 500" role="img" aria-label="Interactive figure of fork and copy-on-write with four pages of a private heap. On the left the parent's page table, on the right the child's, in the middle the physical frames A to D, plus copies C-prime and A-prime. Steps: before fork, the parent maps A to D writable; fork copies the entries, not the pages, and makes them read-only on both sides, each frame now with two references; the child reads page 1 without a fault; the parent writes page 2, faults, and the kernel copies frame C into C-prime for the parent; the child writes page 0 and gets its own copy A-prime; the child exits and its references drop; the parent writes page 3, faults once more, but is now the only user, so the kernel makes the entry writable without copying; with 2 MiB pages the kernel splits a shared huge page and still copies only 4 KiB; finally the costs: a page-table copy at fork and one fault and one 4 KiB copy per page first written while shared">
+<text class="lbl-xs" x="20" y="18">fork() AND COPY-ON-WRITE · four pages of a private heap · costs from §06, experiments 6 and 7</text>
+<text class="lbl-xs" x="20" y="42">PARENT · page table</text>
+<text class="lbl-xs" x="270" y="42">PHYSICAL FRAMES</text>
+<text class="lbl-xs" x="490" y="42">CHILD · page table</text>
+<g id="cw-lines">
+<line id="cw-p0" class="flow" x1="190" y1="69" x2="266" y2="69" marker-end="url(#arrow)"/>
+<line id="cw-p1" class="flow" x1="190" y1="113" x2="266" y2="113" marker-end="url(#arrow)"/>
+<line id="cw-p2" class="flow" x1="190" y1="157" x2="266" y2="157" marker-end="url(#arrow)"/>
+<line id="cw-p3" class="flow" x1="190" y1="201" x2="266" y2="201" marker-end="url(#arrow)"/>
+<line id="cw-p2n" class="flow-g" x1="190" y1="157" x2="266" y2="249" marker-end="url(#arrow-g)"/>
+<line id="cw-c0" class="flow" x1="490" y1="69" x2="414" y2="69" marker-end="url(#arrow)"/>
+<line id="cw-c1" class="flow" x1="490" y1="113" x2="414" y2="113" marker-end="url(#arrow)"/>
+<line id="cw-c2" class="flow" x1="490" y1="157" x2="414" y2="157" marker-end="url(#arrow)"/>
+<line id="cw-c3" class="flow" x1="490" y1="201" x2="414" y2="201" marker-end="url(#arrow)"/>
+<line id="cw-c0n" class="flow-g" x1="490" y1="69" x2="414" y2="293" marker-end="url(#arrow-g)"/>
+</g>
+<rect id="cw-pe0" class="node-b" x="20" y="52" width="170" height="34" rx="6"/><text id="cw-pt0" class="lbl-sm" x="32" y="73"></text>
+<rect id="cw-pe1" class="node-b" x="20" y="96" width="170" height="34" rx="6"/><text id="cw-pt1" class="lbl-sm" x="32" y="117"></text>
+<rect id="cw-pe2" class="node-b" x="20" y="140" width="170" height="34" rx="6"/><text id="cw-pt2" class="lbl-sm" x="32" y="161"></text>
+<rect id="cw-pe3" class="node-b" x="20" y="184" width="170" height="34" rx="6"/><text id="cw-pt3" class="lbl-sm" x="32" y="205"></text>
+<rect id="cw-ce0" class="node-dash" x="490" y="52" width="170" height="34" rx="6"/><text id="cw-ct0" class="lbl-sm" x="502" y="73"></text>
+<rect id="cw-ce1" class="node-dash" x="490" y="96" width="170" height="34" rx="6"/><text id="cw-ct1" class="lbl-sm" x="502" y="117"></text>
+<rect id="cw-ce2" class="node-dash" x="490" y="140" width="170" height="34" rx="6"/><text id="cw-ct2" class="lbl-sm" x="502" y="161"></text>
+<rect id="cw-ce3" class="node-dash" x="490" y="184" width="170" height="34" rx="6"/><text id="cw-ct3" class="lbl-sm" x="502" y="205"></text>
+<rect id="cw-f0" class="node-o" x="270" y="52" width="140" height="34" rx="6"/><text class="lbl-sm" x="282" y="73">A</text><text id="cw-r0" class="lbl-xs" x="330" y="73"></text>
+<rect id="cw-f1" class="node-o" x="270" y="96" width="140" height="34" rx="6"/><text class="lbl-sm" x="282" y="117">B</text><text id="cw-r1" class="lbl-xs" x="330" y="117"></text>
+<rect id="cw-f2" class="node-o" x="270" y="140" width="140" height="34" rx="6"/><text class="lbl-sm" x="282" y="161">C</text><text id="cw-r2" class="lbl-xs" x="330" y="161"></text>
+<rect id="cw-f3" class="node-o" x="270" y="184" width="140" height="34" rx="6"/><text class="lbl-sm" x="282" y="205">D</text><text id="cw-r3" class="lbl-xs" x="330" y="205"></text>
+<g id="cw-f4"><rect class="node-g" x="270" y="232" width="140" height="34" rx="6"/><text class="lbl-sm" x="282" y="253">C′ copy</text><text id="cw-r4" class="lbl-xs" x="350" y="253"></text></g>
+<g id="cw-f5"><rect class="node-g" x="270" y="276" width="140" height="34" rx="6"/><text class="lbl-sm" x="282" y="297">A′ copy</text><text id="cw-r5" class="lbl-xs" x="350" y="297"></text></g>
+<text class="lbl-xs" x="20" y="240">rw: writable, private</text>
+<text class="lbl-xs" x="20" y="256">r·cow: read-only until</text>
+<text class="lbl-xs" x="20" y="270">a write copies it</text>
+<text class="lbl-xs" x="490" y="240">refs: page-table entries</text>
+<text class="lbl-xs" x="490" y="256">pointing at the frame</text>
+<rect x="20" y="320" width="640" height="172" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="cw-t" class="lbl" x="36" y="346"></text>
+<text id="cw-1" class="lbl-sm" x="36" y="370"></text>
+<text id="cw-2" class="lbl-sm" x="36" y="390"></text>
+<text id="cw-3" class="lbl-sm" x="36" y="410"></text>
+<text class="lbl-xs" x="36" y="438">FROM THE LAB</text>
+<text id="cw-l1" class="wire-mono t-blue" x="36" y="460"></text>
+<text id="cw-l2" class="wire-mono t-blue" x="36" y="480"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 3 — interactive: <code>fork</code> shares every page and copies none; each page is copied only when someone writes it while it is still shared.</figcaption></figure>
+<p>So <code>fork</code> has three costs, and only the first is paid inside the call. <strong>At fork</strong>, the page tables: in 6.18's <code>mm/memory.c</code>, <code>copy_present_ptes()</code> write-protects each writable private entry in the parent as well as copying it to the child, and with 4&nbsp;KiB pages a gigabyte of resident anonymous memory has 262,144 entries, 2&nbsp;MiB of page table. <strong>While both live</strong>, a fault and a 4&nbsp;KiB copy for each page that either one writes first, 1.8 to 6.6&nbsp;&micro;s each in the lab. And <strong>afterwards</strong>, one more fault for every page the parent writes, even when the child has long gone, because the entries stay read-only until a fault looks at them: the kernel then finds that the page has a single user and makes the entry writable again without copying. The lab's parent took 235,929 such faults, 189&nbsp;ms, to rewrite its heap after its child had exited, and its memory did not grow.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 400" role="img" aria-label="Static chart of fork time measured in the lab, median of seven, on a log scale. A small process: 0.08 ms. With 4 KiB pages, all touched: 256 MiB 1.17 ms, 1 GiB 2.84 ms, 2 GiB 5.37 ms. With 2 MiB pages: 256 MiB 0.17 ms, 1 GiB 0.43 ms, 2 GiB 0.78 ms. A 256 MiB shared file mapping, all pages mapped: 0.24 ms, because file page tables are not copied. Starting /bin/true from a 2 GiB process: fork plus exec 16.31 ms, posix_spawn 0.46 ms. After the forks, the parent's next write to each page still faulted: 524,288 faults, 502.8 ms">
+<text class="lbl-xs" x="20" y="18">WHAT fork() COSTS IN THE PARENT · median of 7 · §06, experiment 6 · log scale</text>
+<g stroke="#E3DBCB"><line x1="200" y1="30" x2="200" y2="300"/><line x1="310" y1="30" x2="310" y2="300"/><line x1="420" y1="30" x2="420" y2="300"/><line x1="530" y1="30" x2="530" y2="300"/><line x1="640" y1="30" x2="640" y2="300"/></g>
+<g class="lbl-xs" text-anchor="middle"><text x="200" y="314">0.01 ms</text><text x="310" y="314">0.1</text><text x="420" y="314">1</text><text x="530" y="314">10</text><text x="640" y="314">100</text></g>
+<g class="lbl-xs"><text x="20" y="47">a small process</text>
+<text x="20" y="73">256 MiB · 4 KiB pages</text><text x="20" y="99">1 GiB · 4 KiB pages</text><text x="20" y="125">2 GiB · 4 KiB pages</text>
+<text x="20" y="151">256 MiB · 2 MiB pages</text><text x="20" y="177">1 GiB · 2 MiB pages</text><text x="20" y="203">2 GiB · 2 MiB pages</text>
+<text x="20" y="229">256 MiB file, MAP_SHARED</text>
+<text x="20" y="255">2 GiB: fork + exec true</text><text x="20" y="281">2 GiB: posix_spawn true</text></g>
+<rect x="200" y="36" width="99.3" height="14" fill="#4A7BA6"/><text class="lbl-xs" x="306" y="47">0.08 ms</text>
+<rect x="200" y="62" width="227.5" height="14" fill="#C98A2B"/><text class="lbl-xs" x="434" y="73">1.17 ms · VmPTE 560 kB</text>
+<rect x="200" y="88" width="269.9" height="14" fill="#C98A2B"/><text class="lbl-xs" x="476" y="99">2.84 ms · VmPTE 2,096 kB</text>
+<rect x="200" y="114" width="300.3" height="14" fill="#C98A2B"/><text class="lbl-xs" x="506" y="125">5.37 ms · VmPTE 4,148 kB</text>
+<rect x="200" y="140" width="135.4" height="14" fill="#69B34C"/><text class="lbl-xs" x="342" y="151">0.17 ms</text>
+<rect x="200" y="166" width="179.7" height="14" fill="#69B34C"/><text class="lbl-xs" x="386" y="177">0.43 ms · one entry per 2 MiB</text>
+<rect x="200" y="192" width="208.1" height="14" fill="#69B34C"/><text class="lbl-xs" x="415" y="203">0.78 ms</text>
+<rect x="200" y="218" width="151.8" height="14" fill="#4A7BA6"/><text class="lbl-xs" x="358" y="229">0.24 ms · file entries not copied</text>
+<rect x="200" y="244" width="353.4" height="14" fill="#B0532F"/><text class="lbl-xs" x="560" y="255">16.31 ms</text>
+<rect x="200" y="270" width="182.9" height="14" fill="#69B34C"/><text class="lbl-xs" x="389" y="281">0.46 ms · no page tables copied</text>
+<rect x="20" y="328" width="640" height="64" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="348">With 4 KiB pages, fork copies 262,144 entries per GiB: about 2.8 ms per GiB here, linear in memory.</text>
+<text x="34" y="364">VmPTE is the same with 2 MiB pages: each huge page keeps a spare table in reserve for a split.</text>
+<text x="34" y="380">After those forks the parent rewrote its 2 GiB: 524,288 faults, 502.8 ms, with every child gone.</text></g>
+</svg></div><figcaption>FIG. 4 — <code>fork</code> time follows the number of page-table entries to copy: cut it sharply with huge pages, skip it with <code>posix_spawn</code>.</figcaption></figure>
+<p>The chart shows what decides the first cost. With 4&nbsp;KiB pages it grew with the heap, 1.17&nbsp;ms for 256&nbsp;MiB to 5.37&nbsp;ms for 2&nbsp;GiB, and the main thread is stopped for all of it, which is the pause Redis reports as <code>latest_fork_usec</code>. With 2&nbsp;MiB pages each entry covers 512 times as much, and 1&nbsp;GiB forked in 0.43&nbsp;ms. <code>VmPTE</code> did not shrink with them, because the kernel keeps a page table in reserve for every huge page so that it can always be split later. A file mapping that the process has never written to costs almost nothing: <code>vma_needs_copy()</code> skips copying its entries, since the child can fault the pages back in from the page cache. And <code>posix_spawn</code>, which glibc implements with <code>CLONE_VM</code> and <code>CLONE_VFORK</code> (L04), copies no page tables and leaves the parent's entries writable: 0.46&nbsp;ms to run <code>/bin/true</code> from a 2&nbsp;GiB process, against 16.31&nbsp;ms for <code>fork</code> and <code>exec</code>.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;What goes wrong if you <code>fork</code> a multithreaded process?&rdquo; The child gets a copy of all the memory but only the thread that called <code>fork</code>. A mutex that another thread held at that instant is copied locked, and no thread in the child will ever unlock it, so the child can deadlock inside <code>malloc</code> or a logging call. <code>fork(2)</code> therefore allows the child only async-signal-safe functions until it calls <code>exec</code>. This is why Python warns, since 3.12, when <code>os.fork()</code> runs with threads present, and why its <code>multiprocessing</code> module stopped using plain <code>fork</code> by default in 3.14: workers now come from a single-threaded fork server. A strong answer adds the simple rule: in a threaded program, use <code>posix_spawn</code> or <code>fork</code> followed directly by <code>exec</code>.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> In production</div><h2>Snapshots by fork: Redis <code>BGSAVE</code> ▸</h2>
+<p>Copy-on-write gives a process something hard to get any other way: a consistent, frozen view of its whole memory, at the cost of a <code>fork</code>. Redis uses it for persistence. For <code>BGSAVE</code> and for rewriting its append-only file, it forks; the child sees the dataset exactly as it was at the instant of the fork and writes it to disk at its own pace, while the parent goes on serving reads and writes. The parent needs no locks and no copying up front. The price is paid in memory, one page at a time, for every page the parent writes while the child is still running. Step through the lab's version.</p>
+<figure><div class="blueprint stepper" id="fig-bgsave"><svg viewBox="0 0 680 500" role="img" aria-label="Interactive chart of a fork-based snapshot in the lab, memory of the container against how much of its 1 GiB heap the parent has rewritten, with a 1,536 MiB limit and no swap. Before the fork the container uses 1,026 MiB. The fork pauses the parent for a few milliseconds and adds the child's page tables. As the parent rewrites its heap the memory climbs: 1,131 MiB at 10 percent, 1,233 at 20, 1,336 at 30, 1,438 at 40. In the first ending, both processes have an OOM score of 743 and the kernel kills the parent, the server, with exit status 137. In the second, the child has raised its oom_score_adj to 800, its score is 1,276, the child is killed, memory falls back to 1,026 MiB and the parent keeps running, but the snapshot is lost and Redis would refuse writes with a MISCONF error. Finally, the fixes: headroom for the copies, saving from a replica, transparent huge pages off for Redis, and fork not failing for lack of overcommit">
+<text class="lbl-xs" x="20" y="18">A SNAPSHOT BY fork() UNDER A 1,536 MiB LIMIT · §06, experiments 8 and 9</text>
+<g stroke="#E3DBCB"><line x1="70" y1="40" x2="640" y2="40"/><line x1="70" y1="100" x2="640" y2="100"/><line x1="70" y1="160" x2="640" y2="160"/><line x1="70" y1="220" x2="640" y2="220"/></g>
+<line x1="70" y1="250" x2="640" y2="250" stroke="#20201D" stroke-width="1.4"/>
+<g class="lbl-xs" text-anchor="end"><text x="62" y="44">1,600</text><text x="62" y="104">1,400</text><text x="62" y="164">1,200</text><text x="62" y="224">1,000</text><text x="62" y="254">MiB</text></g>
+<line x1="70" y1="59.2" x2="640" y2="59.2" stroke="#B0532F" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text class="lbl-xs t-rust" x="500" y="54">memory.max 1,536 MiB</text>
+<g class="lbl-xs" text-anchor="middle"><text x="130" y="266">fork</text><text x="180" y="266">10%</text><text x="230" y="266">20%</text><text x="280" y="266">30%</text><text x="330" y="266">40%</text><text x="380" y="266">50%</text><text x="430" y="266">60%</text><text x="480" y="266">70%</text><text x="530" y="266">80%</text><text x="580" y="266">90%</text><text x="630" y="266">100%</text></g>
+<text class="lbl-xs" x="70" y="282">of the 1 GiB heap rewritten by the parent →</text>
+<path id="bg-base" d="M70 212.2 H130" stroke="#1F4E79" stroke-width="3" fill="none"/>
+<g id="bg-fork"><line x1="130" y1="70" x2="130" y2="250" stroke="#5C7A2E" stroke-width="1.4" stroke-dasharray="3 3"/><text class="lbl-xs t-olive" x="136" y="230">fork(): the child</text><text class="lbl-xs t-olive" x="136" y="242">shares every page</text></g>
+<path id="bg-s1" d="M130 212.2 L180 180.7" stroke="#C98A2B" stroke-width="3" fill="none"/>
+<path id="bg-s2" d="M180 180.7 L230 150.1 L280 119.2 L330 88.6" stroke="#C98A2B" stroke-width="3" fill="none"/>
+<g id="bg-a"><path d="M330 88.6 L352 66" stroke="#B0532F" stroke-width="3" fill="none"/><path d="M344 58 l16 16 M360 58 l-16 16" stroke="#B0532F" stroke-width="3"/><line x1="352" y1="76" x2="352" y2="250" stroke="#B0532F" stroke-width="1.6" stroke-dasharray="4 3"/><text class="lbl-xs t-rust" x="362" y="92">the parent is killed:</text><text class="lbl-xs t-rust" x="362" y="106">exit 137, and the child</text><text class="lbl-xs t-rust" x="362" y="120">dies with the container</text></g>
+<g id="bg-b"><path d="M330 88.6 L380 113.5 L430 212.2 H630" stroke="#1F4E79" stroke-width="3" fill="none"/><path d="M372 104 l16 16 M388 104 l-16 16" stroke="#B0532F" stroke-width="3"/><text class="lbl-xs t-rust" x="420" y="124">the child is killed;</text><text class="lbl-xs t-rust" x="420" y="138">its old pages are freed</text><text class="lbl-xs t-blue" x="470" y="204">the parent carries on, 1,026 MiB</text></g>
+<text class="lbl-xs" x="20" y="304">PARENT</text><text id="bg-par" class="wire-mono" x="80" y="304"></text>
+<text class="lbl-xs" x="20" y="322">CHILD</text><text id="bg-chi" class="wire-mono" x="80" y="322"></text>
+<rect x="20" y="334" width="640" height="158" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="bg-t" class="lbl" x="36" y="360"></text>
+<text id="bg-1" class="lbl-sm" x="36" y="384"></text>
+<text id="bg-2" class="lbl-sm" x="36" y="404"></text>
+<text id="bg-3" class="lbl-sm" x="36" y="424"></text>
+<text class="lbl-xs" x="36" y="450">FROM THE LAB</text>
+<text id="bg-l1" class="wire-mono t-blue" x="36" y="474"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 5 — interactive: a fork-based snapshot costs memory in proportion to what the parent writes while it runs; under a hard limit, something gets killed, and the kernel decides what.</figcaption></figure>
+<p>How much memory a snapshot needs is set by the distinct pages the parent writes while the child runs, not by the dataset. The lab measured it directly: fork with a 1&nbsp;GiB heap, then let the parent write a fraction of its pages, spread evenly, while the child still holds the old ones.</p>
+<div class="tradeoff"><table><thead><tr><th>While the child lives, the parent writes</th><th>4&nbsp;KiB pages: faults · time · memory</th><th>2&nbsp;MiB pages: faults · time · memory</th></tr></thead><tbody>
+<tr><td>Nothing</td><td>2 &middot; 0.0&nbsp;ms &middot; +3&nbsp;MiB</td><td>1 &middot; 0.0&nbsp;ms &middot; +3&nbsp;MiB</td></tr>
+<tr><td>1 page in 512, one per 2&nbsp;MiB</td><td>513 &middot; 0.9&nbsp;ms &middot; +4&nbsp;MiB</td><td>512 &middot; 10.0&nbsp;ms &middot; +4&nbsp;MiB</td></tr>
+<tr><td>1 page in 100</td><td>2,623 &middot; 6.8&nbsp;ms &middot; +12&nbsp;MiB</td><td>2,622 &middot; 29.6&nbsp;ms &middot; +12&nbsp;MiB</td></tr>
+<tr><td>1 page in 10</td><td>26,217 &middot; 80.2&nbsp;ms &middot; +105&nbsp;MiB</td><td>26,216 &middot; 113.7&nbsp;ms &middot; +102&nbsp;MiB</td></tr>
+<tr><td>1 page in 2</td><td>131,074 &middot; 584.3&nbsp;ms &middot; +514&nbsp;MiB</td><td>131,073 &middot; 503.9&nbsp;ms &middot; +512&nbsp;MiB</td></tr>
+<tr><td>Every page</td><td>262,146 &middot; 1,719.5&nbsp;ms &middot; +1,026&nbsp;MiB</td><td>262,145 &middot; 748.4&nbsp;ms &middot; +1,026&nbsp;MiB</td></tr>
+</tbody></table></div>
+<p>Memory grew by almost exactly the pages written, 4&nbsp;KiB each, and the processes' PSS added up to 2,048&nbsp;MiB once every page had been written: two full copies. The &ldquo;nothing&rdquo; row is the child's page tables. Times are this VM's and vary between runs; the 4&nbsp;KiB &ldquo;every page&rdquo; row took 838.5&nbsp;ms in an earlier run. The column to read is memory.</p>
+<p>The 2&nbsp;MiB column corrects an old warning. Redis's latency documentation says that with transparent huge pages on, a few writes after <code>fork</code> copy almost the whole process. That was true while a write to a shared huge page copied all 2&nbsp;MiB of it. Since Linux 5.8 the kernel splits the shared huge page's entry into 512 small ones and copies only the 4&nbsp;KiB written; 6.18's <code>do_huge_pmd_wp_page()</code> still does exactly that. One write per 2&nbsp;MiB grew memory by 4&nbsp;MiB with either page size. What huge pages still cost here is time and their own benefit: the first write into each 2&nbsp;MiB range paid for the split, 19.6&nbsp;&micro;s a fault against 1.8, and the parent's <code>AnonHugePages</code> fell from 1,024&nbsp;MiB to 0: every one of its huge pages had been split. Redis 8.12 still ships <code>disable-thp yes</code>, which turns THP off for its own process when the system setting is <code>always</code>; keep it.</p>
+<div class="vs"><div class="col"><h4>What to watch</h4><ul><li><code>INFO stats</code>: <code>latest_fork_usec</code>, the pause inside <code>fork</code>, which grows with the dataset.</li><li><code>INFO persistence</code>: <code>current_cow_size</code> and <code>current_cow_peak</code> during a save, <code>rdb_last_cow_size</code> and <code>aof_last_cow_size</code> after: the memory the copies took.</li><li>The container's <code>memory.current</code> against <code>memory.max</code> while a save runs, and <code>oom_kill</code> in <code>memory.events</code>.</li></ul></div><div class="col"><h4>What to change</h4><ul><li>Leave headroom for the copies: at least the largest <code>rdb_last_cow_size</code> seen at peak write load, not a fixed fraction of the dataset.</li><li>Save less often, at quiet times, or from a replica. With <code>oom-score-adj yes</code>, Redis raises its children's scores so the kernel kills a child before the server; it is off by default.</li><li>A failed save is not silent: with <code>stop-writes-on-bgsave-error yes</code>, the default, Redis refuses writes with a <code>MISCONF</code> error until a save succeeds. And <code>fork</code> itself can fail for lack of memory under strict overcommit (L14).</li></ul></div></div>
+<p>The same arithmetic catches pre-fork servers. A Python web server that loads its application in a parent and forks workers, such as gunicorn with <code>--preload</code>, expects the workers to share the parent's objects. But CPython keeps each object's reference count inside the object, so merely using an object in a worker writes to the page that holds it, and the cyclic garbage collector writes to the objects it examines. The pages get copied although no program logic changed anything, and each worker's private memory creeps toward the parent's size. <code>gc.freeze()</code>, called just before forking, moves the parent's objects out of the collector's view and removes the second source; reference counting remains.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Redis holds 10&nbsp;GB. How much memory does the machine need?&rdquo; Not 20&nbsp;GB, and not 10. Enough for the dataset plus the pages written during the longest save at the busiest time, plus the child's page tables, about 20&nbsp;MB per 10&nbsp;GB with 4&nbsp;KiB pages. A read-heavy cache may need a few percent extra; a write-heavy store saving for a minute may approach double. Measure <code>rdb_last_cow_size</code>, size for its peak, and decide which process the OOM killer should take if you are wrong. Then mention the pause: copying those page tables stops the server for milliseconds per gigabyte, more on some hypervisors, and <code>latest_fork_usec</code> shows it.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> On purpose</div><h2>Shared memory between processes</h2>
+<p>Everything so far shared memory by accident of <code>fork</code>, and copied it at the first write. To share memory on purpose, two processes map the same pages <code>MAP_SHARED</code>, and the stores of one become the loads of the other, with no system call and no copy in between: the fastest channel two processes can have. There are three ways to arrange it, and they differ in who can join and how long the memory lives.</p>
+<div class="tradeoff"><table><thead><tr><th>Mechanism</th><th>Who can share it</th><th>How it is found</th><th>Lives until</th><th>In the lab</th></tr></thead><tbody>
+<tr><td><code>mmap(MAP_SHARED | MAP_ANONYMOUS)</code></td><td>The process and the children it forks afterwards</td><td>Inherited across <code>fork</code></td><td>The last process unmaps it</td><td>The child wrote 42; the parent read 42 here and 0 in a private mapping</td></tr>
+<tr><td><code>shm_open()</code> + <code>ftruncate()</code> + <code>mmap()</code></td><td>Any process with permission</td><td>A name, a file in <code>/dev/shm</code></td><td><code>shm_unlink()</code>, or reboot: it outlives its creator</td><td>One process wrote and exited; another opened the name and read the text</td></tr>
+<tr><td><code>memfd_create()</code> + <code>mmap()</code></td><td>Processes given the descriptor</td><td>No name: the fd is inherited or passed over a Unix socket (L21)</td><td>The last descriptor and mapping go</td><td>&mdash;</td></tr>
+</tbody></table></div>
+<p>All three are the same thing underneath: pages of the kernel's in-memory filesystem, <strong>shmem</strong>, which is why a shared anonymous mapping appears in <code>/proc/PID/maps</code> as <code>/dev/zero (deleted)</code> and a POSIX object as a file in <code>/dev/shm</code>, a <code>tmpfs</code>. A <code>memfd</code> can also be <em>sealed</em> (<code>MFD_ALLOW_SEALING</code> with <code>F_ADD_SEALS</code>), so a receiver can rely on its size or contents not changing under it. Shared pages are just memory, though: two processes updating them need the same care as two threads (L08), atomics or a mutex created with <code>PTHREAD_PROCESS_SHARED</code> inside the shared region itself.</p>
+<p>The failure people meet is the size. <code>/dev/shm</code> is a <code>tmpfs</code> with a limit, and in the lab's Docker it was 64&nbsp;MiB by default. Sizing a shared-memory object to 128&nbsp;MiB with <code>ftruncate</code> succeeded, because tmpfs allocates pages only when they are written. Writing them then went well until the 64&nbsp;MiB mark, where the store raised <code>SIGBUS</code> (<code>BUS_ADRERR</code>, at offset 67,108,864): the error arrives on the instruction that needs the page, not at a call that could return <code>ENOSPC</code>. With <code>--shm-size=256m</code> the same program wrote all 128&nbsp;MiB. This is the &ldquo;bus error&rdquo; that kills data-loader workers passing batches through shared memory, and browsers, in containers. In Kubernetes the usual fix is an <code>emptyDir</code> with <code>medium: Memory</code> mounted at <code>/dev/shm</code>; its pages, like all tmpfs pages, count against the memory limit of the container that wrote them.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;A container's memory keeps growing, but no process's RSS does. What could hold it?&rdquo; Files in a tmpfs: <code>/dev/shm</code> objects that nobody unlinked, or a memory-backed volume. They are charged to the cgroup as <code>shmem</code> in <code>memory.stat</code>, they persist after the process that wrote them exits, and unlike page cache they cannot simply be dropped under pressure: with no swap they stay in RAM until deleted. Check <code>df -h /dev/shm</code> and <code>ls -l /dev/shm</code>, and make whoever creates a named segment responsible for <code>shm_unlink</code>.</p></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> Build</div><h2>One program, nine experiments</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Docker · Debian 13 · GCC 14.2 · cgroup v2 limits · /dev/shm sizes</span></div><div class="wbody">
+<div class="wname">Map a file both ways, fork a gigabyte, and run out of memory on purpose</div><p class="wprompt"><code>mm.c</code> maps one file shared and private and reads it after each kind of write; has four processes hold one file with <code>read()</code> and then with <code>mmap()</code>; shares anonymous and POSIX shared memory; fills <code>/dev/shm</code> past its size; reads a mapped file after truncating it; times <code>fork</code> against heap size and page size, and <code>posix_spawn</code>; measures copy-on-write as the parent writes more of its heap; and forks a snapshot child under a memory limit. <code>l13-lab.sh</code> runs each in a fresh container, the last two with a 1,536&nbsp;MiB limit and no swap.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running: what the private mapping shows after another process writes the file; how much the container grows when four processes hold a 256&nbsp;MiB file each way; how <code>fork</code> time changes from 1 to 2&nbsp;GiB, and with huge pages; how much memory one write per 2&nbsp;MiB costs after a fork with huge pages; and which process the OOM killer picks.</p></div><div class="ws"><span class="wsk">2 · Run</span><p>Put the three files in one folder and run <code>sh l13-lab.sh</code>. It takes about 25 seconds once the image is built.</p></div><div class="ws"><span class="wsk">3 · Read the evidence</span><p>For each experiment, name what set the number: shared or private pages, page-table entries copied, pages copied on write, the tmpfs size, or the OOM score.</p></div></div>
+<p class="codetag">c · mm.c</p>
+<pre class="code"><code>/* mm.c: file and anonymous mappings, sharing between processes, and copy-on-write after fork.
+   ./mm kinds PATH        one file mapped MAP_SHARED and MAP_PRIVATE: whose writes each one sees
+   ./mm share PATH N      N processes hold the same file: with read() into a buffer, then with mmap()
+   ./mm anon              anonymous memory across fork: MAP_SHARED against MAP_PRIVATE
+   ./mm shmput NAME TEXT  put TEXT into POSIX shared memory NAME;  ./mm shmget NAME  read it and unlink it
+   ./mm shmfill MB        size POSIX shared memory to MB and write every page
+   ./mm truncate PATH     read a mapped file after it was truncated underneath the mapping
+   ./mm forktime PATH     fork() time against heap size, with 4 KiB and 2 MiB pages, a file mapping, posix_spawn
+   ./mm cow MB 4k|2m      fork, then the parent writes part of its heap while the child keeps the old copy
+   ./mm bgsave MB adj|0   a snapshot child, as Redis forks one, while the parent rewrites its whole heap;
+                          with adj the child raises its own oom_score_adj to 800 first
+   Memory numbers come from /proc/PID/status and smaps_rollup, and from the container's cgroup. */
+#define _GNU_SOURCE
+#include &lt;errno.h&gt;
+#include &lt;fcntl.h&gt;
+#include &lt;setjmp.h&gt;
+#include &lt;signal.h&gt;
+#include &lt;spawn.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/mman.h&gt;
+#include &lt;sys/resource.h&gt;
+#include &lt;sys/stat.h&gt;
+#include &lt;sys/statvfs.h&gt;
+#include &lt;sys/wait.h&gt;
+#include &lt;time.h&gt;
+#include &lt;unistd.h&gt;
+
+#define PAGE 4096UL
+#define HUGE (2UL &lt;&lt; 20)
+extern char **environ;
+
+static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &amp;t); return t.tv_sec + t.tv_nsec / 1e9; }
+static long minflt(void) { struct rusage u; getrusage(RUSAGE_SELF, &amp;u); return u.ru_minflt; }
+static int cmp_d(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x &lt; y ? -1 : x &gt; y; }
+
+static long field(const char *file, const char *key) {         /* "Key:   123 kB" from a /proc file */
+    FILE *f = fopen(file, "r"); char line[256]; size_t k = strlen(key); long v = -1;
+    while (f &amp;&amp; fgets(line, sizeof line, f)) if (!strncmp(line, key, k) &amp;&amp; line[k] == ':') { v = atol(line + k + 1); break; }
+    if (f) fclose(f);
+    return v;
+}
+static long pfield(pid_t pid, const char *file, const char *key) {
+    char path[64]; snprintf(path, sizeof path, "/proc/%d/%s", (int)pid, file); return field(path, key);
+}
+static long plong(pid_t pid, const char *file) {                 /* a /proc file holding one number */
+    char path[64]; long v = -1; snprintf(path, sizeof path, "/proc/%d/%s", (int)pid, file);
+    FILE *f = fopen(path, "r"); if (f) { if (fscanf(f, "%ld", &amp;v) != 1) v = -1; fclose(f); }
+    return v;
+}
+static long cg_mib(void) {                                      /* the container's memory.current, MiB */
+    FILE *f = fopen("/sys/fs/cgroup/memory.current", "r"); long long v = -1;
+    if (f) { if (fscanf(f, "%lld", &amp;v) != 1) v = -1; fclose(f); }
+    return (long)(v &gt;&gt; 20);
+}
+static long cg_event(const char *key) {                         /* a counter from memory.events */
+    FILE *f = fopen("/sys/fs/cgroup/memory.events", "r"); char line[128]; size_t k = strlen(key); long v = -1;
+    while (f &amp;&amp; fgets(line, sizeof line, f)) if (!strncmp(line, key, k) &amp;&amp; line[k] == ' ') v = atol(line + k + 1);
+    if (f) fclose(f);
+    return v;
+}
+static void maps_line(const void *addr) {                       /* print the /proc/self/maps line of a mapping */
+    FILE *f = fopen("/proc/self/maps", "r"); char line[512]; unsigned long lo, hi;
+    while (f &amp;&amp; fgets(line, sizeof line, f))
+        if (sscanf(line, "%lx-%lx", &amp;lo, &amp;hi) == 2 &amp;&amp; (unsigned long)addr &gt;= lo &amp;&amp; (unsigned long)addr &lt; hi) {
+            char *sp = strchr(line, ' '); printf("    maps: ...%s", sp ? sp : line); break;
+        }
+    if (f) fclose(f);
+}
+static long smap_kb(const void *addr, const char *key) {         /* one field of the smaps entry covering addr */
+    FILE *f = fopen("/proc/self/smaps", "r"); char line[512]; unsigned long lo, hi; int in = 0; long v = -1; size_t k = strlen(key);
+    while (f &amp;&amp; fgets(line, sizeof line, f)) {
+        if (sscanf(line, "%lx-%lx ", &amp;lo, &amp;hi) == 2 &amp;&amp; strchr(line, '-') &lt; strchr(line, ' ')) in = (unsigned long)addr &gt;= lo &amp;&amp; (unsigned long)addr &lt; hi;
+        else if (in &amp;&amp; !strncmp(line, key, k) &amp;&amp; line[k] == ':') { v = atol(line + k + 1); break; }
+    }
+    if (f) fclose(f);
+    return v;
+}
+static char *region(size_t bytes, int huge) {                    /* 2 MiB-aligned anonymous memory */
+    char *raw = mmap(NULL, bytes + HUGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (raw == MAP_FAILED) { perror("mmap"); exit(1); }
+    char *p = (char *)(((uintptr_t)raw + HUGE - 1) &amp; ~(HUGE - 1));
+    madvise(p, bytes, huge ? MADV_HUGEPAGE : MADV_NOHUGEPAGE);
+    return p;
+}
+static void fill(char *p, size_t bytes, char v) { for (size_t o = 0; o &lt; bytes; o += PAGE) p[o] = v; }
+
+static sigjmp_buf jb; static volatile sig_atomic_t bus_code; static void *volatile bus_addr;
+static void on_bus(int sig, siginfo_t *si, void *uc) { (void)sig; (void)uc; bus_code = si-&gt;si_code; bus_addr = si-&gt;si_addr; siglongjmp(jb, 1); }
+static void catch_bus(void) { struct sigaction sa = {0}; sa.sa_sigaction = on_bus; sa.sa_flags = SA_SIGINFO; sigaction(SIGBUS, &amp;sa, NULL); }
+
+/* ---- 1 · MAP_SHARED and MAP_PRIVATE of one file ---- */
+static void kinds(const char *path) {
+    int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644);
+    if (fd &lt; 0 || ftruncate(fd, 4 * PAGE) &lt; 0) { perror(path); exit(1); }
+    for (int i = 0; i &lt; 4; i++) pwrite(fd, "abcd" + i, 1, i * PAGE);
+    char *S = mmap(NULL, 4 * PAGE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    char *P = mmap(NULL, 4 * PAGE, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+    printf("  one 4-page file, first byte of each page; mapped twice by this process:\n");
+    maps_line(S); maps_line(P);
+    printf("  %-40s %-6s %-8s %-8s %s\n", "", "file", "SHARED", "PRIVATE", "private copies");
+    const char *what[] = { "at the start", "the shared mapping writes S to page 0", "the private mapping writes P to page 1",
+                           "write() puts W in pages 1 and 2" };
+    for (int step = 0; step &lt; 4; step++) {
+        if (step == 1) S[0] = 'S';
+        if (step == 2) P[PAGE] = 'P';
+        if (step == 3) { pwrite(fd, "W", 1, PAGE); pwrite(fd, "W", 1, 2 * PAGE); }
+        char f[5] = {0}, s[5] = {0}, p[5] = {0};
+        for (int i = 0; i &lt; 4; i++) { pread(fd, f + i, 1, i * PAGE); s[i] = S[i * PAGE]; p[i] = P[i * PAGE]; }
+        printf("  %-40s %-6s %-8s %-8s %ld kB\n", what[step], f, s, p, smap_kb(P, "Anonymous"));
+    }
+    munmap(S, 4 * PAGE); munmap(P, 4 * PAGE); close(fd);
+}
+
+/* ---- 2 · N processes hold one file: read() copies against shared mappings ---- */
+static void share(const char *path, int n, int use_mmap) {
+    int fd = open(path, O_RDONLY); struct stat st;
+    if (fd &lt; 0 || fstat(fd, &amp;st) &lt; 0) { perror(path); exit(1); }
+    size_t bytes = st.st_size;
+    char *warm = malloc(1 &lt;&lt; 20); while (read(fd, warm, 1 &lt;&lt; 20) &gt; 0) {} free(warm);   /* page cache warm first */
+    long m0 = cg_mib();
+    int ready[2], go[2]; pipe(ready); pipe(go); pid_t pids[16]; double t[16];
+    for (int i = 0; i &lt; n; i++) {                                 /* one at a time, so the times do not contend */
+        if ((pids[i] = fork()) == 0) {
+            double t0 = now(); volatile char sink = 0;
+            if (use_mmap) { char *p = mmap(NULL, bytes, PROT_READ, MAP_SHARED, fd, 0); for (size_t o = 0; o &lt; bytes; o += PAGE) sink += p[o]; }
+            else { char *b = malloc(bytes); size_t got = 0; ssize_t r; while (got &lt; bytes &amp;&amp; (r = pread(fd, b + got, bytes - got, got)) &gt; 0) got += r; for (size_t o = 0; o &lt; bytes; o += PAGE) sink += b[o]; }
+            double dt = now() - t0; (void)sink;
+            write(ready[1], &amp;dt, sizeof dt); char c; read(go[0], &amp;c, 1); _exit(0);
+        }
+        read(ready[0], &amp;t[i], sizeof t[i]);                       /* all of them stay alive until measured */
+    }
+    long m1 = cg_mib(), srss = 0, spss = 0;
+    printf("  %d processes, each %s:\n", n, use_mmap ? "mmap()s the file and reads every page" : "read()s the whole file into its own buffer");
+    for (int i = 0; i &lt; n; i++) {
+        long rss = pfield(pids[i], "smaps_rollup", "Rss"), pss = pfield(pids[i], "smaps_rollup", "Pss");
+        long ra = pfield(pids[i], "status", "RssAnon"), rf = pfield(pids[i], "status", "RssFile");
+        printf("    process %d  Rss %7ld kB (anon %7ld, file %7ld)  Pss %7ld kB  | took %5.1f ms\n", i + 1, rss, ra, rf, pss, t[i] * 1e3);
+        srss += rss; spss += pss;
+    }
+    printf("    sum of Rss %ld kB, sum of Pss %ld kB; the cgroup's memory grew %ld MiB\n", srss, spss, m1 - m0);
+    for (int i = 0; i &lt; n; i++) write(go[1], "g", 1);
+    for (int i = 0; i &lt; n; i++) waitpid(pids[i], NULL, 0);
+    close(fd);
+}
+
+/* ---- 3 · anonymous memory across fork; POSIX shared memory between unrelated processes ---- */
+static void anon(void) {
+    int *sh = mmap(NULL, PAGE, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    int *pr = mmap(NULL, PAGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    *sh = 0; *pr = 0;
+    pid_t pid = fork();
+    if (pid == 0) { *sh = 42; *pr = 42; _exit(0); }
+    waitpid(pid, NULL, 0);
+    printf("  the child wrote 42 into both; the parent now reads MAP_SHARED|MAP_ANONYMOUS %d, MAP_PRIVATE|MAP_ANONYMOUS %d\n", *sh, *pr);
+    maps_line(sh); maps_line(pr);
+}
+static void shmput(const char *name, const char *text) {
+    int fd = shm_open(name, O_CREAT | O_RDWR, 0600);
+    if (fd &lt; 0 || ftruncate(fd, PAGE) &lt; 0) { perror("shm_open"); exit(1); }
+    char *p = mmap(NULL, PAGE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    snprintf(p, PAGE, "%s", text);
+    printf("  pid %d wrote \"%s\" into %s and exited\n", (int)getpid(), p, name);
+}
+static void shmget_(const char *name) {
+    int fd = shm_open(name, O_RDONLY, 0);
+    if (fd &lt; 0) { perror("shm_open"); exit(1); }
+    char *p = mmap(NULL, PAGE, PROT_READ, MAP_SHARED, fd, 0);
+    printf("  pid %d mapped %s and read \"%s\"; unlinking it\n", (int)getpid(), name, p);
+    shm_unlink(name);
+}
+static void shmfill(long mb) {
+    struct statvfs v; statvfs("/dev/shm", &amp;v);
+    printf("  /dev/shm is a tmpfs of %lu MiB\n", (unsigned long)((v.f_blocks * v.f_frsize) &gt;&gt; 20));
+    int fd = shm_open("/l13-fill", O_CREAT | O_RDWR, 0600);
+    size_t bytes = (size_t)mb &lt;&lt; 20;
+    int rc = ftruncate(fd, bytes);
+    printf("  ftruncate to %ld MiB: %s\n", mb, rc == 0 ? "succeeded (no pages yet)" : strerror(errno));
+    char *p = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    catch_bus(); volatile size_t o = 0;
+    if (sigsetjmp(jb, 1) == 0) {
+        for (o = 0; o &lt; bytes; o += PAGE) p[o] = 1;
+        printf("  wrote all %ld MiB\n", mb);
+    } else {
+        printf("  SIGBUS (si_code %d, %s) after writing %zu MiB, at offset %zu\n", (int)bus_code,
+               bus_code == BUS_ADRERR ? "BUS_ADRERR" : "?", o &gt;&gt; 20, (size_t)((char *)bus_addr - p));
+    }
+    shm_unlink("/l13-fill");
+}
+
+/* ---- 4 · a file truncated underneath its mapping ---- */
+static void truncate_(const char *path) {
+    int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644);
+    ftruncate(fd, 4 * PAGE); pwrite(fd, "data", 4, 3 * PAGE);
+    char *p = mmap(NULL, 4 * PAGE, PROT_READ, MAP_SHARED, fd, 0);
+    printf("  4-page file mapped; page 3 reads \"%.4s\"\n", p + 3 * PAGE);
+    ftruncate(fd, PAGE);
+    printf("  file truncated to 1 page (as log rotation with truncate would); page 0 still reads fine: %d\n", p[0]);
+    catch_bus();
+    if (sigsetjmp(jb, 1) == 0) { volatile char c = p[3 * PAGE]; (void)c; printf("  page 3 read without error\n"); }
+    else printf("  reading page 3 again: SIGBUS, si_code %d (%s), offset %zu: the page no longer exists in the file\n",
+                (int)bus_code, bus_code == BUS_ADRERR ? "BUS_ADRERR" : "?", (size_t)((char *)bus_addr - p));
+}
+
+/* ---- 5 · what fork costs ---- */
+static double fork_ms(void) {                                    /* time for fork() to return in the parent */
+    double t0 = now(); pid_t pid = fork();
+    if (pid == 0) _exit(0);
+    double dt = now() - t0; waitpid(pid, NULL, 0); return dt * 1e3;
+}
+static double median_fork(int trials) {
+    double t[15]; for (int i = 0; i &lt; trials; i++) t[i] = fork_ms(); qsort(t, trials, sizeof t[0], cmp_d); return t[trials / 2];
+}
+static double spawn_ms(int use_spawn) {                          /* start /bin/true and wait for it */
+    double t0 = now(); pid_t pid; char *argv[] = { "true", NULL };
+    if (use_spawn) posix_spawn(&amp;pid, "/bin/true", NULL, NULL, argv, environ);
+    else if ((pid = fork()) == 0) { execv("/bin/true", argv); _exit(127); }
+    waitpid(pid, NULL, 0); return (now() - t0) * 1e3;
+}
+static void forktime(const char *path) {
+    enum { T = 7 };
+    printf("  %-34s %9s %13s %10s %11s\n", "the parent holds, all pages touched", "VmPTE", "AnonHugePages", "fork()", "per GiB");
+    printf("  %-34s %6ld kB %10ld kB %7.2f ms\n", "nothing (a small process)", field("/proc/self/status", "VmPTE"), 0L, median_fork(T));
+    long sizes[] = { 256, 1024, 2048 };
+    for (int h = 0; h &lt;= 1; h++)
+        for (int i = 0; i &lt; 3; i++) {
+            size_t bytes = (size_t)sizes[i] &lt;&lt; 20; char *p = region(bytes, h); fill(p, bytes, 1);
+            char what[64]; snprintf(what, sizeof what, "%ld MiB anonymous, %s pages", sizes[i], h ? "2 MiB" : "4 KiB");
+            double ms = median_fork(T);
+            printf("  %-34s %6ld kB %10ld kB %7.2f ms %8.2f ms\n", what, field("/proc/self/status", "VmPTE"),
+                   field("/proc/self/smaps_rollup", "AnonHugePages"), ms, ms * 1024 / sizes[i]);
+            munmap(p, bytes);
+        }
+    int fd = open(path, O_RDONLY); struct stat st; fstat(fd, &amp;st);
+    char *f = mmap(NULL, st.st_size, PROT_READ, MAP_SHARED, fd, 0); volatile char sink = 0;
+    for (off_t o = 0; o &lt; st.st_size; o += PAGE) sink += f[o];
+    char what[64]; snprintf(what, sizeof what, "%ld MiB file mapping (MAP_SHARED)", (long)(st.st_size &gt;&gt; 20));
+    printf("  %-34s %6ld kB %10ld kB %7.2f ms   (file page tables are not copied)\n", what, field("/proc/self/status", "VmPTE"), 0L, median_fork(T));
+    munmap(f, st.st_size); close(fd);
+
+    size_t g = 2048UL &lt;&lt; 20; char *p = region(g, 0); fill(p, g, 1);
+    double a[T], b[T];
+    for (int i = 0; i &lt; T; i++) { a[i] = spawn_ms(0); b[i] = spawn_ms(1); }
+    qsort(a, T, sizeof a[0], cmp_d); qsort(b, T, sizeof b[0], cmp_d);
+    printf("  run /bin/true from a 2 GiB (4 KiB pages) process: fork+exec %.2f ms, posix_spawn %.2f ms (median of %d)\n", a[T / 2], b[T / 2], T);
+    long f0 = minflt(); double t0 = now(); fill(p, g, 2); double dt = now() - t0;
+    printf("  after those forks the parent writes its heap again: %ld faults, %.1f ms, though every child is gone\n", minflt() - f0, dt * 1e3);
+    munmap(p, g);
+}
+
+/* ---- 6 · copy-on-write after fork ---- */
+static void cow(long mb, int huge) {
+    size_t bytes = (size_t)mb &lt;&lt; 20, pages = bytes / PAGE;
+    struct { const char *what; size_t stride; } plan[] = {
+        { "writes nothing", 0 }, { "writes 1 page in 512 (1 per 2 MiB)", 512 }, { "writes 1 page in 100 (1%)", 100 },
+        { "writes 1 page in 10 (10%)", 10 }, { "writes 1 page in 2 (50%)", 2 }, { "writes every page (100%)", 1 } };
+    printf("  %ld MiB heap, %s pages; fork, then while the child holds the old copy the parent...\n", mb, huge ? "2 MiB" : "4 KiB");
+    printf("  %-36s %8s %9s %8s %10s %10s %9s\n", "", "faults", "time", "us/flt", "memory", "Pss sum", "parent huge");
+    for (unsigned k = 0; k &lt; sizeof plan / sizeof plan[0]; k++) {
+        char *p = region(bytes, huge); fill(p, bytes, 1);
+        long m0 = cg_mib(); int go[2]; pipe(go);
+        pid_t pid = fork();
+        if (pid == 0) { char c; close(go[1]); read(go[0], &amp;c, 1); _exit(0); }
+        close(go[0]);
+        long f0 = minflt(); double t0 = now(), dt = 0;
+        if (plan[k].stride) { for (size_t i = 0; i &lt; pages; i += plan[k].stride) p[i * PAGE] = 2; dt = now() - t0; }
+        long nf = minflt() - f0, m1 = cg_mib();
+        long pss = field("/proc/self/smaps_rollup", "Pss") + pfield(pid, "smaps_rollup", "Pss");
+        long hp = field("/proc/self/smaps_rollup", "AnonHugePages");
+        printf("  %-36s %8ld %7.1f ms %8.2f %+7ld MiB %7ld MiB %6ld MiB\n", plan[k].what, nf, dt * 1e3, nf ? dt * 1e6 / nf : 0.0, m1 - m0, pss &gt;&gt; 10, hp &gt;&gt; 10);
+        if (plan[k].stride == 10 &amp;&amp; !huge) {
+            write(go[1], "g", 1); waitpid(pid, NULL, 0);
+            long f1 = minflt(), mm0 = cg_mib(); t0 = now(); fill(p, bytes, 3); dt = now() - t0;
+            printf("    the child exits; the parent writes every page: %ld faults, %.1f ms, memory %+ld MiB (pages reused, not copied)\n",
+                   minflt() - f1, dt * 1e3, cg_mib() - mm0);
+        } else { write(go[1], "g", 1); waitpid(pid, NULL, 0); }
+        close(go[1]); munmap(p, bytes);
+    }
+}
+
+/* ---- 7 · a snapshot child under a memory limit, as Redis BGSAVE forks one ---- */
+static void bgsave(long mb, int adj) {
+    size_t bytes = (size_t)mb &lt;&lt; 20, pages = bytes / PAGE;
+    char *p = region(bytes, 0); fill(p, bytes, 1);
+    FILE *mf = fopen("/sys/fs/cgroup/memory.max", "r"); long long lim = -1; if (mf) { if (fscanf(mf, "%lld", &amp;lim) != 1) lim = -1; fclose(mf); }
+    printf("  heap %ld MiB written; the cgroup uses %ld MiB of its %lld MiB memory.max, no swap; child oom_score_adj %s\n",
+           mb, cg_mib(), lim &gt;&gt; 20, adj ? "800" : "0, as inherited");
+    long oom0 = cg_event("oom_kill");
+    int go[2]; pipe(go);
+    pid_t pid = fork();
+    if (pid == 0) {                                              /* the snapshot: volunteer to be the OOM killer's first choice */
+        if (adj) { FILE *f = fopen("/proc/self/oom_score_adj", "w"); if (f) { fputs("800", f); fclose(f); } }
+        char c; close(go[1]); read(go[0], &amp;c, 1); _exit(0);
+    }
+    close(go[0]); usleep(100000);
+    printf("  after fork: oom_score parent %ld, child %ld (higher is killed first)\n", plong(getpid(), "oom_score"), plong(pid, "oom_score"));
+    int status = 0, gone = 0;
+    for (int tenth = 1; tenth &lt;= 10; tenth++) {
+        for (size_t i = (tenth - 1) * pages / 10; i &lt; tenth * pages / 10; i++) p[i * PAGE] = 2;
+        if (!gone &amp;&amp; waitpid(pid, &amp;status, WNOHANG) == pid) gone = 1;
+        printf("    parent has rewritten %3d%%: cgroup memory %5ld MiB, oom_kill %ld, snapshot child %s\n", tenth * 10, cg_mib(),
+               cg_event("oom_kill") - oom0, gone ? (WIFSIGNALED(status) ? strsignal(WTERMSIG(status)) : "exited") : "running");
+    }
+    if (!gone) { write(go[1], "g", 1); waitpid(pid, &amp;status, 0); }
+    printf("  the parent finished; the snapshot child %s\n", WIFSIGNALED(status) ? "was killed: the save failed" : "completed");
+}
+
+int main(int argc, char **argv) {
+    if (argc &lt; 2) { fprintf(stderr, "usage: see the comment at the top of mm.c\n"); return 2; }
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    if (!strcmp(argv[1], "kinds") &amp;&amp; argc &gt; 2) kinds(argv[2]);
+    else if (!strcmp(argv[1], "share") &amp;&amp; argc &gt; 3) { share(argv[2], atoi(argv[3]), 0); share(argv[2], atoi(argv[3]), 1); }
+    else if (!strcmp(argv[1], "anon")) anon();
+    else if (!strcmp(argv[1], "shmput") &amp;&amp; argc &gt; 3) shmput(argv[2], argv[3]);
+    else if (!strcmp(argv[1], "shmget") &amp;&amp; argc &gt; 2) shmget_(argv[2]);
+    else if (!strcmp(argv[1], "shmfill") &amp;&amp; argc &gt; 2) shmfill(atol(argv[2]));
+    else if (!strcmp(argv[1], "truncate") &amp;&amp; argc &gt; 2) truncate_(argv[2]);
+    else if (!strcmp(argv[1], "forktime") &amp;&amp; argc &gt; 2) forktime(argv[2]);
+    else if (!strcmp(argv[1], "cow") &amp;&amp; argc &gt; 3) cow(atol(argv[2]), !strcmp(argv[3], "2m"));
+    else if (!strcmp(argv[1], "bgsave") &amp;&amp; argc &gt; 3) bgsave(atol(argv[2]), !strcmp(argv[3], "adj"));
+    else { fprintf(stderr, "unknown: %s\n", argv[1]); return 2; }
+    return 0;
+}</code></pre>
+<p class="codetag">Dockerfile.l13</p>
+<pre class="code"><code>FROM debian:trixie-slim
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends gcc libc6-dev procps &amp;&amp; rm -rf /var/lib/apt/lists/*
+WORKDIR /lab
+COPY mm.c .
+RUN gcc -O2 -Wall -o mm mm.c</code></pre>
+<p class="codetag">shell · l13-lab.sh · needs Docker</p>
+<pre class="code"><code>#!/bin/sh
+# l13-lab.sh: mappings, shared memory and copy-on-write, measured in Docker containers.
+# Put mm.c, Dockerfile.l13 and this script in one folder and run: sh l13-lab.sh
+set -e
+docker build -q -t osn-l13 -f Dockerfile.l13 . &gt;/dev/null
+run() { docker run --rm "$@"; }
+
+run osn-l13 sh -c 'uname -r; nproc; gcc --version | head -1
+  echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled)"'
+
+echo "## 1 · one file, two mappings: MAP_SHARED and MAP_PRIVATE"
+run osn-l13 ./mm kinds /var/tmp/four-pages.bin
+
+echo "## 2 · read() or mmap(): four processes and one 256 MiB file"
+run osn-l13 sh -c 'dd if=/dev/zero of=/var/tmp/data.bin bs=1M count=256 status=none &amp;&amp; ./mm share /var/tmp/data.bin 4'
+
+echo "## 3 · shared memory: across fork, and between unrelated processes"
+run osn-l13 sh -c './mm anon
+  ./mm shmput /l13-demo "hello from another process"
+  ls -l /dev/shm | tail -n +2
+  ./mm shmget /l13-demo'
+
+echo "## 4 · /dev/shm is a tmpfs with a size: Docker's default, then --shm-size=256m"
+run osn-l13 ./mm shmfill 128
+run --shm-size=256m osn-l13 ./mm shmfill 128
+
+echo "## 5 · a mapped file truncated underneath"
+run osn-l13 ./mm truncate /var/tmp/t.bin
+
+echo "## 6 · what fork() costs, by heap size and page size"
+run osn-l13 sh -c 'dd if=/dev/zero of=/var/tmp/data.bin bs=1M count=256 status=none &amp;&amp; ./mm forktime /var/tmp/data.bin'
+
+echo "## 7 · copy-on-write: the parent writes while the child holds the snapshot"
+run osn-l13 sh -c './mm cow 1024 4k &amp;&amp; ./mm cow 1024 2m'
+
+echo "## 8 · a snapshot child under a 1536 MiB limit while the parent rewrites its 1 GiB heap"
+run --memory=1536m --memory-swap=1536m osn-l13 ./mm bgsave 1024 0 ||
+  echo "  exit status $? (137 = 128 + SIGKILL 9): the OOM killer chose the parent"
+
+echo "## 9 · the same, but the snapshot child first raises its own oom_score_adj to 800"
+run --memory=1536m --memory-swap=1536m osn-l13 ./mm bgsave 1024 adj</code></pre>
+<p class="codetag">output from the verification run</p>
+<pre class="code"><code>6.10.14-linuxkit
+8
+gcc (Debian 14.2.0-19) 14.2.0
+THP enabled: [always] madvise never
+## 1 · one file, two mappings: MAP_SHARED and MAP_PRIVATE
+  one 4-page file, first byte of each page; mapped twice by this process:
+    maps: ... rw-s 00000000 00:46 393946                     /var/tmp/four-pages.bin
+    maps: ... rw-p 00000000 00:46 393946                     /var/tmp/four-pages.bin
+                                           file   SHARED   PRIVATE  private copies
+  at the start                             abcd   abcd     abcd     0 kB
+  the shared mapping writes S to page 0    Sbcd   Sbcd     Sbcd     0 kB
+  the private mapping writes P to page 1   Sbcd   Sbcd     SPcd     4 kB
+  write() puts W in pages 1 and 2          SWWd   SWWd     SPWd     4 kB
+## 2 · read() or mmap(): four processes and one 256 MiB file
+  4 processes, each read()s the whole file into its own buffer:
+    process 1  Rss  263096 kB (anon  262144, file     792)  Pss  262340 kB  | took 200.5 ms
+    process 2  Rss  263096 kB (anon  262236, file     792)  Pss  262340 kB  | took 162.7 ms
+    process 3  Rss  263096 kB (anon  262144, file     792)  Pss  262340 kB  | took 145.2 ms
+    process 4  Rss  263096 kB (anon  262144, file     792)  Pss  262340 kB  | took 151.0 ms
+    sum of Rss 1052384 kB, sum of Pss 1049360 kB; the cgroup's memory grew 1027 MiB
+  4 processes, each mmap()s the file and reads every page:
+    process 1  Rss  264052 kB (anon    1040, file  262936)  Pss   65919 kB  | took   8.2 ms
+    process 2  Rss  264052 kB (anon    1040, file  262936)  Pss   65919 kB  | took   5.5 ms
+    process 3  Rss  264052 kB (anon    1040, file  262936)  Pss   65919 kB  | took   5.0 ms
+    process 4  Rss  264052 kB (anon    1040, file  262936)  Pss   65919 kB  | took   6.3 ms
+    sum of Rss 1056208 kB, sum of Pss 263676 kB; the cgroup's memory grew 2 MiB
+## 3 · shared memory: across fork, and between unrelated processes
+  the child wrote 42 into both; the parent now reads MAP_SHARED|MAP_ANONYMOUS 42, MAP_PRIVATE|MAP_ANONYMOUS 0
+    maps: ... rw-s 00000000 00:01 2079                       /dev/zero (deleted)
+    maps: ... rw-p 00000000 00:00 0 
+  pid 9 wrote "hello from another process" into /l13-demo and exited
+-rw------- 1 root root 4096 Dec  3 03:41 l13-demo
+  pid 12 mapped /l13-demo and read "hello from another process"; unlinking it
+## 4 · /dev/shm is a tmpfs with a size: Docker's default, then --shm-size=256m
+  /dev/shm is a tmpfs of 64 MiB
+  ftruncate to 128 MiB: succeeded (no pages yet)
+  SIGBUS (si_code 2, BUS_ADRERR) after writing 64 MiB, at offset 67108864
+  /dev/shm is a tmpfs of 256 MiB
+  ftruncate to 128 MiB: succeeded (no pages yet)
+  wrote all 128 MiB
+## 5 · a mapped file truncated underneath
+  4-page file mapped; page 3 reads "data"
+  file truncated to 1 page (as log rotation with truncate would); page 0 still reads fine: 0
+  reading page 3 again: SIGBUS, si_code 2 (BUS_ADRERR), offset 12288: the page no longer exists in the file
+## 6 · what fork() costs, by heap size and page size
+  the parent holds, all pages touched     VmPTE AnonHugePages     fork()     per GiB
+  nothing (a small process)              44 kB          0 kB    0.08 ms
+  256 MiB anonymous, 4 KiB pages        560 kB          0 kB    1.17 ms     4.67 ms
+  1024 MiB anonymous, 4 KiB pages      2096 kB          0 kB    2.84 ms     2.84 ms
+  2048 MiB anonymous, 4 KiB pages      4148 kB          0 kB    5.37 ms     2.69 ms
+  256 MiB anonymous, 2 MiB pages        560 kB     262144 kB    0.17 ms     0.66 ms
+  1024 MiB anonymous, 2 MiB pages      2096 kB    1048576 kB    0.43 ms     0.43 ms
+  2048 MiB anonymous, 2 MiB pages      4148 kB    2097152 kB    0.78 ms     0.39 ms
+  256 MiB file mapping (MAP_SHARED)     560 kB          0 kB    0.24 ms   (file page tables are not copied)
+  run /bin/true from a 2 GiB (4 KiB pages) process: fork+exec 16.31 ms, posix_spawn 0.46 ms (median of 7)
+  after those forks the parent writes its heap again: 524288 faults, 502.8 ms, though every child is gone
+## 7 · copy-on-write: the parent writes while the child holds the snapshot
+  1024 MiB heap, 4 KiB pages; fork, then while the child holds the old copy the parent...
+                                         faults      time   us/flt     memory    Pss sum parent huge
+  writes nothing                              2     0.0 ms     0.00      +3 MiB    1024 MiB      0 MiB
+  writes 1 page in 512 (1 per 2 MiB)        513     0.9 ms     1.77      +4 MiB    1026 MiB      0 MiB
+  writes 1 page in 100 (1%)                2623     6.8 ms     2.58     +12 MiB    1035 MiB      0 MiB
+  writes 1 page in 10 (10%)               26217    80.2 ms     3.06    +105 MiB    1127 MiB      0 MiB
+    the child exits; the parent writes every page: 235929 faults, 189.1 ms, memory -2 MiB (pages reused, not copied)
+  writes 1 page in 2 (50%)               131074   584.3 ms     4.46    +514 MiB    1536 MiB      0 MiB
+  writes every page (100%)               262146  1719.5 ms     6.56   +1026 MiB    2048 MiB      0 MiB
+  1024 MiB heap, 2 MiB pages; fork, then while the child holds the old copy the parent...
+                                         faults      time   us/flt     memory    Pss sum parent huge
+  writes nothing                              1     0.0 ms     0.00      +3 MiB    1024 MiB   1024 MiB
+  writes 1 page in 512 (1 per 2 MiB)        512    10.0 ms    19.59      +4 MiB    1026 MiB      0 MiB
+  writes 1 page in 100 (1%)                2622    29.6 ms    11.29     +12 MiB    1035 MiB      0 MiB
+  writes 1 page in 10 (10%)               26216   113.7 ms     4.34    +102 MiB    1127 MiB      0 MiB
+  writes 1 page in 2 (50%)               131073   503.9 ms     3.84    +512 MiB    1536 MiB      0 MiB
+  writes every page (100%)               262145   748.4 ms     2.85   +1026 MiB    2048 MiB      0 MiB
+## 8 · a snapshot child under a 1536 MiB limit while the parent rewrites its 1 GiB heap
+  heap 1024 MiB written; the cgroup uses 1026 MiB of its 1536 MiB memory.max, no swap; child oom_score_adj 0, as inherited
+  after fork: oom_score parent 743, child 743 (higher is killed first)
+    parent has rewritten  10%: cgroup memory  1131 MiB, oom_kill 0, snapshot child running
+    parent has rewritten  20%: cgroup memory  1233 MiB, oom_kill 0, snapshot child running
+    parent has rewritten  30%: cgroup memory  1336 MiB, oom_kill 0, snapshot child running
+    parent has rewritten  40%: cgroup memory  1438 MiB, oom_kill 0, snapshot child running
+  exit status 137 (137 = 128 + SIGKILL 9): the OOM killer chose the parent
+## 9 · the same, but the snapshot child first raises its own oom_score_adj to 800
+  heap 1024 MiB written; the cgroup uses 1026 MiB of its 1536 MiB memory.max, no swap; child oom_score_adj 800
+  after fork: oom_score parent 743, child 1276 (higher is killed first)
+    parent has rewritten  10%: cgroup memory  1131 MiB, oom_kill 0, snapshot child running
+    parent has rewritten  20%: cgroup memory  1233 MiB, oom_kill 0, snapshot child running
+    parent has rewritten  30%: cgroup memory  1335 MiB, oom_kill 0, snapshot child running
+    parent has rewritten  40%: cgroup memory  1438 MiB, oom_kill 0, snapshot child running
+    parent has rewritten  50%: cgroup memory  1355 MiB, oom_kill 1, snapshot child running
+    parent has rewritten  60%: cgroup memory  1026 MiB, oom_kill 1, snapshot child Killed
+    parent has rewritten  70%: cgroup memory  1026 MiB, oom_kill 1, snapshot child Killed
+    parent has rewritten  80%: cgroup memory  1026 MiB, oom_kill 1, snapshot child Killed
+    parent has rewritten  90%: cgroup memory  1026 MiB, oom_kill 1, snapshot child Killed
+    parent has rewritten 100%: cgroup memory  1026 MiB, oom_kill 1, snapshot child Killed
+  the parent finished; the snapshot child was killed: the save failed</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li>The shared mapping always agrees with the file; the private mapping keeps its own written page but shows later changes to pages it never wrote.</li>
+<li>With <code>read()</code> the container grows by about four copies of the file; with <code>mmap()</code> by a few MiB, while every process's RSS is about the file's size either way and PSS is a quarter of it.</li>
+<li>The child's write in a shared anonymous mapping reaches the parent; in a private one it does not.</li>
+<li>Writing past <code>/dev/shm</code>'s size raises <code>SIGBUS</code>, and a larger <code>--shm-size</code> removes it; reading a truncated part of a mapped file raises <code>SIGBUS</code> too.</li>
+<li><code>fork</code> time grows with the heap with 4&nbsp;KiB pages, far less with 2&nbsp;MiB pages, hardly at all for a file mapping; <code>posix_spawn</code> stays well under a millisecond.</li>
+<li>Copy-on-write memory grows by about 4&nbsp;KiB per page written, with either page size; rewriting everything doubles memory.</li>
+<li>With equal OOM scores the parent is killed; with the child's <code>oom_score_adj</code> at 800 the child is.</li>
+</ul>
+<p>Four details need the lab's context. Memory figures come from the container's cgroup, so they include page tables: the 3&nbsp;MiB after a fork that wrote nothing is the child's. The four processes in experiment 2 run one at a time so their times do not compete, and stay alive together while their RSS and PSS are read, since PSS changes as sharers exit. In experiment 8, the program is the container's PID&nbsp;1, so when the OOM killer took it the kernel ended the child too (L06). And the OOM scores, 743 for both processes, are the kernel's, read from <code>/proc/PID/oom_score</code>; how it computes them is L14.</p>
+<p><strong>Local verification:</strong> the script above was run unchanged on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64, 8 virtual CPUs, 4&nbsp;KiB pages) on 3 December 2026, and the listing is that run's output. Shared and private mappings, copy-on-write after <code>fork</code>, the split of shared huge pages on write, the uncopied file page tables and tmpfs's limits behave the same way on 6.18.66 and 7.3.7; that was read in the documentation and source listed below, not measured on those kernels.</p>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;Every region of a process's memory is a mapping, backed either by a file through the page cache or by nothing, so zero-filled, and either shared or private. Shared means every process mapping those pages sees each other's writes, and for a file, read() does too. Private means copy-on-write: the first write gives the process its own copy. That's also how fork works. The kernel copies the page tables, not the memory, marks every private page read-only in both processes, and copies a page only when one of them writes it. So fork costs a page-table copy, about three milliseconds per gigabyte in my lab with 4K pages, and then a fault and a 4K copy per page written while both are alive. That's how Redis takes snapshots, and why a snapshot under heavy writes can need up to twice the memory: in my lab the OOM killer took the parent, because both processes had the same score, unless the child raised its oom_score_adj. For sharing on purpose I'd use shared mappings, shm_open or memfd, remembering that /dev/shm is a size-limited tmpfs and overflow is a SIGBUS, and that RSS double-counts shared pages, so I'd look at PSS or the cgroup.&rdquo;</p><p class="plain">Follow-ups: MAP_SHARED versus MAP_PRIVATE and whether a private mapping is a snapshot, read versus mmap, RSS versus PSS, what fork copies and what it defers, the fault after the child exits, huge pages and copy-on-write since 5.8, posix_spawn, fork in a threaded program, sizing memory for Redis BGSAVE, oom_score_adj, gc.freeze and pre-fork servers, shm_open versus memfd_create, and /dev/shm in containers.</p></div></div></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b>Run <code>l13-lab.sh</code>. Then, on a host you use, pick a pre-fork server and compare <code>grep -E '^(Rss|Pss|Shared|Private)' /proc/PID/smaps_rollup</code> for the parent and two workers; count the shared and private file mappings of one process with <code>awk '{print substr($2,4,1)}' /proc/PID/maps | sort | uniq -c</code>; run <code>df -h /dev/shm</code> inside one of your containers; and if you run Redis, read <code>latest_fork_usec</code> and <code>rdb_last_cow_size</code> from <code>INFO</code> after a save.</div>
+<div class="rung"><b>Diagnose · 15 minutes</b>Three reports. (a) A Redis pod is <code>OOMKilled</code> most afternoons, always during a background save, never at night. (b) Gunicorn workers start at 60&nbsp;MB of private memory and reach 900&nbsp;MB, the size of the preloaded parent, within an hour, though the application never modifies the preloaded data. (c) A log-shipping agent that maps the files it reads crashes with <code>SIGBUS</code> every night at midnight. For each, name the mechanism, the number that proves it, and the fix.</div>
+<div class="rung"><b>Design · 25 minutes</b>A service loads 4&nbsp;GB of read-only model weights and serves them from eight worker processes on a 16&nbsp;GB node, and a deploy replaces the weights file. Choose how each worker gets the weights, how the deploy swaps the file without crashing a reader, how memory is measured and limited, and what the container's <code>/dev/shm</code> and memory limit must be if workers also pass request batches to each other through shared memory.</div>
+</div><div class="callout tip"><span class="k">Practise the arithmetic</span><p>Page tables: one 8-byte entry per 4&nbsp;KiB page, so 2&nbsp;MiB per GiB; the lab's <code>VmPTE</code> was 2,096&nbsp;kB for 1&nbsp;GiB. Fork pause: at the lab's 2.84&nbsp;ms per GiB, a 24&nbsp;GiB heap would stop for about 68&nbsp;ms, an extrapolation that a slow hypervisor can multiply. PSS: a 256&nbsp;MiB file mapped by four processes is 64&nbsp;MiB each; the lab measured 65,919&nbsp;kB, the file plus each process's own pages. Copy-on-write: a save that runs for 60&nbsp;s while writes touch 20,000 distinct 4&nbsp;KiB pages a second needs up to 60 &times; 20,000 &times; 4&nbsp;KiB &asymp; 4.6&nbsp;GiB extra, and less when the same pages are written again, since each is copied only once.</p></div></section>
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>Two choices, four mappings</b><span>File or anonymous, shared or private; a private mapping still shows file changes to pages it has not written.</span></div>
+<div class="tk"><span class="num">02</span><b>mmap shares, read() copies</b><span>Four processes, one 256 MiB file: +1,027 MiB with read(), +2 MiB with mmap().</span></div>
+<div class="tk"><span class="num">03</span><b>RSS counts shared pages twice</b><span>Each process showed 264,052 kB RSS and 65,919 kB PSS; trust PSS or the cgroup.</span></div>
+<div class="tk"><span class="num">04</span><b>fork copies page tables</b><span>2.84 ms for 1 GiB of 4 KiB pages, 0.43 with 2 MiB pages; posix_spawn 0.46 ms from 2 GiB.</span></div>
+<div class="tk"><span class="num">05</span><b>Copy-on-write is paid later</b><span>4 KiB per page written while both live; rewriting everything doubled memory, and the parent was killed.</span></div>
+<div class="tk"><span class="num">06</span><b>Shared memory is tmpfs</b><span>/dev/shm was 64 MiB in Docker; the write past it raised SIGBUS, not an error code.</span></div>
+</div></section>
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. A file is mapped <code>MAP_SHARED</code> by one process and <code>MAP_PRIVATE</code> by another. Who sees what after each writes, and after a third process calls <code>write()</code> on the file?</summary><p>The shared mapping's writes go straight into the page-cache pages, so the file, <code>read()</code> and every other mapping see them at once, including the private mapping on any page it has not written. The private mapping's write copies that page for the private process alone; neither the file nor the shared mapping ever sees it. A later <code>write()</code> changes the page-cache pages, so the shared mapping sees it everywhere and the private mapping sees it only on pages it has not yet written. In the lab the private mapping read <code>SPWd</code>: its own <code>P</code>, but the other writers' <code>S</code> and <code>W</code>. A private mapping is therefore not a snapshot; POSIX leaves later file changes unspecified, and Linux shows them.</p></details>
+<details class="self-test-question"><summary>2. Four processes map the same 256&nbsp;MiB file and read it all. Why does each show about 256&nbsp;MiB of RSS, and how much memory is really used?</summary><p>RSS counts every resident page a process maps, whether or not other processes map it too, so each of the four counts all 65,536 pages of the file. They are the same physical page-cache pages, held once. PSS divides each page among the processes mapping it, 65,919&nbsp;kB each in the lab, adding up to about the file's size; the container's memory grew by 2&nbsp;MiB, the page tables, because the cache was already charged. With <code>read()</code> into private buffers, the same four processes cost 1,027&nbsp;MiB more: four anonymous copies.</p></details>
+<details class="self-test-question"><summary>3. What does <code>fork()</code> copy, what does it cost during the call, and what does it cost afterwards, even if the child exits at once?</summary><p>It copies the page tables, not the pages: each private writable entry is duplicated into the child and made read-only in both processes, and file mappings that were never written are not copied at all. The call's cost is proportional to the entries, 2.84&nbsp;ms per GiB of 4&nbsp;KiB pages in the lab and 0.43&nbsp;ms with 2&nbsp;MiB pages, plus about 2&nbsp;MiB of page table per GiB for the child. Afterwards, each page first written by either side while still shared costs a fault and a 4&nbsp;KiB copy. Even once the child has exited, the parent's entries stay read-only, so its first write to each page faults once; the kernel sees a single user and makes the entry writable without copying: 235,929 faults and 189&nbsp;ms for a 1&nbsp;GiB heap.</p></details>
+<details class="self-test-question"><summary>4. A Redis primary with 1&nbsp;GB of data in a 1.5&nbsp;GB container is OOM-killed during <code>BGSAVE</code> under heavy writes. Explain, and give three mitigations.</summary><p><code>BGSAVE</code> forks a child that keeps the dataset as it was; every page the parent writes during the save is copied, so memory grows with the distinct pages written, towards double the dataset. Past the limit, the kernel's OOM killer picks a victim; in the lab both processes scored 743 and it killed the parent, taking the server down. Mitigations: leave headroom for the copies, measured from <code>rdb_last_cow_size</code> at peak write load; save less often, at quiet times or from a replica; enable <code>oom-score-adj</code> so the child is killed first, accepting that the save fails and, with <code>stop-writes-on-bgsave-error</code>, writes are refused with <code>MISCONF</code> until a save succeeds. Keep <code>disable-thp yes</code>, and watch <code>latest_fork_usec</code> for the pause.</p></details>
+<details class="self-test-question"><summary>5. With transparent huge pages, a parent writes one byte into a 2&nbsp;MiB page it shares with its child after <code>fork</code>. What does a current kernel copy, and what did kernels before 5.8 do?</summary><p>Since Linux 5.8 the kernel splits the shared huge page's mapping into 512 small entries and copies only the 4&nbsp;KiB page written; 6.18's <code>do_huge_pmd_wp_page()</code> falls back to the small-page path this way. In the lab, one write per 2&nbsp;MiB of a 1&nbsp;GiB heap grew memory by 4&nbsp;MiB, the same as with small pages, but each such fault took about 20&nbsp;&micro;s against 2, and the parent lost all its huge pages. Before 5.8 the write fault tried to allocate a new huge page and copy all 2&nbsp;MiB, so a few thousand scattered writes could copy nearly the whole heap, which is what Redis's documentation still warns about.</p></details>
+<details class="self-test-question"><summary>6. Workers in a container die with &ldquo;bus error&rdquo; while filling a shared-memory segment, although <code>ftruncate</code> to its full size succeeded. Why, and what is the fix?</summary><p>POSIX shared memory lives in <code>/dev/shm</code>, a tmpfs with a size limit, 64&nbsp;MiB by default in the lab's Docker. <code>ftruncate</code> only sets the object's size; tmpfs allocates pages when they are first written. When a write needs a page beyond the filesystem's limit, the page fault cannot be satisfied and the kernel delivers <code>SIGBUS</code>, as the lab saw at exactly 64&nbsp;MiB. Raise the limit, <code>--shm-size</code> in Docker or a memory-backed <code>emptyDir</code> mounted at <code>/dev/shm</code> in Kubernetes, and remember that those pages count against the container's memory limit.</p></details>
+</section>
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li><a href="https://man7.org/linux/man-pages/man2/mmap.2.html">mmap(2)</a> — MAP_SHARED, MAP_PRIVATE and the unspecified visibility of later file changes, SIGBUS past the end of the file; <a href="https://man7.org/linux/man-pages/man2/msync.2.html">msync(2)</a>; <a href="https://man7.org/linux/man-pages/man5/proc_pid_smaps.5.html">proc_pid_smaps(5)</a> — Rss, Pss, Anonymous; <a href="https://man7.org/linux/man-pages/man5/proc_pid_status.5.html">proc_pid_status(5)</a> — RssAnon, RssFile, VmPTE (man-pages 6.19)</li>
+<li><a href="https://man7.org/linux/man-pages/man2/fork.2.html">fork(2)</a> — copy-on-write, a single thread in the child, async-signal-safe calls until exec; <a href="https://man7.org/linux/man-pages/man3/posix_spawn.3.html">posix_spawn(3)</a> — clone with CLONE_VM and CLONE_VFORK since glibc 2.24</li>
+<li><a href="https://man7.org/linux/man-pages/man7/shm_overview.7.html">shm_overview(7)</a> — POSIX shared memory in a tmpfs under /dev/shm; <a href="https://man7.org/linux/man-pages/man2/memfd_create.2.html">memfd_create(2)</a> — anonymous files and sealing; <a href="https://man7.org/linux/man-pages/man5/tmpfs.5.html">tmpfs(5)</a> — size limits</li>
+<li><a href="https://github.com/torvalds/linux/blob/v6.18/mm/memory.c">Linux 6.18 mm/memory.c — copy_present_ptes write-protects both sides, vma_needs_copy skips file page tables, wp_can_reuse_anon_folio reuses a page with one user</a>; <a href="https://github.com/torvalds/linux/blob/v6.18/mm/huge_memory.c">mm/huge_memory.c — do_huge_pmd_wp_page splits a shared huge page, page tables deposited for huge pages</a>; <a href="https://github.com/torvalds/linux/blob/v6.18/mm/filemap.c">mm/filemap.c — filemap_fault returns SIGBUS past the end of the file and on read errors</a></li>
+<li><a href="https://lore.kernel.org/all/20200416160026.16538-8-kirill.shutemov@linux.intel.com/">&ldquo;thp: Change CoW semantics for anon-THP&rdquo; (merged for Linux 5.8)</a>; <a href="https://docs.kernel.org/admin-guide/mm/transhuge.html">Transparent Hugepage Support — AnonHugePages, PR_SET_THP_DISABLE</a>; <a href="https://docs.kernel.org/admin-guide/cgroup-v2.html#memory">Control Group v2 — memory.current, memory.max, memory.events oom_kill, shmem in memory.stat</a></li>
+<li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/">Redis — Diagnosing latency issues: latency generated by fork, transparent huge pages</a>; <a href="https://redis.io/docs/latest/commands/info/">INFO — latest_fork_usec, current_cow_size, rdb_last_cow_size</a>; <a href="https://github.com/redis/redis/blob/8.12.0/redis.conf">redis.conf in Redis 8.12.0 — stop-writes-on-bgsave-error, oom-score-adj, disable-thp</a></li>
+<li><a href="https://docs.python.org/3/library/multiprocessing.html#contexts-and-start-methods">Python multiprocessing — start methods, forkserver the default on POSIX since 3.14</a>; <a href="https://docs.python.org/3/library/gc.html#gc.freeze">gc.freeze() — memory sharing across fork without exec</a></li>
+<li><a href="https://docs.docker.com/reference/cli/docker/container/run/">docker container run — --shm-size</a>; <a href="https://kubernetes.io/docs/reference/storage/volume-types/#emptydir">Kubernetes volume types — emptyDir with medium: Memory counts against the container's memory limit</a></li>
+<li><a href="https://www.kernel.org/">Linux Kernel Archives — stable 7.3.7 and longterm 6.18.66 on 3 December 2026</a></li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-12-page-faults-swapping-and-page-replacement.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="lesson-18-layers-and-encapsulation.html">Next &rarr;</a></nav>
+<footer>LESSON 13 &middot; MMAP, COPY-ON-WRITE &amp; SHARED MEMORY &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+  var SVGNS='http://www.w3.org/2000/svg';
+
+  /* FIG 3 — fork and copy-on-write, four pages of a private heap */
+  var CWL=['cw-p0','cw-p1','cw-p2','cw-p3','cw-p2n','cw-c0','cw-c1','cw-c2','cw-c3','cw-c0n'];
+  var RW='rw', CO='r·cow';
+  function cwE(a){return a.map(function(m,i){return m?'page '+i+' · '+m:'';});}
+  var CWBASE=['cw-p0','cw-p1','cw-p2','cw-p3'], CWBOTH=CWBASE.concat(['cw-c0','cw-c1','cw-c2','cw-c3']);
+  makeStepper(_g('fig-cow'), [
+    {text:'Before fork: the parent\'s page table maps four private pages, writable, each frame used by this process alone.',
+     pe:[RW,RW,RW,RW], pc:['node-b','node-b','node-b','node-b'], ce:['','','',''], cc:['node-dash','node-dash','node-dash','node-dash'],
+     lines:CWBASE, refs:['refs 1','refs 1','refs 1','refs 1','',''], fc:['node-o','node-o','node-o','node-o'], f4:0, f5:0,
+     t:'Before fork: the parent owns four writable pages', a:'Each page-table entry points at a frame and allows writes.', b:'Nobody else maps these frames: each has one reference.', c:'',
+     l1:'1 GiB heap, 4 KiB pages: 262,144 entries, VmPTE 2,096 kB', l2:''},
+    {text:'fork() copies the page-table entries into the child and makes every private writable entry read-only on both sides. No page is copied.',
+     pe:[CO,CO,CO,CO], pc:['node-a','node-a','node-a','node-a'], ce:[CO,CO,CO,CO], cc:['node-a','node-a','node-a','node-a'],
+     lines:CWBOTH, refs:['refs 2','refs 2','refs 2','refs 2','',''], fc:['node-o','node-o','node-o','node-o'], f4:0, f5:0,
+     t:'fork(): copy the entries, not the pages', a:'The child gets its own page table, pointing at the same frames.', b:'Every private writable entry becomes read-only, in the parent too.', c:'Each frame now has two references. No page was copied.',
+     l1:'fork() of 1 GiB, 4 KiB pages: 2.84 ms; memory +3 MiB (page tables)', l2:'Pss of parent + child: 1,024 MiB, one shared copy of the heap'},
+    {text:'The child reads page 1. A read-only entry is enough for a read, so nothing faults and nothing is copied.',
+     pe:[CO,CO,CO,CO], pc:['node-a','node-a','node-a','node-a'], ce:[CO,CO,CO,CO], cc:['node-a','node-g','node-a','node-a'],
+     lines:CWBOTH, refs:['refs 2','refs 2','refs 2','refs 2','',''], fc:['node-o','node-o','node-o','node-o'], f4:0, f5:0,
+     t:'The child reads page 1: no fault', a:'Read-only is enough for reading, so reads cost nothing.', b:'A snapshot child that only reads, as Redis\'s does, copies nothing.', c:'',
+     l1:'parent writes nothing while the child lives: 2 faults, +3 MiB', l2:''},
+    {text:'The parent writes page 2. The entry is read-only but the mapping is writable: a copy-on-write fault. Frame C is shared, so the kernel copies it.',
+     pe:[CO,CO,RW,CO], pc:['node-a','node-a','node-g','node-a'], ce:[CO,CO,CO,CO], cc:['node-a','node-a','node-a','node-a'],
+     lines:['cw-p0','cw-p1','cw-p2n','cw-p3','cw-c0','cw-c1','cw-c2','cw-c3'], refs:['refs 2','refs 2','refs 1','refs 2','refs 1',''], fc:['node-o','node-o','node-o','node-o'], f4:1, f5:0,
+     t:'The parent writes page 2: fault, copy, retry', a:'The entry is read-only but the mapping is writable: copy-on-write.', b:'Frame C has two users, so the kernel copies it into C′ and points', c:'the parent\'s entry at C′, writable. Later writes to page 2 are free.',
+     l1:'parent writes 1 page in 10: 26,217 faults, 80.2 ms, +105 MiB', l2:'one fault and one 4 KiB copy: 1.8 to 6.6 us each in this VM'},
+    {text:'The child writes page 0 and gets its own copy, A′. Either side\'s first write to a shared page copies it.',
+     pe:[CO,CO,RW,CO], pc:['node-a','node-a','node-g','node-a'], ce:[RW,CO,CO,CO], cc:['node-g','node-a','node-a','node-a'],
+     lines:['cw-p0','cw-p1','cw-p2n','cw-p3','cw-c0n','cw-c1','cw-c2','cw-c3'], refs:['refs 1','refs 2','refs 1','refs 2','refs 1','refs 1'], fc:['node-o','node-o','node-o','node-o'], f4:1, f5:1,
+     t:'The child writes page 0: its own copy', a:'Either side\'s first write to a shared page copies it.', b:'The child now owns A′; the parent keeps A, still marked read-only.', c:'Pages 0 and 2 exist twice now; pages 1 and 3 are still shared.',
+     l1:'every page rewritten: memory +1,026 MiB, Pss of both 2,048 MiB', l2:''},
+    {text:'The child exits. Its references go, and the frames only it used, C and A′, are freed. The parent\'s entries are untouched: three are still read-only.',
+     pe:[CO,CO,RW,CO], pc:['node-a','node-a','node-g','node-a'], ce:['','','',''], cc:['node-dash','node-dash','node-dash','node-dash'],
+     lines:['cw-p0','cw-p1','cw-p2n','cw-p3'], refs:['refs 1','refs 1','freed','refs 1','refs 1','freed'], fc:['node-o','node-o','node-dash','node-o'], f4:1, f5:0.3,
+     t:'The child exits: its references go', a:'The frames only the child used, C and A′, are freed.', b:'The parent\'s entries for pages 0, 1 and 3 are still read-only:', c:'nothing has looked at them since the fork.',
+     l1:'', l2:''},
+    {text:'The parent writes page 3. It faults, but the kernel finds frame D with one user, the parent itself, and makes the entry writable without copying.',
+     pe:[CO,CO,RW,RW], pc:['node-a','node-a','node-g','node-g'], ce:['','','',''], cc:['node-dash','node-dash','node-dash','node-dash'],
+     lines:['cw-p0','cw-p1','cw-p2n','cw-p3'], refs:['refs 1','refs 1','freed','refs 1','refs 1','freed'], fc:['node-o','node-o','node-dash','node-o'], f4:1, f5:0.3,
+     t:'The parent writes page 3: a fault, but no copy', a:'The fault finds frame D with a single user, the parent itself,', b:'so the kernel only makes the entry writable again.', c:'Each page the parent writes after a fork faults once, child or not.',
+     l1:'child exited; parent rewrites 1 GiB: 235,929 faults, 189.1 ms', l2:'memory -2 MiB: pages reused, none copied'},
+    {text:'With 2 MiB pages, one entry maps 512 small pages, so fork copies far fewer entries. A write to a shared huge page splits its entry and still copies only 4 KiB.',
+     pe:[CO,CO,CO,CO], pc:['node-a','node-a','node-a','node-a'], ce:[CO,CO,CO,CO], cc:['node-a','node-a','node-a','node-a'],
+     lines:CWBOTH, refs:['refs 2','refs 2','refs 2','refs 2','',''], fc:['node-o','node-o','node-o','node-o'], f4:0, f5:0,
+     t:'With 2 MiB pages: split, then copy 4 KiB', a:'One entry maps 2 MiB, so fork copies 512 times fewer entries.', b:'A write to a shared huge page splits its entry into 512 small ones', c:'and copies only the 4 KiB written: Linux 5.8 and later.',
+     l1:'fork of 1 GiB: 0.43 ms; then 1 write per 2 MiB: 512 faults, +4 MiB', l2:'the parent\'s AnonHugePages: 1,024 MiB before, 0 MiB after'},
+    {text:'fork() has three costs: the page-table copy inside the call, a fault and a copy per page first written while shared, and one fault per page the parent writes afterwards.',
+     pe:[CO,CO,RW,RW], pc:['node-a','node-a','node-g','node-g'], ce:['','','',''], cc:['node-dash','node-dash','node-dash','node-dash'],
+     lines:['cw-p0','cw-p1','cw-p2n','cw-p3'], refs:['refs 1','refs 1','freed','refs 1','refs 1','freed'], fc:['node-o','node-o','node-dash','node-o'], f4:1, f5:0.3,
+     t:'Three costs, only one paid inside fork()', a:'At fork: the page tables, about 2.8 ms per GiB of 4 KiB pages here.', b:'While both live: a fault and a 4 KiB copy per page first written.', c:'After: one fault per page the parent writes, to make it writable.',
+     l1:'parent rewrites all 1 GiB while the child lives: 262,146 faults,', l2:'1,719.5 ms, memory +1,026 MiB: two full copies'}
+  ], function(index, s){
+    var pe=cwE(s.pe), ce=cwE(s.ce);
+    for(var i=0;i<4;i++){
+      _g('cw-pt'+i).textContent=pe[i]; _g('cw-pe'+i).setAttribute('class',s.pc[i]);
+      _g('cw-ct'+i).textContent=ce[i]||'—'; _g('cw-ce'+i).setAttribute('class',s.cc[i]);
+      _g('cw-f'+i).setAttribute('class',s.fc[i]);
+    }
+    for(var r=0;r<6;r++) _g('cw-r'+r).textContent=s.refs[r];
+    _g('cw-f4').style.opacity=String(s.f4); _g('cw-f5').style.opacity=String(s.f5);
+    CWL.forEach(function(id){_g(id).style.opacity=s.lines.indexOf(id)>=0?'1':'0';});
+    _g('cw-t').textContent=s.t; _g('cw-1').textContent=s.a; _g('cw-2').textContent=s.b; _g('cw-3').textContent=s.c;
+    _g('cw-l1').textContent=s.l1; _g('cw-l2').textContent=s.l2;
+  });
+
+  /* FIG 5 — a snapshot by fork under a memory limit */
+  var BGN=['bg-base','bg-fork','bg-s1','bg-s2','bg-a','bg-b'];
+  makeStepper(_g('fig-bgsave'), [
+    {text:'A server holds a 1 GiB dataset in a container limited to 1,536 MiB, with no swap. It is using 1,026 MiB.', on:['bg-base'],
+     par:'serving reads and writes · 1 GiB dataset · 1,026 MiB used', chi:'—',
+     t:'A server holding 1 GiB, under a 1,536 MiB limit', a:'The lab\'s stand-in for Redis: a 1 GiB heap, written in full,', b:'in a container with memory.max at 1,536 MiB and no swap.', c:'Room to spare: half the dataset again.',
+     l1:'heap 1024 MiB written; the cgroup uses 1026 MiB of its 1536 MiB'},
+    {text:'BGSAVE forks a child. The parent stops while its page tables are copied; the child sees the dataset frozen at that instant.', on:['bg-base','bg-fork'],
+     par:'stopped inside fork(): page tables copied, ~2.8 ms per GiB here', chi:'born: maps every page of the parent, read-only',
+     t:'BGSAVE: fork() a child to write the snapshot', a:'The parent pauses while its page tables are copied; Redis reports', b:'this pause as latest_fork_usec. The child sees the dataset frozen', c:'at this instant, and needs no locks to read it.',
+     l1:'after fork: oom_score parent 743, child 743'},
+    {text:'The parent keeps serving. Each page it writes for the first time since the fork is copied, because the child still needs the old one.', on:['bg-base','bg-fork','bg-s1'],
+     par:'serving; each first write to a page copies 4 KiB', chi:'reading every page, writing the snapshot file',
+     t:'The parent keeps serving writes; memory climbs', a:'Every page the parent writes for the first time since the fork', b:'is copied, because the child must keep the old one. Reads copy nothing.', c:'Redis reports the growth as current_cow_size.',
+     l1:'parent has rewritten 10%: cgroup memory 1131 MiB'},
+    {text:'Under heavy writes, 40% of the heap has been rewritten and the container is at 1,438 MiB, a hundred MiB from its limit.', on:['bg-base','bg-fork','bg-s1','bg-s2'],
+     par:'serving; 40% of the heap now exists twice', chi:'still writing the snapshot',
+     t:'Heavy writes: 40% rewritten, 1,438 MiB', a:'The growth follows the distinct pages written, not the dataset or', b:'the number of writes: one page rewritten a thousand times is copied once.', c:'At this rate the next tenth crosses the limit.',
+     l1:'parent has rewritten 40%: cgroup memory 1438 MiB, oom_kill 0'},
+    {text:'Ending one: at the limit almost nothing can be reclaimed, and the OOM killer takes the highest score. Both scored 743, and it killed the parent: the server.', on:['bg-base','bg-fork','bg-s1','bg-s2','bg-a'],
+     par:'KILLED by the OOM killer: exit status 137', chi:'gone too: the container\'s PID 1 died (L06)',
+     t:'Ending 1: the kernel kills the server', a:'At the limit, reclaim has almost nothing to take: no swap, few file pages.', b:'The OOM killer picks the highest score. Both scored 743, as both', c:'map the same 1 GiB, and it took the parent: the server, not the save.',
+     l1:'exit status 137 (128 + SIGKILL 9): the OOM killer chose the parent'},
+    {text:'Ending two: the child first raised its own oom_score_adj to 800. It scored 1,276, was killed instead, and the parent carried on at 1,026 MiB.', on:['bg-base','bg-fork','bg-s1','bg-s2','bg-b'],
+     par:'still serving at 1,026 MiB, but the snapshot is lost', chi:'KILLED: it had raised its oom_score_adj to 800',
+     t:'Ending 2: the child volunteers', a:'The child wrote 800 to /proc/self/oom_score_adj: score 1,276.', b:'The kernel killed it instead; its old pages were freed, and the', c:'parent kept its memory and its clients. Redis does this with oom-score-adj.',
+     l1:'oom_score parent 743, child 1276; at 60%: 1026 MiB, child Killed'},
+    {text:'A failed save is not silent. With stop-writes-on-bgsave-error, the default, Redis refuses writes until a later save succeeds.', on:['bg-base','bg-fork','bg-s1','bg-s2','bg-b'],
+     par:'refusing writes with MISCONF until a save succeeds', chi:'—',
+     t:'The save failed, and Redis says so', a:'With stop-writes-on-bgsave-error yes, the default, Redis answers', b:'every write with a MISCONF error until a later save succeeds.', c:'Losing the child is better than losing the server, but not free.',
+     l1:'-MISCONF Redis is configured to save RDB snapshots, but it\'s ...'},
+    {text:'The fixes: memory for the dataset plus the copies a save makes at peak, saves from a replica or at quiet times, a chosen victim, and THP off for Redis.', on:['bg-base','bg-fork','bg-s1','bg-s2','bg-b'],
+     par:'sized for dataset + peak rdb_last_cow_size', chi:'finishes its save',
+     t:'The fixes: room for the copies, and a chosen victim', a:'Size memory for the dataset plus the largest copy-on-write seen', b:'(rdb_last_cow_size) at peak writes, or save from a replica, less often.', c:'Keep disable-thp yes, set oom-score-adj, and let fork succeed (L14).',
+     l1:'a snapshot costs the pages written while the child is alive'}
+  ], function(index, s){
+    BGN.forEach(function(id){_g(id).style.opacity=s.on.indexOf(id)>=0?'1':'0';});
+    _g('bg-par').textContent=s.par; _g('bg-chi').textContent=s.chi;
+    _g('bg-t').textContent=s.t; _g('bg-1').textContent=s.a; _g('bg-2').textContent=s.b; _g('bg-3').textContent=s.c;
+    _g('bg-l1').textContent=s.l1;
+  });
+</script></body></html>
