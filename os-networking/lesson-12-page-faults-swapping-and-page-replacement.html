@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept 12 — Page Faults, Swapping &amp; Page Replacement (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 3</div>
+<div class="brandtitle">Page Faults, Swapping &amp; Page Replacement</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>An eighth over the limit</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>One fault, step by step ▸</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>Lazy memory and readahead</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>Choosing a victim ▸</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>Reclaim, swap and thrashing</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>Huge pages: help or hurt</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>Build: one program, six experiments</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">12</span><span>Concept &middot; Phase 3 &middot; OS &amp; Networking</span></div>
+<h1>Page Faults, Swapping &amp; Page Replacement</h1><p class="lede">Memory is handed out lazily. Mapping a gigabyte costs nothing; the kernel supplies each page only when it is first touched, through a page fault, and takes pages back when memory runs short. Most faults cost under a microsecond. A fault that must wait for storage costs tens of microseconds or more, and a program whose hot pages no longer fit keeps evicting what it needs next. This chapter counts minor and major faults, reads one file cold and warm, compares FIFO, LRU and CLOCK and finds Linux's version of them, pushes a container an eighth past its memory limit to watch it thrash, and measures when 2&nbsp;MiB pages save faults and when they waste memory.</p><div class="disclaimer"><strong>Original study chapter &middot; Concept.</strong> Kernel behaviour targets <strong>Linux 7.3.7 stable</strong> and <strong>6.18 LTS</strong> (6.18.66), checked on 3 December 2026 against kernel.org, the kernel documentation (memory-management concepts, the <code>vm</code> sysctls, the multi-gen LRU, transparent huge pages, cgroup&nbsp;v2's memory controller and pressure stall information) and the man pages (man-pages 6.19); the fault accounting, fault-around, zero-page and readahead paths were read in 6.18's <code>mm/memory.c</code> and <code>mm/filemap.c</code>. The lab uses Debian 13 user space (GCC 14.2, glibc 2.41) in Docker Desktop's <code>6.10.14-linuxkit</code> kernel on 8 virtual CPUs of an Apple M1 Pro, with the multi-gen LRU on, <code>swappiness</code> 60, a 1&nbsp;GiB swap file and transparent huge pages set to <code>always</code>. Every listing and number comes from one run of the &sect;06 script; storage and swap inside a virtual machine are backed by the host, whose own cache makes them faster than a cloud disk, so the times show ratios, not your hardware's numbers. Contains <strong>five original SVG figures, two interactive</strong>. L11 covers page tables, the TLB and huge pages for TLB reach, L13 <code>mmap</code> and copy-on-write, L14 <code>malloc</code>, overcommit and the OOM killer, L16 the page cache and write-back, and L31 cgroup limits in containers.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>An eighth over the limit</h2>
+<p>A service runs in a container with a memory limit, on a node with swap. A release adds an in-process cache, and the data the service touches on every request grows to about an eighth more than the limit. Nothing crashes. There is no <code>OOMKilled</code>, no error in the logs, and the memory graph sits at the limit, where it has always sat. But requests that took milliseconds now take seconds, the service's CPU use falls instead of rising, and the node's disk is suddenly busy.</p>
+<p>The lab reproduces it at small scale: one process sweeping over its memory, one pass after another, in a container limited to 256&nbsp;MiB with swap behind it. With 240&nbsp;MiB of data, every pass took 0.6 to 0.8&nbsp;ms. With 288&nbsp;MiB, an eighth over the limit, a sequential pass took 161 to 359&nbsp;ms and a random one 1.4 to 2.0&nbsp;seconds: several hundred to three thousand times slower, for 20% more data. With swap forbidden, the same 288&nbsp;MiB was killed by the OOM killer before its first pass. The process was not computing more. It was waiting for pages it had been made to give up a moment before.</p>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>A mapping is a promise; a frame arrives on first touch, through a page fault. A minor fault finds the data already in memory and costs about a microsecond; a major fault must wait for storage and costs tens of microseconds to milliseconds. When memory is short the kernel reclaims the pages it judges least recently used: clean file pages are dropped and re-read later, anonymous pages are written to swap. While the working set fits, all of this is invisible. Once it does not, each reclaimed page is soon needed again, and the program spends its time waiting on faults: thrashing.</strong></p></div>
+<p>The chapter builds that sentence piece by piece: what happens on one fault, why most memory arrives lazily, how a kernel chooses which page to give up, how Linux reclaims and swaps and how thrashing shows in its counters, and when 2&nbsp;MiB pages help or hurt. Page tables and the TLB are L11; copy-on-write and file mappings in depth are L13; the OOM killer and what counts against a container's limit are L14.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The mechanism</div><h2>One fault, step by step ▸</h2>
+<p>A <strong>page fault</strong> is the exception the CPU raises when translation fails: the page-table entry for an address is missing, or it forbids the access (L11). The kernel then works out why. Either it repairs the entry and lets the faulting instruction run again, as if nothing had happened, or it decides the access was never allowed and sends <code>SIGSEGV</code>. Which repair it makes depends on the kind of mapping and on where the data is at that moment, and that decides what the fault costs. Step through the paths, each with what it cost in the lab.</p>
+<figure><div class="blueprint stepper" id="fig-fault"><svg viewBox="0 0 680 470" role="img" aria-label="Interactive figure of one page fault: a load or store misses the TLB, the page walk finds an entry that is missing or forbids the access, and the kernel looks up the mapping. Then one of seven outcomes: no mapping or a forbidden access gives SIGSEGV; a first read of anonymous memory maps the shared zero page, 0.23 microseconds; a first write allocates a zeroed frame, 0.54 microseconds; a write to the zero page or a shared page copies it, 0.96 microseconds; a file page already in the page cache is mapped along with up to 15 cached neighbours; a file page not in the cache is read from storage, a major fault, 32.5 microseconds with readahead off; an anonymous page in swap is read back, a major fault unless it is still in the swap cache. Finally the kernel fixes the entry and the instruction runs again, and the fault is counted as minor or major">
+<text class="lbl-xs" x="20" y="18">ONE FAULT, FROM THE INSTRUCTION TO THE REPAIR · costs from §06, experiments 1, 3 and 5</text>
+<g id="pf-cpu"><rect class="node-b" x="20" y="30" width="145" height="48" rx="7"/><text class="lbl-sm" x="30" y="50">load or store</text><text class="lbl-xs" x="30" y="68">at a virtual address</text></g>
+<path id="pf-a1" class="flow" d="M166 54 H181" marker-end="url(#arrow)"/>
+<g id="pf-tlb"><rect class="node-b" x="185" y="30" width="145" height="48" rx="7"/><text class="lbl-sm" x="195" y="50">TLB miss</text><text class="lbl-xs" x="195" y="68">page walk (L11)</text></g>
+<path id="pf-a2" class="flow" d="M331 54 H346" marker-end="url(#arrow)"/>
+<g id="pf-pte"><rect class="node-r" x="350" y="30" width="145" height="48" rx="7"/><text class="lbl-sm" x="360" y="50">entry missing,</text><text class="lbl-xs" x="360" y="68">or it forbids this</text></g>
+<path id="pf-a3" class="flow" d="M496 54 H511" marker-end="url(#arrow)"/>
+<g id="pf-vma"><rect class="node-v" x="515" y="30" width="145" height="48" rx="7"/><text class="lbl-sm" x="525" y="50">kernel: which</text><text class="lbl-xs" x="525" y="68">mapping is this?</text></g>
+<text class="lbl-xs" x="20" y="100">THE REPAIR DEPENDS ON THE MAPPING AND ON WHERE THE DATA IS NOW</text>
+<g id="pf-segv"><rect class="node-r" x="20" y="110" width="150" height="54" rx="7"/><text class="lbl-xs" x="30" y="127">no mapping, or not</text><text class="lbl-xs" x="30" y="141">allowed → SIGSEGV</text><text class="lbl-xs t-rust" x="30" y="156">not a repair (L11)</text></g>
+<g id="pf-zero"><rect class="node-b" x="184" y="110" width="150" height="54" rx="7"/><text class="lbl-xs" x="194" y="127">anonymous, first read</text><text class="lbl-xs" x="194" y="141">→ the zero page</text><text class="lbl-xs t-blue" x="194" y="156">minor · 0.23 µs</text></g>
+<g id="pf-anon"><rect class="node-g" x="348" y="110" width="150" height="54" rx="7"/><text class="lbl-xs" x="358" y="127">anonymous, first write</text><text class="lbl-xs" x="358" y="141">→ a new zeroed frame</text><text class="lbl-xs t-blue" x="358" y="156">minor · 0.54 µs</text></g>
+<g id="pf-cow"><rect class="node-v" x="512" y="110" width="148" height="54" rx="7"/><text class="lbl-xs" x="522" y="127">write to a shared or</text><text class="lbl-xs" x="522" y="141">zero page → copy (L13)</text><text class="lbl-xs t-blue" x="522" y="156">minor · 0.96 µs</text></g>
+<g id="pf-cache"><rect class="node-g" x="20" y="172" width="150" height="54" rx="7"/><text class="lbl-xs" x="30" y="189">file page, cached</text><text class="lbl-xs" x="30" y="203">→ map it, and 15 more</text><text class="lbl-xs t-blue" x="30" y="218">minor · 16 pages a fault</text></g>
+<g id="pf-disk"><rect class="node-a" x="184" y="172" width="150" height="54" rx="7"/><text class="lbl-xs" x="194" y="189">file page, not cached</text><text class="lbl-xs" x="194" y="203">→ read from storage</text><text class="lbl-xs t-rust" x="194" y="218">major · 32.5 µs</text></g>
+<g id="pf-swap"><rect class="node-a" x="348" y="172" width="150" height="54" rx="7"/><text class="lbl-xs" x="358" y="189">anonymous, in swap</text><text class="lbl-xs" x="358" y="203">→ read it back</text><text class="lbl-xs t-rust" x="358" y="218">major, unless cached</text></g>
+<g id="pf-done"><rect class="node-o" x="512" y="172" width="148" height="54" rx="7"/><text class="lbl-xs" x="522" y="189">fix the entry, return,</text><text class="lbl-xs" x="522" y="203">re-run the instruction</text><text class="lbl-xs t-olive" x="522" y="218">count: minor or major</text></g>
+<rect x="20" y="238" width="640" height="224" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="pf-t" class="lbl" x="36" y="264"></text>
+<text id="pf-1" class="lbl-sm" x="36" y="290"></text>
+<text id="pf-2" class="lbl-sm" x="36" y="312"></text>
+<text id="pf-3" class="lbl-sm" x="36" y="334"></text>
+<text class="lbl-xs" x="36" y="366">FROM THE LAB</text>
+<text id="pf-l1" class="wire-mono t-blue" x="36" y="390"></text>
+<text id="pf-l2" class="wire-mono t-blue" x="36" y="412"></text>
+<text id="pf-l3" class="wire-mono t-blue" x="36" y="434"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 1 — interactive: every fault starts the same way and ends in one of a handful of repairs; only the ones that wait for storage are major.</figcaption></figure>
+<p>The split that matters is the one the kernel itself counts. A fault is <strong>minor</strong> when the data was already in memory, or needed none: the kernel only had to allocate a frame, point the entry at an existing page, or copy one. It is <strong>major</strong> when the thread had to sleep while the page was read from storage. In 6.18's <code>mm/memory.c</code>, a fault is counted as major when its final attempt reports <code>VM_FAULT_MAJOR</code>, which the file and swap paths set when no copy of the page was in memory, or when the fault had to be retried. Both counts are kept per thread and per process and are visible everywhere: <code>getrusage()</code>, fields 10 and 12 of <code>/proc/PID/stat</code>, <code>ps -o min_flt,maj_flt</code>, <code>perf stat -e minor-faults,major-faults</code>, <code>pgfault</code> and <code>pgmajfault</code> in <code>/proc/vmstat</code> and in a cgroup's <code>memory.stat</code>.</p>
+<div class="tradeoff"><table><thead><tr><th>What the kernel finds</th><th>What it does</th><th>Counted as</th><th>Lab cost</th></tr></thead><tbody>
+<tr><td>No mapping, or the access is forbidden</td><td>Sends <code>SIGSEGV</code> (L11)</td><td>Not counted as a fault in <code>ru_minflt</code></td><td>&mdash;</td></tr>
+<tr><td>Anonymous page never touched, read</td><td>Maps the shared, read-only zero page</td><td>Minor</td><td>0.23&nbsp;&micro;s</td></tr>
+<tr><td>Anonymous page never touched, written</td><td>Allocates a frame, zeroes it, maps it</td><td>Minor</td><td>0.54&nbsp;&micro;s</td></tr>
+<tr><td>A write to the zero page or a shared page</td><td>Allocates a frame and copies into it (L13)</td><td>Minor</td><td>0.96&nbsp;&micro;s</td></tr>
+<tr><td>File page in the page cache</td><td>Maps it, with up to 15 cached neighbours</td><td>Minor</td><td>2.1&nbsp;&micro;s per fault, 16 pages each</td></tr>
+<tr><td>File page not in the page cache</td><td>Reads it from storage; the thread sleeps</td><td>Major</td><td>32.5&nbsp;&micro;s, readahead off</td></tr>
+<tr><td>Anonymous page in swap</td><td>Reads it back, unless a copy is still in the swap cache</td><td>Major, or minor if cached</td><td>15&ndash;28&nbsp;&micro;s per page while thrashing</td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Which page faults would you alert on?&rdquo; Major faults per second on a latency-sensitive service: each one is a thread asleep on storage, in the middle of a request. Minor faults are normal and can run to millions a second while a heap grows or after a <code>fork</code>; a burst of them at start-up is the heap being supplied page by page, which a service can pay up front instead, with <code>MAP_POPULATE</code>, <code>mlock</code>, or the JVM's <code>-XX:+AlwaysPreTouch</code>. Sustained major faults on a host that is not reading files mean swap, or its programs' own code being evicted and read back (&sect;04).</p></div></section>
+
+<section id="s2"><div class="steptag"><b>02</b> Demand paging</div><h2>Lazy memory, readahead and fault-around</h2>
+<p>Mapping memory and backing it are separate steps. The lab mapped 1&nbsp;GiB of anonymous memory: <code>VmSize</code> grew by 1,050,624&nbsp;kB and <code>VmRSS</code> by nothing. Writing one byte in every 4&nbsp;KiB page then took 262,144 faults, one per page, each allocating and zeroing a frame: 140.5&nbsp;ms in all, 0.54&nbsp;&micro;s a fault. A second pass over the same pages took no faults and 11.4&nbsp;ms. This is <strong>demand paging</strong>, and it is why a process can reserve far more than it uses (L14).</p>
+<p>Reading untouched memory is cheaper still and costs no memory at all. Every anonymous page that has only been read maps one shared page of zeros: 262,144 faults, 61.4&nbsp;ms, and <code>VmRSS</code> did not move. The catch comes on the first write to those pages, which takes a second fault each to replace the zero page with a frame of its own: 262,144 more faults and 252.5&nbsp;ms, against 140.5&nbsp;ms for writing directly. In this VM a write after a read cost 0.96&nbsp;&micro;s a fault against 0.54, because the kernel must also replace a valid entry and invalidate its cached translation; the exact ratio is this machine's, the second fault is not.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 350" role="img" aria-label="Static chart of the lab's file experiment, one 256 MiB file of 65,536 pages read one byte per page, time on a log scale: pass 1 cold, 205.2 ms with 1 major and 4,098 minor faults; pass 2 with the file cached and a new mapping, 8.7 ms with 4,096 minor faults; pass 3 on the same mapping, 0.8 ms with no faults; pass 4 cold with MADV_RANDOM, 2,129.0 ms with 65,536 major faults. Below, why the cold sequential pass needed so few faults: readahead fills the page cache ahead of the reader, and each fault maps a 64 KiB window of 16 cached pages">
+<text class="lbl-xs" x="20" y="18">ONE 256 MiB FILE, 65,536 PAGES, READ FOUR TIMES · §06, experiment 3 · log scale</text>
+<g stroke="#E3DBCB"><line x1="180" y1="30" x2="180" y2="196"/><line x1="270" y1="30" x2="270" y2="196"/><line x1="360" y1="30" x2="360" y2="196"/><line x1="450" y1="30" x2="450" y2="196"/><line x1="540" y1="30" x2="540" y2="196"/><line x1="630" y1="30" x2="630" y2="196"/></g>
+<g class="lbl-xs" text-anchor="middle"><text x="180" y="214">0.1 ms</text><text x="270" y="214">1</text><text x="360" y="214">10</text><text x="450" y="214">100</text><text x="540" y="214">1,000</text><text x="630" y="214">10,000</text></g>
+<g class="lbl-xs"><text x="20" y="48">pass 1 · cold</text><text x="20" y="62">sequential</text><text x="20" y="92">pass 2 · cached,</text><text x="20" y="106">new mapping</text><text x="20" y="136">pass 3 · same</text><text x="20" y="150">mapping again</text><text x="20" y="180">pass 4 · cold,</text><text x="20" y="194">MADV_RANDOM</text></g>
+<rect x="180" y="38" width="298.1" height="14" fill="#C98A2B"/><text class="lbl-xs" x="180" y="66">205.2 ms · 1 major + 4,098 minor faults</text>
+<rect x="180" y="82" width="174.6" height="14" fill="#69B34C"/><text class="lbl-xs" x="180" y="110">8.7 ms · 4,096 minor faults: only page-table entries to fill</text>
+<rect x="180" y="126" width="81.3" height="14" fill="#4A7BA6"/><text class="lbl-xs" x="180" y="154">0.8 ms · no faults at all</text>
+<rect x="180" y="170" width="389.5" height="14" fill="#B0532F"/><text class="lbl-xs" x="180" y="198" fill="#B0532F">2,129.0 ms · 65,536 major faults, 32.5 µs each</text>
+<rect x="20" y="226" width="640" height="116" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text class="lbl-xs" x="34" y="244">WHY 65,536 PAGES COST 4,099 FAULTS ON A COLD SEQUENTIAL READ</text>
+<g><rect x="34" y="256" width="22" height="22" rx="3" fill="#F6E7DE" stroke="#B0532F"/>
+<rect x="58" y="256" width="22" height="22" rx="3" fill="#EAF3E4" stroke="#69B34C"/><rect x="82" y="256" width="22" height="22" rx="3" fill="#EAF3E4" stroke="#69B34C"/><rect x="106" y="256" width="22" height="22" rx="3" fill="#EAF3E4" stroke="#69B34C"/><rect x="130" y="256" width="22" height="22" rx="3" fill="#EAF3E4" stroke="#69B34C"/><rect x="154" y="256" width="22" height="22" rx="3" fill="#EAF3E4" stroke="#69B34C"/><rect x="178" y="256" width="22" height="22" rx="3" fill="#EAF3E4" stroke="#69B34C"/><rect x="202" y="256" width="22" height="22" rx="3" fill="#EAF3E4" stroke="#69B34C"/><rect x="226" y="256" width="22" height="22" rx="3" fill="#EAF3E4" stroke="#69B34C"/><rect x="250" y="256" width="22" height="22" rx="3" fill="#EAF3E4" stroke="#69B34C"/><rect x="274" y="256" width="22" height="22" rx="3" fill="#EAF3E4" stroke="#69B34C"/><rect x="298" y="256" width="22" height="22" rx="3" fill="#EAF3E4" stroke="#69B34C"/><rect x="322" y="256" width="22" height="22" rx="3" fill="#EAF3E4" stroke="#69B34C"/><rect x="346" y="256" width="22" height="22" rx="3" fill="#EAF3E4" stroke="#69B34C"/><rect x="370" y="256" width="22" height="22" rx="3" fill="#EAF3E4" stroke="#69B34C"/><rect x="394" y="256" width="22" height="22" rx="3" fill="#EAF3E4" stroke="#69B34C"/>
+<rect x="418" y="256" width="22" height="22" rx="3" fill="#E9EFF5" stroke="#4A7BA6" stroke-dasharray="3 2"/><rect x="442" y="256" width="22" height="22" rx="3" fill="#E9EFF5" stroke="#4A7BA6" stroke-dasharray="3 2"/><rect x="466" y="256" width="22" height="22" rx="3" fill="#E9EFF5" stroke="#4A7BA6" stroke-dasharray="3 2"/><rect x="490" y="256" width="22" height="22" rx="3" fill="#E9EFF5" stroke="#4A7BA6" stroke-dasharray="3 2"/></g>
+<text class="lbl-xs" x="520" y="271">… being read ahead</text>
+<g class="lbl-xs"><text x="34" y="298">Fault-around: 1 faulting page + 15 cached neighbours, 64 KiB; 65,536 ÷ 16 = 4,096 faults.</text>
+<text x="34" y="314">Readahead: the one major fault starts reading ahead; later faults find their pages cached.</text>
+<text x="34" y="330" fill="#B0532F">MADV_RANDOM turns readahead off: each page becomes its own major fault.</text></g>
+</svg></div><figcaption>FIG. 2 — the same 65,536 pages cost one major fault or 65,536 of them, depending on whether the kernel could guess what came next.</figcaption></figure>
+<p>File pages show the other half. The lab wrote a 256&nbsp;MiB file, dropped it from the page cache with <code>posix_fadvise(POSIX_FADV_DONTNEED)</code>, mapped it, and read one byte per page. The cold pass took 205.2&nbsp;ms and only one major fault, plus 4,098 minor ones. Two mechanisms explain the numbers. <strong>Readahead</strong>: the first major fault reads well past the page that was asked for, and later faults keep the reading ahead of the reader, so every later fault found its page already in the cache. <strong>Fault-around</strong>: a fault on a cached file page also maps the cached pages around it, up to <code>fault_around_bytes</code>, 64&nbsp;KiB by default (<code>65536 &gt;&gt; PAGE_SHIFT</code> pages in 6.18's <code>mm/memory.c</code>), so 65,536 pages need 4,096 faults. A second pass through a fresh mapping of the now-cached file took the same 4,096 minor faults and 8.7&nbsp;ms; a third pass through the same mapping took none and 0.8&nbsp;ms.</p>
+<p>Turn the guessing off and the bill arrives. With <code>madvise(MADV_RANDOM)</code>, which tells the kernel not to read ahead, the cold pass took 65,536 major faults and 2,129.0&nbsp;ms, 32.5&nbsp;&micro;s a page, ten times the sequential pass. Here &ldquo;storage&rdquo; is the VM's virtual disk, served largely from the Mac's own cache; a cloud network volume adds a fraction of a millisecond or more to every one of those reads.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Right after every deploy, the first minute of requests is slow. Why?&rdquo; A new process starts with nothing resident: its code and libraries arrive by major faults if they are not in the page cache, its heap by minor faults, and its data files by major faults on first read, all inside the first requests. <code>maj_flt</code> climbing during warm-up confirms it. Send warm-up traffic before taking real load, pre-touch the heap, and ask for data files early with <code>MADV_WILLNEED</code> or <code>POSIX_FADV_WILLNEED</code>; on a host under memory pressure, also check that the page cache holding the binary is not being evicted (&sect;04).</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> Replacement</div><h2>Choosing a victim: FIFO, LRU and CLOCK ▸</h2>
+<p>When memory is full and a fault needs a frame, some other page must give its frame up. The best possible choice, called OPT or B&eacute;l&aacute;dy's algorithm, evicts the page whose next use lies furthest in the future. Nobody can run it, since it needs the future, but it sets the floor any real policy is measured against. <strong>LRU</strong> uses the past as a forecast: evict the page that has gone unused longest. Exact LRU would have to reorder a list on every load and store, billions a second, which no kernel can do; the hardware offers only an <strong>accessed bit</strong> in each page-table entry, set whenever the page is used. <strong>CLOCK</strong>, also called second chance, is the classic way to approximate LRU with that one bit. Step through it on the lab's reference string.</p>
+<figure><div class="blueprint stepper" id="fig-clock"><svg viewBox="0 0 680 430" role="img" aria-label="Interactive figure of the CLOCK page-replacement algorithm with three frames on the lab's reference string 1 2 1 4 3 1 5 4 4 1 2 1: frames arranged around a clock face with a reference bit each and a hand; on a fault the hand clears set bits and evicts the first frame whose bit is already clear. Alongside, what FIFO and LRU would evict at the same step and the running fault counts; at the end CLOCK has 8 faults, FIFO 9, LRU 7 and the optimal policy 6">
+<text class="lbl-xs" x="20" y="18">CLOCK WITH THREE FRAMES · the reference string from §06, experiment 4</text>
+<g id="ck-refs"></g>
+<path id="ck-ptr" d="M0 0 l-7 10 h14 z" fill="#C98A2B" transform="translate(42,68)"/>
+<circle cx="150" cy="232" r="96" fill="none" stroke="#D2C7B0" stroke-width="1.6" stroke-dasharray="5 4"/>
+<g id="ck-hand" transform="rotate(0 150 232)"><line x1="150" y1="232" x2="150" y2="168" stroke="#B0532F" stroke-width="3" marker-end="url(#arrow-r)"/></g>
+<circle cx="150" cy="232" r="6" fill="#B0532F"/>
+<g><rect id="ck-f0" class="node-b" x="108" y="112" width="84" height="48" rx="7"/><text id="ck-p0" class="lbl" x="118" y="132"></text><text id="ck-b0" class="lbl-xs" x="118" y="150"></text></g>
+<g><rect id="ck-f1" class="node-b" x="192" y="258" width="84" height="48" rx="7"/><text id="ck-p1" class="lbl" x="202" y="278"></text><text id="ck-b1" class="lbl-xs" x="202" y="296"></text></g>
+<g><rect id="ck-f2" class="node-b" x="24" y="258" width="84" height="48" rx="7"/><text id="ck-p2" class="lbl" x="34" y="278"></text><text id="ck-b2" class="lbl-xs" x="34" y="296"></text></g>
+<g class="lbl-xs"><text x="114" y="106">frame 0</text><text x="198" y="320">frame 1</text><text x="30" y="320">frame 2</text></g>
+<rect x="300" y="96" width="360" height="318" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="ck-t" class="lbl" x="314" y="122"></text>
+<text id="ck-1" class="lbl-sm" x="314" y="146"></text>
+<text id="ck-2" class="lbl-sm" x="314" y="166"></text>
+<text id="ck-3" class="lbl-sm" x="314" y="186"></text>
+<text class="lbl-xs" x="314" y="220">THE SAME STEP UNDER THE OTHER POLICIES</text>
+<text id="ck-fifo" class="wire-mono" x="314" y="242"></text>
+<text id="ck-lru" class="wire-mono" x="314" y="262"></text>
+<text class="lbl-xs" x="314" y="296">FAULTS SO FAR</text>
+<text id="ck-cnt" class="wire-mono t-blue" x="314" y="320"></text>
+<text id="ck-opt" class="wire-mono t-olive" x="314" y="342"></text>
+<g class="lbl-xs"><rect x="314" y="378" width="12" height="10" fill="#F6E7DE" stroke="#B0532F"/><text x="332" y="387">fault</text><rect x="390" y="378" width="12" height="10" fill="#EAF3E4" stroke="#69B34C"/><text x="408" y="387">hit</text><rect x="456" y="378" width="12" height="10" fill="#F6ECD8" stroke="#C98A2B"/><text x="474" y="387">current reference</text></g>
+<text class="lbl-xs" x="20" y="360">The hand points at the next frame to inspect.</text>
+<text class="lbl-xs" x="20" y="376">Bit 1: used since the hand last passed.</text>
+<text class="lbl-xs" x="20" y="392">On a fault: bit 1 → clear it, move on;</text>
+<text class="lbl-xs" x="20" y="408">bit 0 → evict that page.</text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 3 — interactive: one accessed bit per frame is enough to protect a page in use; when every bit is set, CLOCK has no information and behaves like FIFO.</figcaption></figure>
+<p>On this string with three frames, FIFO faulted 9 times, CLOCK 8, LRU 7 and OPT 6; with four frames, 7, 7, 6 and 5. The lab also searched random strings for one where FIFO does worse with more memory, and found <code>3 5 2 1 3 5 4 3 5 2 1 4</code>: 9 faults with three frames, 10 with four. That is <strong>B&eacute;l&aacute;dy's anomaly</strong>. It cannot happen to LRU or OPT, which are <em>stack algorithms</em>: the pages they hold with <em>n</em> frames are always a subset of those they would hold with <em>n</em>+1, so an extra frame can only turn misses into hits. On the same string LRU went from 10 faults to 8.</p>
+<div class="vs"><div class="col"><h4>Linux's classic answer: two lists per kind</h4><ul><li>Separate lists for anonymous and file pages, because reclaiming them costs differently: a clean file page is dropped, an anonymous one must be written to swap.</li><li>Each kind has an <em>inactive</em> and an <em>active</em> list. New pages start inactive; a second use promotes them; reclaim takes from the inactive tail.</li><li>The two lists give scan resistance: a file read once from end to end passes through the inactive list without pushing the hot pages out.</li></ul></div><div class="col"><h4>The multi-gen LRU</h4><ul><li>Merged in Linux 6.1, on in the lab (<code>lru_gen/enabled</code> 0x0001); whether it is on at boot depends on the kernel's <code>CONFIG_LRU_GEN_ENABLED</code>.</li><li>Pages sit in up to four <em>generations</em> by recency. Aging makes a younger generation by finding set accessed bits, largely by walking page tables, which sweeps many entries at once; eviction consumes the oldest.</li><li>Refaults feed back into which kind, anonymous or file, it evicts, weighted by <code>swappiness</code>.</li></ul></div></div>
+<p>Both share one more idea. When a page is evicted, the kernel leaves a small <em>shadow entry</em> where it lived in the page cache or swap cache. If the page is faulted back in soon after, the shadow shows it was evicted while still in use: a <strong>refault</strong>. The counts appear as <code>workingset_refault_anon</code> and <code>workingset_refault_file</code> in <code>/proc/vmstat</code> and in every cgroup's <code>memory.stat</code>, and they are the most direct evidence of thrashing a kernel offers (&sect;04).</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Implement an LRU cache&rdquo; is the coding version: a hash map from key to node plus a doubly linked list in recency order gives O(1) get and put. The systems follow-up is &ldquo;why doesn't the kernel use exact LRU for pages?&rdquo; Because a page is &ldquo;used&rdquo; by ordinary loads and stores the kernel never sees; it can only sample and clear the accessed bit the hardware sets, so it approximates: CLOCK, active and inactive lists, generations. A strong answer adds LRU's weak spot: a loop over slightly more data than fits evicts each page just before it is needed again, which is exactly what &sect;04's 384&nbsp;MiB sweep did.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> Under pressure</div><h2>Reclaim, swap and thrashing</h2>
+<p>Linux keeps almost all of its spare memory busy as page cache, so the amount of free memory is usually small, and that is by design. What matters is how cheaply pages can be <strong>reclaimed</strong> when an allocation needs them. Each memory zone has three thresholds, its <strong>watermarks</strong>. When free pages fall below <em>low</em>, the allocation that noticed wakes <code>kswapd</code>, a kernel thread that reclaims in the background until free pages pass <em>high</em>. If allocations outrun it and free pages fall below <em>min</em>, the allocating thread must reclaim pages itself before it can continue: <strong>direct reclaim</strong>, where a request's latency suddenly includes the kernel's housekeeping.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 420" role="img" aria-label="Static figure of Linux page reclaim. On the left, a gauge of free memory in the lab VM's Normal zone with three watermarks: high 12,146 pages or 47.4 MiB, low 10,122 pages or 39.5 MiB, min 8,098 pages or 31.6 MiB. Above high nothing happens; below low an allocation wakes kswapd, which reclaims in the background until free memory passes high; below min the allocating thread reclaims itself and waits. On the right, what reclaim takes: clean file pages are dropped and read again if needed; dirty file pages are written back first; anonymous pages are written to swap, or stay if there is no swap; swappiness weighs swap against file I/O; evicted pages leave a shadow entry so that a quick return counts as a refault. Per cgroup, memory.high throttles and reclaims and memory.max reclaims and then invokes the OOM killer">
+<text class="lbl-xs" x="20" y="18">FREE PAGES · NORMAL ZONE</text>
+<rect x="20" y="30" width="200" height="70" rx="0" fill="#EAF3E4" stroke="#69B34C" stroke-width="1.5"/>
+<rect x="20" y="100" width="200" height="80" rx="0" fill="#F6ECD8" stroke="#C98A2B" stroke-width="1.5"/>
+<rect x="20" y="180" width="200" height="64" rx="0" fill="#F6ECD8" stroke="#C98A2B" stroke-width="1.5"/>
+<rect x="20" y="244" width="200" height="86" rx="0" fill="#F6E7DE" stroke="#B0532F" stroke-width="1.5"/>
+<g stroke="#20201D" stroke-width="2"><line x1="20" y1="100" x2="220" y2="100"/><line x1="20" y1="180" x2="220" y2="180"/><line x1="20" y1="244" x2="220" y2="244"/></g>
+<g class="lbl-xs"><text x="30" y="56">plenty free:</text><text x="30" y="72">nothing to do</text>
+<text x="30" y="115" fill="#20201D" font-weight="600">high · 12,146 pg · 47.4 MiB</text>
+<text x="30" y="134">kswapd reclaims in the</text><text x="30" y="150">background until free</text><text x="30" y="166">memory passes high</text>
+<text x="30" y="195" fill="#20201D" font-weight="600">low · 10,122 pg · 39.5 MiB</text>
+<text x="30" y="214">an allocation here</text><text x="30" y="230">wakes kswapd</text>
+<text x="30" y="259" fill="#20201D" font-weight="600">min · 8,098 pg · 31.6 MiB</text>
+<text x="30" y="280" fill="#B0532F">direct reclaim: the</text><text x="30" y="296" fill="#B0532F">allocating thread frees</text><text x="30" y="312" fill="#B0532F">pages itself, and waits</text>
+<text x="20" y="352">min: from min_free_kbytes.</text>
+<text x="20" y="366">Gaps above it follow</text>
+<text x="20" y="380">watermark_scale_factor (0.1%);</text>
+<text x="20" y="394">here 2,024 pages, a quarter of</text>
+<text x="20" y="408">min, above 0.1% of this zone.</text></g>
+<text class="lbl-xs" x="250" y="18">WHAT RECLAIM TAKES, AND WHAT IT COSTS LATER</text>
+<rect class="node-g" x="250" y="30" width="410" height="44" rx="7"/><text class="lbl-xs" x="262" y="48">clean file pages: dropped at once</text><text class="lbl-xs" x="262" y="64">the next use reads them again: a major fault, or a refault</text>
+<rect class="node-a" x="250" y="80" width="410" height="44" rx="7"/><text class="lbl-xs" x="262" y="98">dirty file pages: written back first (L16), then dropped</text><text class="lbl-xs" x="262" y="114">reclaim can wait on the disk</text>
+<rect class="node-r" x="250" y="130" width="410" height="44" rx="7"/><text class="lbl-xs" x="262" y="148">anonymous pages: written to swap, if there is any</text><text class="lbl-xs" x="262" y="164">no swap: they cannot leave RAM; last resort, the OOM killer (L14)</text>
+<rect class="node-v" x="250" y="180" width="410" height="44" rx="7"/><text class="lbl-xs" x="262" y="198">swappiness 60 (0–200): how costly swap I/O is next to file I/O</text><text class="lbl-xs" x="262" y="214">100 = equal; 0 avoids swap until free + file pages fall below high</text>
+<rect class="node-b" x="250" y="230" width="410" height="44" rx="7"/><text class="lbl-xs" x="262" y="248">an evicted page leaves a shadow entry behind</text><text class="lbl-xs" x="262" y="264">back soon? a refault: workingset_refault_anon / _file</text>
+<rect class="node-o" x="250" y="280" width="410" height="60" rx="7"/><text class="lbl-xs" x="262" y="298">per cgroup, the same reclaim against a limit</text><text class="lbl-xs" x="262" y="314">memory.high: throttle and reclaim, never kill</text><text class="lbl-xs" x="262" y="330">memory.max: reclaim; if that fails, OOM-kill inside the cgroup</text>
+<rect x="250" y="350" width="410" height="60" rx="7" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="262" y="368">swap readahead: 2^page-cluster pages per read; 3 (8 pages) by</text><text x="262" y="384">default, 2 (4 pages) in the lab VM. Pages read back stay in the</text><text x="262" y="400">swap cache, so a quick second use is a minor fault.</text></g>
+</svg></div><figcaption>FIG. 4 — reclaim normally runs in the background; it reaches into a request's latency only when free memory falls through min, or a cgroup hits its limit.</figcaption></figure>
+<p>A container's limit works the same way at a smaller scale. When a cgroup reaches <code>memory.max</code> the kernel reclaims from that cgroup alone, and if it cannot free enough it invokes the OOM killer inside it; <code>memory.high</code> instead throttles the cgroup and pushes it into heavy reclaim but never kills. The lab's container had <code>memory.max</code> at 256&nbsp;MiB and up to 1&nbsp;GiB of swap, and swept anonymous memory of four sizes, then a file with no swap at all.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 420" role="img" aria-label="Static chart of the lab's thrashing experiment, time per pass for passes 2 to 5 on a log scale, under a 256 MiB memory limit: 240 MiB of anonymous memory, which fits, 0.6 to 0.8 ms per pass with no faults; 288 MiB swept sequentially, 161 to 359 ms with 2,421 to 6,100 major faults per pass; 288 MiB swept in random order, 1.4 to 2.0 s with 36,243 to 45,584 major faults; 384 MiB sequentially, 1.5 to 2.1 s with every page refaulting on every pass; a 384 MiB file with no swap, 229 to 267 ms with every page refaulting; 288 MiB of anonymous memory with no swap, killed by the OOM killer">
+<text class="lbl-xs" x="20" y="18">TIME PER PASS, PASSES 2–5 · memory.max 256 MiB · §06, experiments 5 and 6 · log scale</text>
+<g stroke="#E3DBCB"><line x1="200" y1="30" x2="200" y2="300"/><line x1="280" y1="30" x2="280" y2="300"/><line x1="360" y1="30" x2="360" y2="300"/><line x1="440" y1="30" x2="440" y2="300"/><line x1="520" y1="30" x2="520" y2="300"/><line x1="600" y1="30" x2="600" y2="300"/></g>
+<g class="lbl-xs" text-anchor="middle"><text x="200" y="316">0.1 ms</text><text x="280" y="316">1</text><text x="360" y="316">10</text><text x="440" y="316">100</text><text x="520" y="316">1 s</text><text x="600" y="316">10 s</text></g>
+<g class="lbl-xs"><text x="20" y="48">240 MiB anonymous</text><text x="20" y="62">fits under the limit</text>
+<text x="20" y="92">288 MiB anonymous</text><text x="20" y="106">sequential, swap on</text>
+<text x="20" y="136">288 MiB anonymous</text><text x="20" y="150">random, swap on</text>
+<text x="20" y="180">384 MiB anonymous</text><text x="20" y="194">sequential, swap on</text>
+<text x="20" y="224">384 MiB file-backed</text><text x="20" y="238">sequential, no swap</text>
+<text x="20" y="268">288 MiB anonymous</text><text x="20" y="282">no swap</text></g>
+<rect x="200" y="38" width="62.2" height="14" fill="#69B34C"/><rect x="262.2" y="38" width="10" height="14" fill="#69B34C" fill-opacity="0.45"/><text class="lbl-xs" x="200" y="66">0.6–0.8 ms · no faults</text>
+<rect x="200" y="82" width="256.6" height="14" fill="#C98A2B"/><rect x="456.6" y="82" width="27.8" height="14" fill="#C98A2B" fill-opacity="0.45"/><text class="lbl-xs" x="200" y="110">161–359 ms · 2,421–6,100 major faults · PSI full 34–111 ms</text>
+<rect x="200" y="126" width="331.6" height="14" fill="#B0532F"/><rect x="531.6" y="126" width="13.2" height="14" fill="#B0532F" fill-opacity="0.45"/><text class="lbl-xs" x="200" y="154">1.40–2.04 s · 36,243–45,584 major · PSI full 519–656 ms</text>
+<rect x="200" y="170" width="334.7" height="14" fill="#B0532F"/><rect x="534.7" y="170" width="11" height="14" fill="#B0532F" fill-opacity="0.45"/><text class="lbl-xs" x="200" y="198">1.53–2.10 s · every page refaults; ~24,660 major = pages ÷ 4</text>
+<rect x="200" y="214" width="268.7" height="14" fill="#C98A2B"/><rect x="468.7" y="214" width="5.4" height="14" fill="#C98A2B" fill-opacity="0.45"/><text class="lbl-xs" x="200" y="242">229–267 ms · every page refaults · 2 major (readahead)</text>
+<text class="lbl-sm t-rust" x="200" y="278">killed by the OOM killer before pass 1 · exit 137</text>
+<rect x="20" y="330" width="640" height="82" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="350">Pale end of each bar: the spread between the fastest and slowest of passes 2–5.</text>
+<text x="34" y="366">20% more data than fits (288 against 240 MiB) made each pass 200 to 3,000 times slower.</text>
+<text x="34" y="382">PSI full: time in that pass when every task in the cgroup was stalled on memory.</text>
+<text x="34" y="398">With no swap, anonymous overflow is killed; file pages keep thrashing anyway.</text></g>
+</svg></div><figcaption>FIG. 5 — thrashing is a cliff, not a slope: below the limit nothing faults; just above it, most of the time goes to waiting for pages.</figcaption></figure>
+<p>Read the bars from the top. 240&nbsp;MiB fits and never faults. At 288&nbsp;MiB the first pass took 1.4&nbsp;s while the overflow was pushed out to swap, and the passes after it 161 to 359&nbsp;ms, with a few thousand major faults each: the multi-gen LRU kept most of the set resident and evicted part of it on every pass. In random order the same 288&nbsp;MiB needed 36,000 to 46,000 major faults a pass, half or more of the pages, and spent a third of its time fully stalled. At 384&nbsp;MiB in a loop, every page refaulted on every pass: the sequence that defeats any LRU-like policy, because each page is evicted just before its turn comes round again. Its major faults, about 24,660 a pass, are almost exactly a quarter of 98,304 pages, because this VM's <code>page-cluster</code> of 2 makes each swap read bring four pages, and the next three faults find theirs in the swap cache. More minor faults than pages appear in every swapping pass: faults satisfied from the swap cache, by pages that came in with a neighbour or had been unmapped on their way out but not yet freed; the lab does not separate the two.</p>
+<p>The last two rows are the ones people get wrong. With swap forbidden, 288&nbsp;MiB of anonymous memory had nowhere to go, and the process was killed (exit status 137, <code>SIGKILL</code>). And swap off does not mean no thrashing: a 384&nbsp;MiB file swept under the same limit refaulted every one of its 98,321 pages on every pass, at 229 to 267&nbsp;ms against under a millisecond when cached, with only two major faults a pass because readahead kept ahead of it. With no swap, anonymous memory cannot be reclaimed, so the kernel takes file pages instead, and on a real host those include the code of the programs that are running.</p>
+<div class="tradeoff"><table><thead><tr><th>Signal</th><th>Where</th><th>What it says</th><th>In the lab, 288&nbsp;MiB random</th></tr></thead><tbody>
+<tr><td>Pressure stall information</td><td><code>/proc/pressure/memory</code>, a cgroup's <code>memory.pressure</code></td><td><code>some</code>: share of time at least one task waited on memory; <code>full</code>: all non-idle tasks did at once</td><td><code>full</code> +519 to +656&nbsp;ms per 1.4&ndash;2.0&nbsp;s pass</td></tr>
+<tr><td>Refaults</td><td><code>workingset_refault_anon</code>, <code>_file</code> in <code>/proc/vmstat</code> and <code>memory.stat</code></td><td>Pages evicted while still in use</td><td>36,255 to 45,588 per pass</td></tr>
+<tr><td>Major faults</td><td><code>pgmajfault</code>; <code>maj_flt</code> per process</td><td>Threads that slept on storage</td><td>36,243 to 45,584 per pass</td></tr>
+<tr><td>Swap traffic</td><td><code>pswpin</code>, <code>pswpout</code> in <code>/proc/vmstat</code>; <code>si</code>, <code>so</code> in <code>vmstat 1</code></td><td>Pages per second moving to and from swap</td><td>Host-wide only on this kernel; the cgroup showed <code>memory.swap.current</code> at 288&nbsp;MiB</td></tr>
+</tbody></table></div>
+<div class="vs"><div class="col"><h4>Swap on</h4><ul><li>Cold anonymous pages, such as start-up data never touched again, can leave RAM, leaving more room for page cache.</li><li>Overload degrades gradually, but a working set in swap is, for a latency-sensitive service, as good as down: 288&nbsp;MiB random ran 2,000 times slower.</li><li>Pair it with a stop: <code>memory.high</code> per service, and a PSI-based killer such as <code>systemd-oomd</code>, so that thrashing ends instead of grinding on.</li></ul></div><div class="col"><h4>Swap off</h4><ul><li>Anonymous memory stays in RAM; overflow ends quickly in an OOM kill, which is easy to see and to restart from.</li><li>File pages, including program code, still thrash under pressure: the lab's file sweep refaulted every page.</li><li>Kubernetes long required nodes without swap; node swap became stable in v1.34, with <code>NoSwap</code> as the default and <code>LimitedSwap</code> as an opt-in for Burstable pods.</li></ul></div></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;A service in a container slowed down a hundredfold but was never OOM-killed. What would you check?&rdquo; Whether it is thrashing at its limit: <code>memory.current</code> pinned at <code>memory.max</code>, <code>memory.pressure</code> showing a large <code>full</code> share, <code>workingset_refault_*</code> and <code>pgmajfault</code> in its <code>memory.stat</code> climbing, and, if swap is allowed, <code>memory.swap.current</code> growing. The fix is more memory or a smaller working set; a limit that ends the stall quickly, with a PSI-based killer, is better than a service that limps.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> Huge pages</div><h2>Huge pages: fewer faults, more memory</h2>
+<p>L11 showed 2&nbsp;MiB pages extending the TLB's reach. They change faulting too: one fault supplies 2&nbsp;MiB instead of 4&nbsp;KiB. With transparent huge pages, the kernel uses them for anonymous memory on its own wherever a 2&nbsp;MiB-aligned range is available, if the <code>enabled</code> setting allows. The lab measured both sides of the bargain.</p>
+<div class="tradeoff"><table><thead><tr><th>1&nbsp;GiB region</th><th>4&nbsp;KiB pages</th><th>2&nbsp;MiB pages</th></tr></thead><tbody>
+<tr><td>Every 4&nbsp;KiB written: faults</td><td>262,144</td><td>512</td></tr>
+<tr><td>Every 4&nbsp;KiB written: time, median of 5</td><td>140.5&nbsp;ms (135.7&ndash;581.0)</td><td>19.1&nbsp;ms (17.6&ndash;287.7)</td></tr>
+<tr><td>Cost of one fault</td><td>0.54&nbsp;&micro;s</td><td>37.4&nbsp;&micro;s: 2&nbsp;MiB to zero</td></tr>
+<tr><td>One byte written per 2&nbsp;MiB: memory used</td><td>2,176&nbsp;kB</td><td>1,048,540&nbsp;kB</td></tr>
+</tbody></table></div>
+<p>For memory that will be used in full, huge pages are a clear win: 512 faults instead of 262,144, the gigabyte populated seven times faster, and, from L11, fewer TLB misses afterwards. For memory used sparsely they are a trap. One byte touched in each 2&nbsp;MiB cost 2.2&nbsp;MB of memory with small pages and a full gigabyte with huge ones, nearly 500 times as much, and <code>khugepaged</code>, the background thread that merges small pages into huge ones, will collapse a 2&nbsp;MiB range even when 511 of its 512 small pages are empty (<code>max_ptes_none</code>, 511 in the lab). The other costs are in latency: each huge fault zeroes 2&nbsp;MiB, 37&nbsp;&micro;s at the median and 288&nbsp;&micro;s in the slowest trial, and when no free 2&nbsp;MiB block exists, a fault in a region where the <code>defrag</code> setting allows it stalls in direct reclaim and compaction until one is assembled.</p>
+<div class="tradeoff"><table><thead><tr><th>Control</th><th>Values</th><th>Effect</th></tr></thead><tbody>
+<tr><td><code>/sys/kernel/mm/transparent_hugepage/enabled</code></td><td><code>always</code>, <code>madvise</code>, <code>never</code></td><td>Huge pages for all anonymous memory, only for regions marked <code>MADV_HUGEPAGE</code>, or neither. The lab ran <code>always</code>.</td></tr>
+<tr><td><code>…/defrag</code></td><td><code>always</code>, <code>defer</code>, <code>defer+madvise</code>, <code>madvise</code>, <code>never</code></td><td>Whether a fault may stall to reclaim and compact. The documented default, <code>madvise</code>: only in <code>MADV_HUGEPAGE</code> regions.</td></tr>
+<tr><td><code>…/hugepages-&lt;size&gt;kB/enabled</code></td><td>As above, plus <code>inherit</code></td><td>Multi-size THP for anonymous memory: 16&nbsp;KiB to 1&nbsp;MiB in the lab, all <code>never</code> by default; 2&nbsp;MiB inherits the top-level setting.</td></tr>
+<tr><td><code>madvise()</code></td><td><code>MADV_HUGEPAGE</code>, <code>MADV_NOHUGEPAGE</code>, <code>MADV_COLLAPSE</code></td><td>Per region: ask for huge pages, refuse them, or collapse now. The lab used the first two.</td></tr>
+<tr><td><code>prctl()</code></td><td><code>PR_SET_THP_DISABLE</code></td><td>Per process, inherited across <code>fork</code> and <code>execve</code>: no THP for that process; the current documentation adds a mode that still allows advised regions.</td></tr>
+</tbody></table></div>
+<p>Two smaller details. Reading untouched memory in a huge-page region maps a shared <em>huge</em> zero page by default (<code>use_zero_page</code>). And <code>AnonHugePages</code>, in <code>/proc/meminfo</code> or a process's <code>smaps_rollup</code>, shows how much anonymous memory is mapped with 2&nbsp;MiB pages right now; the lab read it to confirm that its 2&nbsp;MiB region really got them.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;A database's documentation says to turn transparent huge pages off. Why, and what would you do?&rdquo; With <code>enabled=always</code>, a store whose heap is sparse or fragmented can grow its resident size well past the data it holds, and its allocations can stall on compaction; both look like random latency spikes and memory leaks. The safe host-wide setting is <code>madvise</code>: programs that benefit, such as a JVM with a large, fully used heap, ask for huge pages, and everything else gets 4&nbsp;KiB pages; a single process can also opt out with <code>PR_SET_THP_DISABLE</code>. Then measure resident size, <code>AnonHugePages</code>, <code>compact_stall</code> and <code>thp_fault_fallback</code> in <code>/proc/vmstat</code>, and p99 latency, before and after. The copy-on-write side of the question, after <code>fork</code>, is L13's.</p></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> Build</div><h2>One program, six experiments</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Docker · Debian 13 · GCC 14.2 · cgroup v2 limit · 1 GiB swap</span></div><div class="wbody">
+<div class="wname">Count the faults, then run out of memory on purpose</div><p class="wprompt"><code>pf.c</code> maps 1&nbsp;GiB and counts the faults and time of reading and writing it with 4&nbsp;KiB and 2&nbsp;MiB pages; touches one byte per 2&nbsp;MiB to measure what huge pages waste; reads a 256&nbsp;MiB file cold, cached and mapped, and cold without readahead; runs FIFO, LRU, CLOCK and OPT on one reference string and searches for B&eacute;l&aacute;dy's anomaly; and sweeps anonymous memory or a file repeatedly while reading the cgroup's refault, pressure and swap counters. <code>l12-lab.sh</code> runs each experiment in a container, the last two under a 256&nbsp;MiB <code>memory.max</code> with and without swap.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running: how many faults 1&nbsp;GiB of writes takes with each page size; how much memory one byte per 2&nbsp;MiB costs with each; how many major faults a cold sequential read of 65,536 pages needs; which policy wins on the reference string; and how much slower a pass gets at 288&nbsp;MiB under a 256&nbsp;MiB limit.</p></div><div class="ws"><span class="wsk">2 · Run</span><p>Put the three files in one folder and run <code>sh l12-lab.sh</code>. It takes about 40 seconds once the image is built, most of it in experiment 5.</p></div><div class="ws"><span class="wsk">3 · Read the evidence</span><p>For each experiment, name what set the number: the zero page, the page size, readahead and fault-around, the replacement policy, swap readahead, or the cgroup limit.</p></div></div>
+<p class="codetag">c · pf.c</p>
+<pre class="code"><code>/* pf.c: page faults, page replacement and huge pages, measured from inside one process.
+   ./pf demand         1 GiB of anonymous memory: read first, then written; 4 KiB pages, then 2 MiB pages
+   ./pf bloat          one byte touched in every 2 MiB of a 1 GiB region, with 4 KiB and with 2 MiB pages
+   ./pf file PATH      a file mapped and read three times: cold, cached but unmapped, already mapped;
+                       then cold again with readahead turned off (MADV_RANDOM)
+   ./pf thrash MB seq|rand   MB of anonymous memory written once, then swept 5 times, under the container's memory limit
+   ./pf fsweep PATH    a file mapped and swept 6 times under the container's memory limit
+   ./pf sim            FIFO, LRU, CLOCK and OPT on one reference string, with 3 and 4 frames
+   Fault counts come from getrusage(); cgroup numbers from /sys/fs/cgroup inside the container. */
+#define _GNU_SOURCE
+#include &lt;fcntl.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/mman.h&gt;
+#include &lt;sys/resource.h&gt;
+#include &lt;sys/stat.h&gt;
+#include &lt;time.h&gt;
+#include &lt;unistd.h&gt;
+
+#define PAGE 4096UL
+#define HUGE (2UL &lt;&lt; 20)
+#define GiB (1UL &lt;&lt; 30)
+
+static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &amp;t); return t.tv_sec + t.tv_nsec / 1e9; }
+static void faults(long *mn, long *mj) { struct rusage u; getrusage(RUSAGE_SELF, &amp;u); *mn = u.ru_minflt; *mj = u.ru_majflt; }
+
+static long kb(const char *file, const char *key) {          /* "Key:  123 kB" from a /proc file */
+    FILE *f = fopen(file, "r"); char line[256]; size_t k = strlen(key); long v = -1;
+    while (f &amp;&amp; fgets(line, sizeof line, f)) if (!strncmp(line, key, k) &amp;&amp; line[k] == ':') { v = atol(line + k + 1); break; }
+    if (f) fclose(f);
+    return v;
+}
+static long rss_kb(void) { return kb("/proc/self/status", "VmRSS"); }
+static long cg(const char *file, const char *key) {          /* "key value" from a cgroup file; whole file if key is NULL */
+    char path[128], line[256]; snprintf(path, sizeof path, "/sys/fs/cgroup/%s", file);
+    FILE *f = fopen(path, "r"); long v = -1; size_t k = key ? strlen(key) : 0;
+    while (f &amp;&amp; fgets(line, sizeof line, f)) {
+        if (!key) { v = atol(line); break; }
+        if (!strncmp(line, key, k) &amp;&amp; line[k] == ' ') { v = atol(line + k + 1); break; }
+    }
+    if (f) fclose(f);
+    return v;
+}
+static long psi_full_us(void) {                               /* memory.pressure: "full ... total=N" in microseconds */
+    FILE *f = fopen("/sys/fs/cgroup/memory.pressure", "r"); char line[256]; long v = -1;
+    while (f &amp;&amp; fgets(line, sizeof line, f)) if (!strncmp(line, "full", 4)) { char *t = strstr(line, "total="); if (t) v = atol(t + 6); }
+    if (f) fclose(f);
+    return v;
+}
+
+static char *region(size_t bytes, int huge) {                 /* 2 MiB-aligned anonymous memory, no frames yet */
+    char *raw = mmap(NULL, bytes + HUGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (raw == MAP_FAILED) { perror("mmap"); exit(1); }
+    char *p = (char *)(((uintptr_t)raw + HUGE - 1) &amp; ~(HUGE - 1));
+    madvise(p, bytes, huge ? MADV_HUGEPAGE : MADV_NOHUGEPAGE);
+    return p;
+}
+
+/* touch one byte in every `step` bytes: minor and major faults, seconds, RSS growth in kB */
+struct cost { long minor, major, rss; double s; };
+static struct cost measure(char *p, size_t bytes, size_t step, int write) {
+    struct cost c; long mn0, mj0, mn1, mj1, r0 = rss_kb(); volatile char sink = 0;
+    faults(&amp;mn0, &amp;mj0); double t0 = now();
+    for (size_t off = 0; off &lt; bytes; off += step) { if (write) p[off] = 1; else sink += p[off]; }
+    c.s = now() - t0; faults(&amp;mn1, &amp;mj1); (void)sink;
+    c.minor = mn1 - mn0; c.major = mj1 - mj0; c.rss = rss_kb() - r0;
+    return c;
+}
+static void touch(const char *what, char *p, size_t bytes, size_t step, int write) {
+    struct cost c = measure(p, bytes, step, write); long n = c.minor + c.major;
+    printf("  %-34s minor %6ld  major %5ld  %7.1f ms  %6.2f us/fault  RSS +%7ld kB\n",
+           what, c.minor, c.major, c.s * 1e3, n ? c.s * 1e6 / n : 0.0, c.rss);
+}
+
+static int cmp_d(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x &lt; y ? -1 : x &gt; y; }
+static void demand(void) {                                     /* five trials, each on a fresh 1 GiB region */
+    enum { T = 5, K = 5 };
+    const char *what[K] = { "4 KiB pages: first touch a write", "4 KiB pages: first touch a read", "  then a write to the same pages",
+                            "  then a second write", "2 MiB pages: first touch a write" };
+    double ms[K][T]; struct cost last[K];
+    long vs0 = kb("/proc/self/status", "VmSize"), rs0 = rss_kb();
+    char *probe = region(GiB, 0);
+    printf("  1 GiB mapped, nothing touched: VmSize +%ld kB, VmRSS +%ld kB\n", kb("/proc/self/status", "VmSize") - vs0, rss_kb() - rs0);
+    munmap(probe, GiB);
+    for (int t = 0; t &lt; T; t++) {
+        char *a = region(GiB, 0); last[0] = measure(a, GiB, PAGE, 1); munmap(a, GiB);
+        char *b = region(GiB, 0); last[1] = measure(b, GiB, PAGE, 0); last[2] = measure(b, GiB, PAGE, 1); last[3] = measure(b, GiB, PAGE, 1); munmap(b, GiB);
+        char *c = region(GiB, 1); last[4] = measure(c, GiB, PAGE, 1);
+        if (t == T - 1) printf("  (AnonHugePages in the 2 MiB region: %ld kB)\n", kb("/proc/self/smaps_rollup", "AnonHugePages"));
+        munmap(c, GiB);
+        for (int k = 0; k &lt; K; k++) ms[k][t] = last[k].s * 1e3;
+    }
+    for (int k = 0; k &lt; K; k++) {
+        qsort(ms[k], T, sizeof ms[k][0], cmp_d); long n = last[k].minor + last[k].major;
+        printf("  %-34s faults %6ld  RSS +%7ld kB | %6.1f ms (%6.1f-%6.1f) | %6.2f us/fault\n",
+               what[k], n, last[k].rss, ms[k][2], ms[k][0], ms[k][4], n ? ms[k][2] * 1e3 / n : 0.0);
+    }
+    printf("  median of %d trials, (min-max)\n", T);
+}
+
+static void bloat(void) {
+    for (int huge = 0; huge &lt;= 1; huge++) {
+        char *p = region(GiB, huge);
+        touch(huge ? "2 MiB pages: 1 byte per 2 MiB" : "4 KiB pages: 1 byte per 2 MiB", p, GiB, HUGE, 1);
+        munmap(p, GiB);
+    }
+}
+
+static long resident(char *p, size_t bytes) {                /* pages of a file mapping in the page cache */
+    size_t n = bytes / PAGE; unsigned char *v = malloc(n); long c = 0;
+    if (mincore(p, bytes, v) == 0) for (size_t i = 0; i &lt; n; i++) c += v[i] &amp; 1;
+    free(v); return c;
+}
+
+static void file(const char *path) {
+    int fd = open(path, O_RDONLY); struct stat st;
+    if (fd &lt; 0 || fstat(fd, &amp;st) &lt; 0) { perror(path); exit(1); }
+    size_t bytes = st.st_size;
+    printf("  %s: %zu MiB, %zu pages\n", path, bytes &gt;&gt; 20, bytes / PAGE);
+    posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);             /* drop its clean pages from the page cache */
+    char *p = mmap(NULL, bytes, PROT_READ, MAP_SHARED, fd, 0);
+    printf("  after POSIX_FADV_DONTNEED: %ld pages in the page cache\n", resident(p, bytes));
+    touch("pass 1, cold: read every page", p, bytes, PAGE, 0);
+    printf("  now in the page cache: %ld pages\n", resident(p, bytes));
+    munmap(p, bytes);
+    p = mmap(NULL, bytes, PROT_READ, MAP_SHARED, fd, 0);
+    touch("pass 2, cached, new mapping", p, bytes, PAGE, 0);
+    touch("pass 3, same mapping again", p, bytes, PAGE, 0);
+    munmap(p, bytes);
+    posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
+    p = mmap(NULL, bytes, PROT_READ, MAP_SHARED, fd, 0);
+    madvise(p, bytes, MADV_RANDOM);                           /* no readahead, no fault-around */
+    touch("pass 4, cold, MADV_RANDOM", p, bytes, PAGE, 0);
+    munmap(p, bytes); close(fd);
+}
+
+static void sweep(char *p, size_t pages, const uint32_t *order, int write, int pass) {
+    long mn0, mj0, mn1, mj1; faults(&amp;mn0, &amp;mj0);
+    long ra0 = cg("memory.stat", "workingset_refault_anon"), rf0 = cg("memory.stat", "workingset_refault_file"), ps0 = psi_full_us();
+    volatile char sink = 0; double t0 = now();
+    for (size_t i = 0; i &lt; pages; i++) { size_t at = (size_t)(order ? order[i] : i) * PAGE; if (write) p[at] += 1; else sink += p[at]; }
+    double dt = now() - t0; faults(&amp;mn1, &amp;mj1); (void)sink;
+    printf("  pass %d  %8.1f ms  %6.2f us/page | major %6ld  minor %6ld | refaults anon %6ld  file %6ld | PSI full +%4ld ms | swap used %3ld MiB\n",
+           pass, dt * 1e3, dt * 1e6 / pages, mj1 - mj0, mn1 - mn0, cg("memory.stat", "workingset_refault_anon") - ra0,
+           cg("memory.stat", "workingset_refault_file") - rf0, (psi_full_us() - ps0) / 1000, cg("memory.swap.current", NULL) &gt;&gt; 20);
+}
+
+static void thrash(long mb, int random) {
+    size_t bytes = (size_t)mb &lt;&lt; 20, pages = bytes / PAGE;
+    char *p = region(bytes, 0);
+    uint32_t *order = malloc(pages * sizeof *order);           /* the order each pass visits pages in */
+    for (size_t i = 0; i &lt; pages; i++) order[i] = i;
+    srand(42);
+    if (random) for (size_t i = pages - 1; i &gt; 0; i--) { size_t j = (size_t)rand() % (i + 1); uint32_t t = order[i]; order[i] = order[j]; order[j] = t; }
+    printf("  anonymous working set %ld MiB (%zu pages), %s sweeps, memory.max %ld MiB, swap.max %ld MiB\n",
+           mb, pages, random ? "random" : "sequential", cg("memory.max", NULL) &gt;&gt; 20, cg("memory.swap.max", NULL) &gt;&gt; 20);
+    for (size_t i = 0; i &lt; pages; i++) p[i * PAGE] = 1;          /* pass 0 is not timed: every page written once */
+    for (int pass = 1; pass &lt;= 5; pass++) sweep(p, pages, order, 1, pass);
+}
+
+static void fsweep(const char *path) {
+    int fd = open(path, O_RDONLY); struct stat st;
+    if (fd &lt; 0 || fstat(fd, &amp;st) &lt; 0) { perror(path); exit(1); }
+    size_t bytes = st.st_size, pages = bytes / PAGE;
+    posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);             /* start cold, so this cgroup reads and is charged for every page */
+    char *p = mmap(NULL, bytes, PROT_READ, MAP_SHARED, fd, 0);
+    printf("  file-backed working set %zu MiB (%zu pages), sequential sweeps, memory.max %ld MiB, swap.max %ld MiB\n",
+           bytes &gt;&gt; 20, pages, cg("memory.max", NULL) &gt;&gt; 20, cg("memory.swap.max", NULL) &gt;&gt; 20);
+    for (int pass = 1; pass &lt;= 5; pass++) sweep(p, pages, NULL, 0, pass);
+}
+
+/* ---- page replacement on a reference string ---- */
+static int simulate(const char *alg, const int *ref, int n, int frames, int verbose) {
+    int fr[8], age[8], refb[8], used = 0, hand = 0, faults_ = 0, t = 0;
+    for (int i = 0; i &lt; n; i++, t++) {
+        int page = ref[i], hit = -1;
+        for (int f = 0; f &lt; used; f++) if (fr[f] == page) hit = f;
+        if (hit &gt;= 0) { if (!strcmp(alg, "LRU")) age[hit] = t; refb[hit] = 1; if (verbose) printf(" %d ", page); continue; }
+        faults_++;
+        int victim;
+        if (used &lt; frames) victim = used++;
+        else if (!strcmp(alg, "FIFO") || !strcmp(alg, "LRU")) { victim = 0; for (int f = 1; f &lt; frames; f++) if (age[f] &lt; age[victim]) victim = f; }
+        else if (!strcmp(alg, "CLOCK")) { while (refb[hand]) { refb[hand] = 0; hand = (hand + 1) % frames; } victim = hand; hand = (hand + 1) % frames; }
+        else { victim = 0; int far = -1;                     /* OPT: evict the page used furthest in the future */
+               for (int f = 0; f &lt; frames; f++) { int nx = n; for (int j = i + 1; j &lt; n; j++) if (ref[j] == fr[f]) { nx = j; break; }
+                                                  if (nx &gt; far) { far = nx; victim = f; } } }
+        fr[victim] = page; age[victim] = t; refb[victim] = !strcmp(alg, "CLOCK") ? 1 : 0;
+        if (verbose) printf("[%d]", page);
+    }
+    return faults_;
+}
+
+static void sim(void) {
+    const int ref[] = { 1, 2, 1, 4, 3, 1, 5, 4, 4, 1, 2, 1 };
+    int n = sizeof ref / sizeof ref[0];
+    printf("  reference string:");
+    for (int i = 0; i &lt; n; i++) printf(" %d", ref[i]);
+    printf("   ([p] = fault, p = hit)\n");
+    const char *algs[] = { "FIFO", "LRU", "CLOCK", "OPT" };
+    for (int frames = 3; frames &lt;= 4; frames++)
+        for (int a = 0; a &lt; 4; a++) { printf("  %-5s %d frames: ", algs[a], frames); int f = simulate(algs[a], ref, n, frames, 1); printf("  -&gt; %d faults\n", f); }
+    /* Belady's anomaly: search small strings for one where FIFO faults more with 4 frames than with 3 */
+    int best[16], bn = 0; unsigned seed = 7;
+    for (int tries = 0; tries &lt; 200000 &amp;&amp; !bn; tries++) {
+        int s[12]; for (int i = 0; i &lt; 12; i++) { seed = seed * 1103515245 + 12345; s[i] = 1 + (seed &gt;&gt; 16) % 5; }
+        if (simulate("FIFO", s, 12, 4, 0) &gt; simulate("FIFO", s, 12, 3, 0) + 0) { memcpy(best, s, sizeof s); bn = 12; }
+    }
+    if (bn) {
+        printf("  Belady's anomaly, found by search:");
+        for (int i = 0; i &lt; bn; i++) printf(" %d", best[i]);
+        printf("\n    FIFO 3 frames: %d faults   FIFO 4 frames: %d faults   LRU 3: %d  LRU 4: %d\n",
+               simulate("FIFO", best, bn, 3, 0), simulate("FIFO", best, bn, 4, 0), simulate("LRU", best, bn, 3, 0), simulate("LRU", best, bn, 4, 0));
+    }
+}
+
+int main(int argc, char **argv) {
+    if (argc &lt; 2) { fprintf(stderr, "usage: pf demand|bloat|file PATH|thrash MB seq|rand|fsweep PATH|sim\n"); return 2; }
+    if (!strcmp(argv[1], "demand")) demand();
+    else if (!strcmp(argv[1], "bloat")) bloat();
+    else if (!strcmp(argv[1], "file") &amp;&amp; argc &gt; 2) file(argv[2]);
+    else if (!strcmp(argv[1], "thrash") &amp;&amp; argc &gt; 3) thrash(atol(argv[2]), !strcmp(argv[3], "rand"));
+    else if (!strcmp(argv[1], "fsweep") &amp;&amp; argc &gt; 2) fsweep(argv[2]);
+    else if (!strcmp(argv[1], "sim")) sim();
+    else { fprintf(stderr, "unknown: %s\n", argv[1]); return 2; }
+    return 0;
+}</code></pre>
+<p class="codetag">Dockerfile.l12</p>
+<pre class="code"><code>FROM debian:trixie-slim
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends gcc libc6-dev procps &amp;&amp; rm -rf /var/lib/apt/lists/*</code></pre>
+<p class="codetag">shell · l12-lab.sh · needs Docker</p>
+<pre class="code"><code>#!/bin/sh
+# Page faults, page replacement, swap and thrashing, and transparent huge pages, measured.
+# Needs Docker; run from the folder holding Dockerfile.l12 and pf.c. Experiments 5 and 6 run under a
+# 256 MiB cgroup memory limit, with and without swap behind it.
+set -eu
+docker build -q -t osn-l12 -f Dockerfile.l12 . &gt;/dev/null
+RUN() { docker run --rm -v "$PWD":/lab -w /lab "$@"; }
+RUN osn-l12 sh -c 'uname -r; nproc; gcc --version | head -1
+  echo "swap: $(tail -n +2 /proc/swaps | awk "{print \$1, \$3/1024 \" MiB\"}") · swappiness $(cat /proc/sys/vm/swappiness) · page-cluster $(cat /proc/sys/vm/page-cluster) · MGLRU $(cat /sys/kernel/mm/lru_gen/enabled)"
+  echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled) · defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag) · max_ptes_none $(cat /sys/kernel/mm/transparent_hugepage/khugepaged/max_ptes_none)"
+  awk "/zone +Normal/{z=1} z&amp;&amp;/ min /{m=\$2} z&amp;&amp;/ low /{l=\$2} z&amp;&amp;/ high /{h=\$2; print \"zone Normal watermarks, pages: min \" m \"  low \" l \"  high \" h; exit}" /proc/zoneinfo
+  gcc -std=gnu11 -O2 -Wall -Wextra -Werror pf.c -o pf'
+
+echo "## 1 · demand paging: 1 GiB of anonymous memory, nothing backed until it is touched"
+RUN osn-l12 ./pf demand
+
+echo "## 2 · huge pages hurt: one byte touched in every 2 MiB of a 1 GiB region"
+RUN osn-l12 ./pf bloat
+
+echo "## 3 · file-backed faults: a 256 MiB file read cold, cached, mapped, and cold without readahead"
+RUN osn-l12 sh -c 'dd if=/dev/urandom of=/var/tmp/data.bin bs=1M count=256 status=none &amp;&amp; sync &amp;&amp; ./pf file /var/tmp/data.bin'
+
+echo "## 4 · page replacement on a reference string: FIFO, LRU, CLOCK, OPT"
+RUN osn-l12 ./pf sim
+
+echo "## 5 · thrashing: anonymous working sets around a 256 MiB limit, 1 GiB of swap allowed"
+for spec in "240 seq" "288 seq" "288 rand" "384 seq"; do
+  RUN --memory=256m --memory-swap=1280m osn-l12 sh -c "./pf thrash $spec"
+done
+echo "  the same 288 MiB with no swap allowed:"
+RUN --memory=256m --memory-swap=256m osn-l12 sh -c './pf thrash 288 seq; echo "  pf exit status $? (137 = 128 + SIGKILL 9: the OOM killer, L14)"' 2&gt;/dev/null
+
+echo "## 6 · no swap, still thrashing: a 384 MiB file swept under the same 256 MiB limit"
+docker volume create osn12 &gt;/dev/null              # the file is written outside the limit, then swept inside it
+RUN -v osn12:/data osn-l12 sh -c 'dd if=/dev/urandom of=/data/big.bin bs=1M count=384 status=none &amp;&amp; sync'
+RUN -v osn12:/data --memory=256m --memory-swap=256m osn-l12 sh -c './pf fsweep /data/big.bin; rm -f pf'
+docker volume rm osn12 &gt;/dev/null</code></pre>
+<p class="codetag">output from the verification run</p>
+<pre class="code"><code>6.10.14-linuxkit
+8
+gcc (Debian 14.2.0-19) 14.2.0
+swap: /var/lib/swap 1024 MiB · swappiness 60 · page-cluster 2 · MGLRU 0x0001
+THP enabled: [always] madvise never · defrag: always defer defer+madvise [madvise] never · max_ptes_none 511
+zone Normal watermarks, pages: min 8098  low 10122  high 12146
+## 1 · demand paging: 1 GiB of anonymous memory, nothing backed until it is touched
+  1 GiB mapped, nothing touched: VmSize +1050624 kB, VmRSS +0 kB
+  (AnonHugePages in the 2 MiB region: 1048576 kB)
+  4 KiB pages: first touch a write   faults 262144  RSS +1048564 kB |  140.5 ms ( 135.7- 581.0) |   0.54 us/fault
+  4 KiB pages: first touch a read    faults 262144  RSS +      0 kB |   61.4 ms (  61.2-  66.1) |   0.23 us/fault
+    then a write to the same pages   faults 262144  RSS +1048564 kB |  252.5 ms ( 238.5- 260.7) |   0.96 us/fault
+    then a second write              faults      0  RSS +      0 kB |   11.4 ms (   9.4-  22.9) |   0.00 us/fault
+  2 MiB pages: first touch a write   faults    512  RSS +1048564 kB |   19.1 ms (  17.6- 287.7) |  37.40 us/fault
+  median of 5 trials, (min-max)
+## 2 · huge pages hurt: one byte touched in every 2 MiB of a 1 GiB region
+  4 KiB pages: 1 byte per 2 MiB      minor    514  major     0      5.1 ms    9.92 us/fault  RSS +   2176 kB
+  2 MiB pages: 1 byte per 2 MiB      minor    512  major     0     23.0 ms   44.92 us/fault  RSS +1048540 kB
+## 3 · file-backed faults: a 256 MiB file read cold, cached, mapped, and cold without readahead
+  /var/tmp/data.bin: 256 MiB, 65536 pages
+  after POSIX_FADV_DONTNEED: 0 pages in the page cache
+  pass 1, cold: read every page      minor   4098  major     1    205.2 ms   50.05 us/fault  RSS + 262332 kB
+  now in the page cache: 65536 pages
+  pass 2, cached, new mapping        minor   4096  major     0      8.7 ms    2.13 us/fault  RSS + 262144 kB
+  pass 3, same mapping again         minor      0  major     0      0.8 ms    0.00 us/fault  RSS +      0 kB
+  pass 4, cold, MADV_RANDOM          minor      0  major 65536   2129.0 ms   32.49 us/fault  RSS + 262016 kB
+## 4 · page replacement on a reference string: FIFO, LRU, CLOCK, OPT
+  reference string: 1 2 1 4 3 1 5 4 4 1 2 1   ([p] = fault, p = hit)
+  FIFO  3 frames: [1][2] 1 [4][3][1][5][4] 4  1 [2][1]  -&gt; 9 faults
+  LRU   3 frames: [1][2] 1 [4][3] 1 [5][4] 4  1 [2] 1   -&gt; 7 faults
+  CLOCK 3 frames: [1][2] 1 [4][3][1][5][4] 4  1 [2] 1   -&gt; 8 faults
+  OPT   3 frames: [1][2] 1 [4][3] 1 [5] 4  4  1 [2] 1   -&gt; 6 faults
+  FIFO  4 frames: [1][2] 1 [4][3] 1 [5] 4  4 [1][2] 1   -&gt; 7 faults
+  LRU   4 frames: [1][2] 1 [4][3] 1 [5] 4  4  1 [2] 1   -&gt; 6 faults
+  CLOCK 4 frames: [1][2] 1 [4][3] 1 [5] 4  4 [1][2] 1   -&gt; 7 faults
+  OPT   4 frames: [1][2] 1 [4][3] 1 [5] 4  4  1  2  1   -&gt; 5 faults
+  Belady's anomaly, found by search: 3 5 2 1 3 5 4 3 5 2 1 4
+    FIFO 3 frames: 9 faults   FIFO 4 frames: 10 faults   LRU 3: 10  LRU 4: 8
+## 5 · thrashing: anonymous working sets around a 256 MiB limit, 1 GiB of swap allowed
+  anonymous working set 240 MiB (61440 pages), sequential sweeps, memory.max 256 MiB, swap.max 1024 MiB
+  pass 1       0.8 ms    0.01 us/page | major      0  minor      3 | refaults anon      0  file      0 | PSI full +   0 ms | swap used   0 MiB
+  pass 2       0.6 ms    0.01 us/page | major      0  minor      0 | refaults anon      0  file      0 | PSI full +   0 ms | swap used   0 MiB
+  pass 3       0.6 ms    0.01 us/page | major      0  minor      0 | refaults anon      0  file      0 | PSI full +   0 ms | swap used   0 MiB
+  pass 4       0.6 ms    0.01 us/page | major      0  minor      0 | refaults anon      0  file      0 | PSI full +   0 ms | swap used   0 MiB
+  pass 5       0.6 ms    0.01 us/page | major      0  minor      0 | refaults anon      0  file      0 | PSI full +   0 ms | swap used   0 MiB
+  anonymous working set 288 MiB (73728 pages), sequential sweeps, memory.max 256 MiB, swap.max 1024 MiB
+  pass 1    1386.8 ms   18.81 us/page | major  18502  minor 129056 | refaults anon  73829  file     17 | PSI full + 973 ms | swap used 288 MiB
+  pass 2     358.6 ms    4.86 us/page | major   6100  minor  99389 | refaults anon  24293  file     17 | PSI full + 111 ms | swap used 288 MiB
+  pass 3     161.4 ms    2.19 us/page | major   2421  minor  85597 | refaults anon   9383  file      0 | PSI full +  34 ms | swap used 288 MiB
+  pass 4     275.9 ms    3.74 us/page | major   5006  minor  91671 | refaults anon  19394  file     17 | PSI full + 104 ms | swap used 288 MiB
+  pass 5     283.7 ms    3.85 us/page | major   5003  minor  90987 | refaults anon  19480  file      0 | PSI full + 107 ms | swap used 288 MiB
+  anonymous working set 288 MiB (73728 pages), random sweeps, memory.max 256 MiB, swap.max 1024 MiB
+  pass 1    1155.8 ms   15.68 us/page | major  25894  minor  66341 | refaults anon  25914  file     17 | PSI full + 626 ms | swap used 143 MiB
+  pass 2    1395.6 ms   18.93 us/page | major  36243  minor  75104 | refaults anon  36255  file     17 | PSI full + 519 ms | swap used 237 MiB
+  pass 3    1749.8 ms   23.73 us/page | major  44414  minor  74187 | refaults anon  44416  file     17 | PSI full + 646 ms | swap used 288 MiB
+  pass 4    1796.5 ms   24.37 us/page | major  44841  minor  74004 | refaults anon  44851  file      0 | PSI full + 588 ms | swap used 288 MiB
+  pass 5    2039.7 ms   27.67 us/page | major  45584  minor  74136 | refaults anon  45588  file     17 | PSI full + 656 ms | swap used 288 MiB
+  anonymous working set 384 MiB (98304 pages), sequential sweeps, memory.max 256 MiB, swap.max 1024 MiB
+  pass 1    1488.2 ms   15.14 us/page | major  24674  minor 172064 | refaults anon  98438  file     17 | PSI full + 176 ms | swap used 384 MiB
+  pass 2    1576.5 ms   16.04 us/page | major  24660  minor 172058 | refaults anon  98423  file     17 | PSI full + 162 ms | swap used 384 MiB
+  pass 3    2095.2 ms   21.31 us/page | major  24659  minor 172064 | refaults anon  98408  file     17 | PSI full + 197 ms | swap used 384 MiB
+  pass 4    1669.0 ms   16.98 us/page | major  24662  minor 172056 | refaults anon  98428  file     17 | PSI full + 218 ms | swap used 384 MiB
+  pass 5    1525.1 ms   15.51 us/page | major  24660  minor 172062 | refaults anon  98430  file     17 | PSI full + 172 ms | swap used 384 MiB
+  the same 288 MiB with no swap allowed:
+  pf exit status 137 (137 = 128 + SIGKILL 9: the OOM killer, L14)
+## 6 · no swap, still thrashing: a 384 MiB file swept under the same 256 MiB limit
+  file-backed working set 384 MiB (98304 pages), sequential sweeps, memory.max 256 MiB, swap.max 0 MiB
+  pass 1     559.6 ms    5.69 us/page | major      2  minor   6164 | refaults anon      0  file     17 | PSI full +  40 ms | swap used   0 MiB
+  pass 2     266.7 ms    2.71 us/page | major      2  minor   6148 | refaults anon      0  file  81937 | PSI full +  86 ms | swap used   0 MiB
+  pass 3     244.6 ms    2.49 us/page | major      2  minor   6146 | refaults anon      0  file  98321 | PSI full +  80 ms | swap used   0 MiB
+  pass 4     239.1 ms    2.43 us/page | major      2  minor   6148 | refaults anon      0  file  98321 | PSI full +  80 ms | swap used   0 MiB
+  pass 5     228.5 ms    2.32 us/page | major      2  minor   6146 | refaults anon      0  file  98321 | PSI full +  70 ms | swap used   0 MiB</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li>Mapping 1&nbsp;GiB raises <code>VmSize</code> and not <code>VmRSS</code>; reading it costs one fault per page and no memory; writing costs one fault per page with 4&nbsp;KiB pages and one per 2&nbsp;MiB with huge pages.</li>
+<li>One byte per 2&nbsp;MiB costs about 2&nbsp;MB with small pages and about 1&nbsp;GiB with huge pages.</li>
+<li>The cold sequential file read takes one major fault; a cached file takes one minor fault per 16 pages; <code>MADV_RANDOM</code> takes one major fault per page and many times longer.</li>
+<li>LRU never faults more with four frames than with three; FIFO does on the anomaly string.</li>
+<li>Under the limit nothing faults; just over it, each pass is hundreds to thousands of times slower, with refaults and PSI <code>full</code> time to show why; with no swap, the anonymous case is killed and the file case still refaults every page.</li>
+</ul>
+<p>Three details need the lab's context. Fault times in a VM include the host's work behind each guest page, which is why the 2&nbsp;MiB case ranged from 17.6 to 287.7&nbsp;ms across five trials and the experiment reports medians. The file in experiment 6 is written into a Docker volume by one container and swept by another, and the sweep starts with <code>POSIX_FADV_DONTNEED</code>: page-cache pages stay charged to the cgroup that first read them, so without that the limited container would find the file cached at someone else's expense and never feel pressure, which is what a first version of this lab did. And this kernel's cgroup <code>memory.stat</code> has no per-cgroup swap-in counter, so the lab reports swap use from <code>memory.swap.current</code>.</p>
+<p><strong>Local verification:</strong> the script above was run unchanged on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64, 8 virtual CPUs, 4&nbsp;KiB pages) on 3 December 2026, and the listing is that run's output. Demand paging, fault-around, readahead, swap, the multi-gen LRU, PSI and transparent huge pages behave the same way on 6.18.66 and 7.3.7; that was read in the documentation and source listed below, not measured on those kernels.</p>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;Linux backs memory lazily: mapping costs nothing, and the first touch of each page takes a page fault. A minor fault finds what it needs in memory, a zeroed frame, the zero page, a page-cache page, so it costs around a microsecond. A major fault has to read from storage or swap and puts the thread to sleep for tens of microseconds to milliseconds, which is why I'd alert on major faults, not minor ones. Readahead and fault-around hide most major faults for sequential file access: in my lab a cold 256 MB file took one major fault, and sixty-five thousand with readahead off. When memory is short the kernel reclaims using an approximation of LRU built on the hardware's accessed bit, active and inactive lists or the multi-gen LRU, dropping clean file pages and swapping anonymous ones. If the working set doesn't fit, evicted pages come straight back: that's thrashing, and it shows as refaults, major faults and PSI memory pressure rather than an OOM kill. Turning swap off doesn't prevent it; file pages, including code, still get evicted. Huge pages cut faults by 512 times but can waste memory and add compaction stalls, so I'd use madvise mode rather than always.&rdquo;</p><p class="plain">Follow-ups: minor versus major faults, the zero page, readahead and fault-around, OPT, LRU, CLOCK and B&eacute;l&aacute;dy's anomaly, why exact LRU is impossible, watermarks, kswapd and direct reclaim, swappiness, refaults, PSI, swap on or off, memory.high versus memory.max, and THP's trade-offs.</p></div></div></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b>Run <code>l12-lab.sh</code>. Then, on a host you use, read <code>ps -o pid,min_flt,maj_flt,rss,cmd</code> for a busy service, <code>grep -E 'pgmajfault|pswp|workingset_refault' /proc/vmstat</code> twice a minute apart, <code>cat /proc/pressure/memory</code>, and the <code>si</code> and <code>so</code> columns of <code>vmstat 1</code>. Finally, change experiment 5 to a 256&nbsp;MiB working set, exactly the limit, and predict before running whether it fits.</div>
+<div class="rung"><b>Diagnose · 15 minutes</b>Three reports. (a) A JVM service on a node with swap is slow for its first few hundred requests every morning after a quiet night, and its <code>maj_flt</code> jumps at the same time. (b) A container's throughput falls a hundredfold after its dataset grows by 15%; it is never OOM-killed, and its <code>memory.current</code> sits exactly at <code>memory.max</code>. (c) A key-value store's resident size is three times its dataset a week after the host's THP setting was changed to <code>always</code>. For each, name the mechanism, the counter that proves it, and the fix.</div>
+<div class="rung"><b>Design · 25 minutes</b>A node runs one latency-critical service and several batch jobs. Decide whether it has swap and how much, its <code>swappiness</code>, each cgroup's <code>memory.high</code> and <code>memory.max</code>, the THP mode, and which pressure signals and thresholds trigger which action, so that a batch job outgrowing its memory slows or dies without dragging the service into thrashing.</div>
+</div><div class="callout tip"><span class="k">Practise the arithmetic</span><p>Pages: 1&nbsp;GiB is 262,144 pages of 4&nbsp;KiB or 512 of 2&nbsp;MiB. Fault-around: 64&nbsp;KiB is 16 pages, so a cached 256&nbsp;MiB file maps in 65,536 &divide; 16 = 4,096 faults. Swap readahead: 2<sup>page-cluster</sup> pages per read, 2<sup>2</sup> = 4 in the lab, so 98,304 refaulting pages need about 24,576 reads; the lab counted 24,660. Effective access time: with memory at 100&nbsp;ns and a major fault at 30&nbsp;&micro;s, one access in a thousand faulting gives 0.999 &times; 100 + 0.001 &times; 30,000 &asymp; 130&nbsp;ns, a third slower; one in a hundred gives &asymp; 400&nbsp;ns, four times slower.</p></div></section>
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>Memory arrives on first touch</b><span>1 GiB mapped: RSS +0; 262,144 faults to back it with 4 KiB pages.</span></div>
+<div class="tk"><span class="num">02</span><b>Minor or major</b><span>In memory: 0.2–1 µs. From storage: 32.5 µs here, far more on a network disk.</span></div>
+<div class="tk"><span class="num">03</span><b>Readahead hides major faults</b><span>256 MiB read cold: 1 major fault; with MADV_RANDOM, 65,536 and ten times the time.</span></div>
+<div class="tk"><span class="num">04</span><b>LRU, approximated</b><span>Accessed bits, CLOCK, lists or generations; FIFO alone suffers Bélády's anomaly.</span></div>
+<div class="tk"><span class="num">05</span><b>Thrashing is a cliff</b><span>240 MiB: 0.6 ms a pass. 288 MiB: up to 2 s. Watch refaults and PSI, not free memory.</span></div>
+<div class="tk"><span class="num">06</span><b>Huge pages trade memory</b><span>512 faults instead of 262,144, but 1 GiB instead of 2 MB for a sparse touch.</span></div>
+</div></section>
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. What is the difference between a minor and a major page fault? Give one of each from the lab.</summary><p>A minor fault is resolved without waiting for storage: the kernel allocates and zeroes a frame, maps the zero page, maps a page already in the page cache, or copies a page. A major fault has to read the page from a file or from swap, and the thread sleeps until the read completes. In the lab, writing fresh anonymous memory took 262,144 minor faults at 0.54&nbsp;&micro;s each; reading a cold file with readahead off took 65,536 major faults at 32.5&nbsp;&micro;s each. The kernel counts a fault as major when its final attempt reported <code>VM_FAULT_MAJOR</code> or it had to be retried.</p></details>
+<details class="self-test-question"><summary>2. Why did a cold sequential read of 65,536 file pages cost only one major fault, and what changed with <code>MADV_RANDOM</code>?</summary><p>Readahead: the first major fault started reading well ahead of the page requested, and later faults kept the reading ahead of the reader, so every later fault found its page in the page cache and was minor. Fault-around then mapped up to 16 cached pages per fault, so 65,536 pages took about 4,096 faults. <code>MADV_RANDOM</code> tells the kernel not to read ahead, so nothing nearby is ever cached in advance; each page became its own major fault, 65,536 of them, and the pass took 2,129&nbsp;ms against 205&nbsp;ms.</p></details>
+<details class="self-test-question"><summary>3. How does CLOCK approximate LRU, and when does it behave exactly like FIFO?</summary><p>Each frame has an accessed bit, set by the hardware whenever the page is used. On a fault, a hand sweeps the frames in a circle: a frame whose bit is set gets a second chance, its bit cleared and the hand moving on; the first frame found with a clear bit is evicted. Pages used since the hand last passed survive, which approximates &ldquo;recently used&rdquo; with one bit. If every bit is set when a fault occurs, the hand clears them all, comes back to where it started and evicts that frame, which is the oldest arrival: FIFO. In the lab's trace that happened twice, at the references to 3 and to the second 4.</p></details>
+<details class="self-test-question"><summary>4. What is B&eacute;l&aacute;dy's anomaly, and why can't it happen with LRU?</summary><p>It is a reference string on which FIFO faults more with more frames: in the lab, <code>3 5 2 1 3 5 4 3 5 2 1 4</code> gave 9 faults with three frames and 10 with four. LRU and OPT are stack algorithms: the set of pages they hold with <em>n</em> frames is always contained in the set they would hold with <em>n</em>+1, so adding a frame can only turn misses into hits. FIFO's contents depend on arrival order, which shifts with the number of frames, so that inclusion does not hold. On the same string LRU went from 10 faults to 8.</p></details>
+<details class="self-test-question"><summary>5. What is thrashing, how do you detect it on a host or in a container, and why doesn't turning swap off prevent it?</summary><p>Thrashing is a working set larger than the memory available to it, so pages are evicted while still in use and faulted straight back; the process spends its time waiting instead of computing. In the lab, 288&nbsp;MiB under a 256&nbsp;MiB limit made each pass hundreds to thousands of times slower than 240&nbsp;MiB. Detect it with PSI (<code>/proc/pressure/memory</code> or the cgroup's <code>memory.pressure</code>, especially <code>full</code>), <code>workingset_refault_*</code>, <code>pgmajfault</code> and swap activity. Without swap, anonymous pages cannot be reclaimed, so the kernel evicts file pages instead, including program code; the lab's 384&nbsp;MiB file sweep refaulted every page on every pass with no swap at all.</p></details>
+<details class="self-test-question"><summary>6. When do transparent huge pages help, when do they hurt, and what setting would you choose for a mixed host?</summary><p>They help memory that will be used in full: 512 faults instead of 262,144 for a gigabyte, populated about seven times faster in the lab, plus wider TLB reach (L11). They hurt sparse or fragmented memory, since one byte per 2&nbsp;MiB cost 1&nbsp;GiB instead of 2.2&nbsp;MB, and they add latency: each fault zeroes 2&nbsp;MiB, compaction can stall allocations, and <code>khugepaged</code> spends CPU and can collapse mostly empty ranges. On a mixed host, <code>enabled=madvise</code> lets programs that benefit opt in with <code>MADV_HUGEPAGE</code>, and any process can opt out with <code>PR_SET_THP_DISABLE</code>; then measure resident size and latency.</p></details>
+</section>
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li><a href="https://docs.kernel.org/admin-guide/mm/concepts.html">Linux kernel documentation — Concepts overview: anonymous memory, page cache, reclaim, kswapd, the low and min watermarks, direct reclaim, the OOM killer</a></li>
+<li><a href="https://docs.kernel.org/admin-guide/sysctl/vm.html">Documentation for /proc/sys/vm: swappiness (0–200, default 60), page-cluster (default 3), min_free_kbytes, watermark_scale_factor, drop_caches</a></li>
+<li><a href="https://docs.kernel.org/admin-guide/mm/multigen_lru.html">Multi-Gen LRU, admin guide: lru_gen/enabled and CONFIG_LRU_GEN_ENABLED, min_ttl_ms</a>; <a href="https://docs.kernel.org/mm/multigen_lru.html">Multi-Gen LRU design: generations, aging by page-table and rmap walks, eviction, tiers and refaults</a></li>
+<li><a href="https://docs.kernel.org/admin-guide/mm/transhuge.html">Transparent Hugepage Support: enabled, defrag (default madvise), multi-size THP, khugepaged and max_ptes_none, use_zero_page, AnonHugePages, PR_SET_THP_DISABLE</a></li>
+<li><a href="https://docs.kernel.org/admin-guide/cgroup-v2.html#memory">Control Group v2 — memory.high, memory.max, memory.swap.max and swap.current, memory.stat (pgfault, pgmajfault, workingset_refault_anon/file), ownership of page-cache pages and POSIX_FADV_DONTNEED</a>; <a href="https://docs.kernel.org/accounting/psi.html">PSI — Pressure Stall Information: some and full</a></li>
+<li><a href="https://github.com/torvalds/linux/blob/v6.18/mm/memory.c">Linux 6.18 mm/memory.c — the zero page on read faults, fault_around_pages (65536 &gt;&gt; PAGE_SHIFT), do_swap_page's VM_FAULT_MAJOR, mm_account_fault</a>; <a href="https://github.com/torvalds/linux/blob/v6.18/mm/filemap.c">mm/filemap.c — filemap_fault, PGMAJFAULT only when no page is cached, readahead and VM_RAND_READ</a></li>
+<li><a href="https://man7.org/linux/man-pages/man2/madvise.2.html">madvise(2)</a> — MADV_RANDOM, MADV_WILLNEED, MADV_HUGEPAGE; <a href="https://man7.org/linux/man-pages/man2/posix_fadvise.2.html">posix_fadvise(2)</a>; <a href="https://man7.org/linux/man-pages/man2/mincore.2.html">mincore(2)</a>; <a href="https://man7.org/linux/man-pages/man2/getrusage.2.html">getrusage(2)</a>; <a href="https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html">proc_pid_stat(5)</a> — minflt and majflt; <a href="https://man7.org/linux/man-pages/man2/prctl.2.html">prctl(2)</a> (man-pages 6.19)</li>
+<li><a href="https://www.freedesktop.org/software/systemd/man/latest/systemd-oomd.service.html">systemd-oomd(8) — acting on PSI before the kernel's OOM killer</a>; <a href="https://kubernetes.io/blog/2025/08/27/kubernetes-v1-34-release/">Kubernetes v1.34 release — node swap support stable</a>; <a href="https://www.kubernetes.dev/resources/keps/2400/">KEP-2400 — NoSwap and LimitedSwap</a></li>
+<li><a href="https://www.kernel.org/">Linux Kernel Archives — stable 7.3.7 and longterm 6.18.66 on 3 December 2026</a></li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-11-virtual-memory-address-spaces-pages-and-the-tlb.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="lesson-18-layers-and-encapsulation.html">Next &rarr;</a></nav>
+<footer>LESSON 12 &middot; PAGE FAULTS, SWAPPING &amp; PAGE REPLACEMENT &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+  var SVGNS='http://www.w3.org/2000/svg';
+
+  /* FIG 1 — one page fault, from the instruction to the repair */
+  var PFN=['pf-cpu','pf-a1','pf-tlb','pf-a2','pf-pte','pf-a3','pf-vma','pf-segv','pf-zero','pf-anon','pf-cow','pf-cache','pf-disk','pf-swap','pf-done'];
+  var PFHEAD=['pf-cpu','pf-a1','pf-tlb','pf-a2','pf-pte','pf-a3','pf-vma'];
+  makeStepper(_g('fig-fault'), [
+    {text:'A load or store reaches the MMU with a virtual address, and the TLB has no translation for it.', on:['pf-cpu','pf-a1','pf-tlb'],
+     t:'An ordinary instruction, an unlucky address', a:'The TLB misses, so the hardware walks this process\'s page tables (L11).', b:'Usually the walk finds a valid entry and the access simply proceeds.', c:'This time it does not.',
+     l1:'char *p = mmap(NULL, 1 GiB, ...);  p[off] = 1;', l2:'', l3:''},
+    {text:'The walk ends at an entry that is missing, or that forbids this kind of access. The CPU raises a page-fault exception and enters the kernel.', on:['pf-cpu','pf-a1','pf-tlb','pf-a2','pf-pte'],
+     t:'The entry is missing, or forbids the access', a:'The CPU stops the instruction and enters the kernel with the faulting address', b:'and whether it was a read, a write or an instruction fetch.', c:'Nothing has gone wrong yet: most faults are the kernel\'s own design.',
+     l1:'1 GiB mapped, nothing touched: VmSize +1050624 kB, VmRSS +0 kB', l2:'', l3:''},
+    {text:'The kernel finds the mapping (VMA) that covers the address. If there is none, or it forbids the access, the fault cannot be repaired: SIGSEGV.', on:PFHEAD.concat(['pf-segv']),
+     t:'First question: is the access allowed at all?', a:'The kernel looks up the mapping that covers the address and its permissions.', b:'None, or a write to read-only memory: the thread gets SIGSEGV (L11).', c:'Otherwise the mapping is valid and the page is simply not there yet.',
+     l1:'read address 0 (a NULL pointer)  SIGSEGV, si_code SEGV_MAPERR   (L11)', l2:'', l3:''},
+    {text:'Anonymous memory read before it was ever written: the kernel maps one shared page of zeros, read-only. No memory is used.', on:PFHEAD.concat(['pf-zero']),
+     t:'Anonymous, first read: the zero page', a:'Untouched anonymous memory must read as zeros, so the kernel maps', b:'one shared, read-only page of zeros. No frame is allocated, RSS does not move.', c:'Minor: about a quarter of a microsecond in the lab.',
+     l1:'4 KiB pages: first touch a read    faults 262144  RSS +      0 kB', l2:'                                   61.4 ms | 0.23 us/fault', l3:''},
+    {text:'Anonymous memory written for the first time: the kernel allocates a frame, fills it with zeros and maps it writable.', on:PFHEAD.concat(['pf-anon']),
+     t:'Anonymous, first write: a new zeroed frame', a:'The kernel takes a free frame, zeroes it, and points the entry at it.', b:'This is demand paging: 1 GiB took 262,144 of these, one per 4 KiB page.', c:'Minor: about half a microsecond each in the lab, most of it the zeroing.',
+     l1:'4 KiB pages: first touch a write   faults 262144  RSS +1048576 kB', l2:'                                   140.5 ms | 0.54 us/fault', l3:'2 MiB pages: first touch a write   faults    512 | 19.1 ms'},
+    {text:'Writing a page that is mapped read-only because it is shared, such as the zero page or a page shared after fork, means copying it first.', on:PFHEAD.concat(['pf-cow']),
+     t:'A write to a shared page: copy it first', a:'Pages read first map the zero page, so their first write faults again:', b:'allocate a frame, copy, replace the entry, flush the old translation.', c:'The same path makes fork cheap: copy-on-write is L13.',
+     l1:'  then a write to the same pages   faults 262144  RSS +1048576 kB', l2:'                                   252.5 ms | 0.96 us/fault', l3:''},
+    {text:'A file page already in the page cache only needs its entry filled in, and fault-around maps up to 15 cached neighbours in the same fault.', on:PFHEAD.concat(['pf-cache']),
+     t:'File page, already cached: just map it', a:'The data is in memory already; only this process\'s entry is missing.', b:'Fault-around maps the cached pages around it too, 64 KiB at a time:', c:'65,536 cached pages took 4,096 faults. Minor.',
+     l1:'pass 2, cached, new mapping   minor 4096  major 0   8.7 ms', l2:'pass 3, same mapping again    minor    0  major 0   0.8 ms', l3:''},
+    {text:'A file page that is not cached must be read from storage while the thread sleeps: a major fault. Readahead usually means only the first one waits.', on:PFHEAD.concat(['pf-disk']),
+     t:'File page, not cached: read it, and sleep', a:'The thread blocks while the page is read: a major fault.', b:'Readahead reads ahead of a sequential reader, so later faults find pages cached:', c:'1 major fault for 65,536 pages; with MADV_RANDOM, 65,536 of them.',
+     l1:'pass 1, cold: read every page  minor 4098  major     1   205.2 ms', l2:'pass 4, cold, MADV_RANDOM      minor    0  major 65536  2129.0 ms', l3:''},
+    {text:'An anonymous page that was written to swap is read back the same way, unless a copy is still in the swap cache, which makes the fault minor.', on:PFHEAD.concat(['pf-swap']),
+     t:'Anonymous, in swap: read it back', a:'The entry records where in swap the page went; the kernel reads it back.', b:'Swap readahead brings neighbours too, 2^page-cluster pages: 4 in the lab VM.', c:'A page still in the swap cache costs only a minor fault.',
+     l1:'384 MiB under a 256 MiB limit, per pass: major ~24660  refaults ~98430', l2:'288 MiB random, per pass: 1.40–2.04 s, 36,243–45,584 major faults', l3:''},
+    {text:'Whatever the path, the kernel fixes the entry and returns; the instruction runs again and succeeds. The fault is counted as minor or major.', on:PFHEAD.concat(['pf-done']),
+     t:'Repair the entry, then run the instruction again', a:'The program never sees a successful fault, only the time it took.', b:'Counted per thread: minor if no storage I/O was needed, major if it was.', c:'Read them with getrusage, ps -o min_flt,maj_flt, /proc/vmstat or memory.stat.',
+     l1:'$ ps -o pid,min_flt,maj_flt,rss,cmd -p PID', l2:'$ grep -E "pgfault|pgmajfault" /proc/vmstat', l3:''}
+  ], function(index, s){
+    PFN.forEach(function(id){_g(id).style.opacity=s.on.indexOf(id)>=0?'1':'0.22';});
+    _g('pf-t').textContent=s.t; _g('pf-1').textContent=s.a; _g('pf-2').textContent=s.b; _g('pf-3').textContent=s.c;
+    _g('pf-l1').textContent=s.l1; _g('pf-l2').textContent=s.l2; _g('pf-l3').textContent=s.l3;
+  });
+
+  /* FIG 3 — CLOCK with three frames on the lab's reference string */
+  var CKREF=[1,2,1,4,3,1,5,4,4,1,2,1], CKRES=['F','F','H','F','F','F','F','F','H','H','F','H'];
+  (function(){
+    var g=_g('ck-refs');
+    for(var i=0;i<CKREF.length;i++){
+      var r=document.createElementNS(SVGNS,'rect');
+      r.setAttribute('id','ck-r'+i); r.setAttribute('x',20+i*52); r.setAttribute('y',28); r.setAttribute('width',44); r.setAttribute('height',34); r.setAttribute('rx',6);
+      r.setAttribute('class','node'); g.appendChild(r);
+      var t=document.createElementNS(SVGNS,'text');
+      t.setAttribute('x',42+i*52); t.setAttribute('y',50); t.setAttribute('text-anchor','middle'); t.setAttribute('class','lbl');
+      t.textContent=CKREF[i]; g.appendChild(t);
+    }
+  })();
+  function ckState(cur){
+    for(var i=0;i<CKREF.length;i++){
+      var c='node';
+      if(i<cur) c=CKRES[i]==='F'?'node-r':'node-g';
+      else if(i===cur) c='node-a';
+      _g('ck-r'+i).setAttribute('class',c);
+    }
+  }
+  var CKOPT='OPT, which needs the future: 6 faults';
+  makeStepper(_g('fig-clock'), [
+    {text:'Three frames, twelve references. Each frame keeps one accessed bit, set whenever its page is used. On a fault the hand inspects frames in turn.', cur:-1, f:['—','—','—'], b:[0,0,0], hand:0,
+     t:'Three empty frames, one hand', a:'Bit 1 means "used since the hand last came by".', b:'On a fault, a set bit is cleared and the hand', c:'moves on; the first clear bit marks the victim.',
+     fifo:'FIFO  evicts the page that arrived first', lru:'LRU   evicts the page unused the longest', cnt:'CLOCK 0 · FIFO 0 · LRU 0', opt:''},
+    {text:'Reference 1: a fault. A free frame takes it, and its bit is set by the use.', cur:0, f:['1','—','—'], b:[1,0,0], hand:0,
+     t:'1: fault, into a free frame', a:'Empty frames fill in order; no eviction yet.', b:'The page\'s accessed bit is set as it is used.', c:'',
+     fifo:'FIFO  fault, free frame', lru:'LRU   fault, free frame', cnt:'CLOCK 1 · FIFO 1 · LRU 1', opt:''},
+    {text:'Reference 2: a fault, into the second free frame.', cur:1, f:['1','2','—'], b:[1,1,0], hand:0,
+     t:'2: fault, into a free frame', a:'Two frames used, one free.', b:'', c:'',
+     fifo:'FIFO  fault, free frame', lru:'LRU   fault, free frame', cnt:'CLOCK 2 · FIFO 2 · LRU 2', opt:''},
+    {text:'Reference 1 again: a hit. Hits cost nothing; the hardware sets the bit, already set here.', cur:2, f:['1','2','—'], b:[1,1,0], hand:0,
+     t:'1: hit', a:'A hit is a plain memory access: no kernel code.', b:'The bit records the use; 1 is now most recent.', c:'',
+     fifo:'FIFO  hit', lru:'LRU   hit: 1 becomes most recently used', cnt:'CLOCK 2 · FIFO 2 · LRU 2', opt:''},
+    {text:'Reference 4: a fault into the last free frame. Memory is now full; the next miss must evict something.', cur:3, f:['1','2','4'], b:[1,1,1], hand:0,
+     t:'4: fault, and memory is now full', a:'Every frame holds a page, and every bit is set.', b:'From here on, each fault costs a victim.', c:'',
+     fifo:'FIFO  fault, free frame', lru:'LRU   fault, free frame', cnt:'CLOCK 3 · FIFO 3 · LRU 3', opt:''},
+    {text:'Reference 3: a fault. Every bit is set, so the hand clears all three, comes round to frame 0 and evicts page 1: exactly FIFO\'s choice.', cur:4, f:['3','2','4'], b:[1,0,0], hand:1,
+     t:'3: fault; all bits set, so FIFO it is', a:'The hand clears 1, 2 and 4, returns to frame 0', b:'and evicts page 1: with nothing to tell pages', c:'apart, arrival order decides. LRU evicts 2.',
+     fifo:'FIFO  evicts 1, the first to arrive', lru:'LRU   evicts 2, unused the longest', cnt:'CLOCK 4 · FIFO 4 · LRU 4', opt:''},
+    {text:'Reference 1: CLOCK and FIFO just evicted it, so both fault. LRU kept it: a hit. The hand finds frame 1 clear and evicts page 2.', cur:5, f:['3','1','4'], b:[1,1,0], hand:2,
+     t:'1: fault for CLOCK and FIFO, a hit for LRU', a:'The hand is at frame 1: page 2, bit clear: out.', b:'The price of the last step\'s blind choice.', c:'',
+     fifo:'FIFO  evicts 2', lru:'LRU   hit', cnt:'CLOCK 5 · FIFO 5 · LRU 4', opt:''},
+    {text:'Reference 5: a fault for all three. The hand is at frame 2, page 4, bit clear: page 4 is evicted.', cur:6, f:['3','1','5'], b:[1,1,1], hand:0,
+     t:'5: fault everywhere', a:'Frame 2 holds page 4, bit clear: evicted.', b:'All three policies agree on 4 this time.', c:'',
+     fifo:'FIFO  evicts 4', lru:'LRU   evicts 4', cnt:'CLOCK 6 · FIFO 6 · LRU 5', opt:''},
+    {text:'Reference 4: a fault. Every bit is set again, so the hand clears all three and evicts page 3 in frame 0.', cur:7, f:['4','1','5'], b:[1,0,0], hand:1,
+     t:'4: fault; every bit set again', a:'A full sweep again; page 3 in frame 0 goes.', b:'FIFO and LRU also evict 3, for different reasons.', c:'',
+     fifo:'FIFO  evicts 3', lru:'LRU   evicts 3', cnt:'CLOCK 7 · FIFO 7 · LRU 6', opt:''},
+    {text:'Reference 4: a hit for everyone.', cur:8, f:['4','1','5'], b:[1,0,0], hand:1,
+     t:'4: hit', a:'Its bit is already set.', b:'', c:'',
+     fifo:'FIFO  hit', lru:'LRU   hit', cnt:'CLOCK 7 · FIFO 7 · LRU 6', opt:''},
+    {text:'Reference 1: a hit. Its bit, cleared by the last sweep, is set again: page 1 has earned a second chance.', cur:9, f:['4','1','5'], b:[1,1,0], hand:1,
+     t:'1: hit, and its bit is set again', a:'The sweep cleared page 1\'s bit; this use sets it.', b:'Page 5, unused since it came, stays clear.', c:'',
+     fifo:'FIFO  hit', lru:'LRU   hit', cnt:'CLOCK 7 · FIFO 7 · LRU 6', opt:''},
+    {text:'Reference 2: a fault. The hand reaches page 1, finds its bit set, clears it and moves on: second chance. Page 5\'s bit is clear, so 5 is evicted.', cur:10, f:['4','1','2'], b:[1,0,1], hand:0,
+     t:'2: fault; the second chance saves page 1', a:'Frame 1, page 1, bit set: cleared, hand moves on.', b:'Frame 2, page 5, bit clear: evicted, as in LRU.', c:'FIFO evicts 1, the oldest arrival, needed next.',
+     fifo:'FIFO  evicts 1, the oldest arrival', lru:'LRU   evicts 5', cnt:'CLOCK 8 · FIFO 8 · LRU 7', opt:''},
+    {text:'Reference 1: a hit for CLOCK and LRU. FIFO evicted it a step ago and faults.', cur:11, f:['4','1','2'], b:[1,1,1], hand:0,
+     t:'1: hit for CLOCK and LRU, a fault for FIFO', a:'The page CLOCK protected is used again at once.', b:'FIFO pays for ignoring use: its ninth fault.', c:'',
+     fifo:'FIFO  evicts 5', lru:'LRU   hit', cnt:'CLOCK 8 · FIFO 9 · LRU 7', opt:''},
+    {text:'Totals: FIFO 9, CLOCK 8, LRU 7, and OPT, which needs the future, 6. With four frames: 7, 7, 6 and 5.', cur:12, f:['4','1','2'], b:[1,1,1], hand:0,
+     t:'Totals on this string', a:'Three frames: FIFO 9 · CLOCK 8 · LRU 7 · OPT 6.', b:'Four frames: FIFO 7 · CLOCK 7 · LRU 6 · OPT 5.', c:'One bit buys most of LRU\'s gain over FIFO.',
+     fifo:'FIFO  9 faults', lru:'LRU   7 faults', cnt:'CLOCK 8 · FIFO 9 · LRU 7', opt:CKOPT}
+  ], function(index, s){
+    ckState(s.cur);
+    _g('ck-ptr').style.opacity=(s.cur>=0&&s.cur<CKREF.length)?'1':'0';
+    if(s.cur>=0&&s.cur<CKREF.length)_g('ck-ptr').setAttribute('transform','translate('+(42+s.cur*52)+',68)');
+    for(var k=0;k<3;k++){
+      _g('ck-p'+k).textContent=s.f[k]==='—'?'empty':'page '+s.f[k];
+      _g('ck-b'+k).textContent=s.f[k]==='—'?'':'accessed bit '+s.b[k];
+      _g('ck-f'+k).setAttribute('class',s.f[k]==='—'?'node-dash':(s.b[k]?'node-g':'node-b'));
+    }
+    _g('ck-hand').setAttribute('transform','rotate('+(s.hand*120)+' 150 232)');
+    _g('ck-t').textContent=s.t; _g('ck-1').textContent=s.a; _g('ck-2').textContent=s.b; _g('ck-3').textContent=s.c;
+    _g('ck-fifo').textContent=s.fifo; _g('ck-lru').textContent=s.lru; _g('ck-cnt').textContent=s.cnt; _g('ck-opt').textContent=s.opt;
+  });
+</script></body></html>
