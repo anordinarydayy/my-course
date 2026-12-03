@@ -78,8 +78,8 @@ prep, hosted as static HTML on GitHub Pages.
   concurrency & synchronization, virtual memory, files, the page cache & `epoll`/`io_uring`,
   network foundations (layers, IP & CIDR, routing & NAT), TCP and congestion control, DNS,
   HTTP/2, TLS 1.3, QUIC & HTTP/3, load balancers & CDNs, WebSockets & gRPC streaming,
-  containers & Kubernetes networking, production debugging, and an interview capstone. Twenty-four
-  lessons are live and interactive (24 of 37): all four Phase 0 lessons — why OS & networking
+  containers & Kubernetes networking, production debugging, and an interview capstone. Twenty-five
+  lessons are live and interactive (25 of 37): all four Phase 0 lessons — why OS & networking
   matter to a backend engineer, the kernel boundary (user space, kernel space & system calls),
   the latency ladder (what every operation costs), and a hands-on lab watching one request
   with `strace`, `ss` & `tcpdump` — then all four Phase 1 lessons, processes (`fork`,
@@ -114,7 +114,7 @@ prep, hosted as static HTML on GitHub Pages.
   reliable (ACKs, SACK & RACK, retransmission timeouts, flow vs congestion control, slow start,
   Reno, CUBIC & BBR, why warm connections win), and a build lab on tuning & debugging TCP in
   production (Nagle vs delayed ACKs, keepalive & `TCP_USER_TIMEOUT`, accept-queue overflow &
-  SYN cookies, `SO_REUSEPORT`, ephemeral-port exhaustion & `TIME-WAIT`) — plus the first three
+  SYN cookies, `SO_REUSEPORT`, ephemeral-port exhaustion & `TIME-WAIT`) — plus the first four
   application-protocol lessons, DNS: resolution, records & caching (recursive vs authoritative
   servers, the referral walk & QNAME minimisation, A/AAAA/CNAME/MX/TXT records, TTLs & negative
   caching, search lists, `ndots` & resolver timeouts), HTTP/1.1 & HTTP/2: connections, pools &
@@ -122,7 +122,10 @@ prep, hosted as static HTML on GitHub Pages.
   HTTP/2 frames, streams, HPACK and `GOAWAY`, and the TCP head-of-line blocking HTTP/2 kept), and
   TLS 1.3: handshake, certificates & trust (the one-round-trip handshake and forward secrecy,
   chains of trust and missing intermediates, SAN-only names and shrinking certificate lifetimes,
-  resumption, 0-RTT replay, SNI & ECH, the hybrid post-quantum key share). The rest are mapped.
+  resumption, 0-RTT replay, SNI & ECH, the hybrid post-quantum key share), and QUIC & HTTP/3
+  (why a transport on UDP, Alt-Svc and HTTPS-record discovery, the one-round-trip handshake and
+  0-RTT, Initial padding and the amplification limit, streams without head-of-line blocking,
+  connection IDs and migration, TCP fallback, CPU and UDP-buffer costs). The rest are mapped.
 
 ## How to use
 
