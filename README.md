@@ -78,8 +78,8 @@ prep, hosted as static HTML on GitHub Pages.
   concurrency & synchronization, virtual memory, files, the page cache & `epoll`/`io_uring`,
   network foundations (layers, IP & CIDR, routing & NAT), TCP and congestion control, DNS,
   HTTP/2, TLS 1.3, QUIC & HTTP/3, load balancers & CDNs, WebSockets & gRPC streaming,
-  containers & Kubernetes networking, production debugging, and an interview capstone. Twenty-six
-  lessons are live and interactive (26 of 37): all four Phase 0 lessons — why OS & networking
+  containers & Kubernetes networking, production debugging, and an interview capstone. Twenty-seven
+  lessons are live and interactive (27 of 37): all four Phase 0 lessons — why OS & networking
   matter to a backend engineer, the kernel boundary (user space, kernel space & system calls),
   the latency ladder (what every operation costs), and a hands-on lab watching one request
   with `strace`, `ss` & `tcpdump` — then all four Phase 1 lessons, processes (`fork`,
@@ -95,15 +95,19 @@ prep, hosted as static HTML on GitHub Pages.
   wakeups, semaphore ordering, signal vs broadcast, bounded queues & backpressure), and
   deadlock, livelock & priority inversion (the four Coffman conditions, lock ordering, wait-for
   graphs and database deadlock detection, ThreadSanitizer lock-order reports, livelock vs
-  starvation, unfair mutexes, priority inheritance with PI-futexes), then the first
-  three memory lessons, virtual memory: address spaces, pages & the TLB (a process's mappings and
+  starvation, unfair mutexes, priority inheritance with PI-futexes), then all four
+  memory lessons, virtual memory: address spaces, pages & the TLB (a process's mappings and
   ASLR, four-level page tables, TLB reach and huge pages, `SEGV_MAPERR` vs `SEGV_ACCERR`) and
   page faults, swapping & page replacement (minor vs major faults, demand paging, readahead &
   fault-around, FIFO, LRU & CLOCK and Bélády's anomaly, watermarks & reclaim, thrashing seen
-  through refaults & PSI, swap on or off, when huge pages help or hurt) and `mmap`, copy-on-write &
+  through refaults & PSI, swap on or off, when huge pages help or hurt), `mmap`, copy-on-write &
   shared memory (shared vs private and file vs anonymous mappings, `read()` vs `mmap()` and RSS vs
   PSS, what `fork` copies and what copy-on-write defers, Redis `BGSAVE` memory and the OOM killer,
-  POSIX shared memory, `memfd` and `/dev/shm` limits), plus
+  POSIX shared memory, `memfd` and `/dev/shm` limits) and allocation, overcommit & the OOM killer
+  (glibc's `brk` and `mmap` paths and the moving mmap threshold, why freed memory stays resident
+  and `malloc_trim`, arenas and VIRT vs RSS, the three overcommit modes and `CommitLimit`, where
+  `ENOMEM` comes from, OOM badness, `oom_score_adj` and `memory.oom.group`, `memory.high` vs
+  `memory.max`, and reading an `OOMKilled`), plus
   all three network-foundations lessons: layers & encapsulation (Ethernet frames, MAC addresses & ARP,
   the MTU), IP addressing, subnets & CIDR (subnet math, private ranges, IPv6 and sizing a
   VPC), and routing & NAT (longest-prefix match, TTL & `traceroute`, NAT and connection

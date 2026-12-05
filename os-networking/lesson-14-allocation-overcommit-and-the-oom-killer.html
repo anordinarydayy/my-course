@@ -1,0 +1,1103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept 14 — Allocation, Overcommit &amp; the OOM Killer (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 3</div>
+<div class="brandtitle">Allocation, Overcommit &amp; the OOM Killer</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>malloc never failed; the process died</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>malloc is a library ▸</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>Freed bytes, retained pages</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>Overcommit: a promise policy</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>Who the OOM killer picks ▸</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>memory.high, then memory.max</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>Reading an OOMKilled</span></a></li>
+<li><a href="#s7"><span class="n">07</span><span>Build: twelve experiments</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">14</span><span>Concept &middot; Phase 3 &middot; OS &amp; Networking</span></div>
+<h1>Allocation, Overcommit &amp; the OOM Killer</h1><p class="lede">A successful <code>malloc</code> is three separate decisions, made by three different parties at three different times: the allocator hands you a block it carved from memory it already holds or just mapped; the kernel admits a promise of address space under its overcommit policy; and much later, when you write, a physical page is charged to your cgroup. Each one fails in its own way: a <code>NULL</code> with <code>ENOMEM</code>, a process that slows to a crawl, or a <code>SIGKILL</code> to a process that may not be the one allocating. This chapter follows a 96&nbsp;MiB allocation through all three, watches 96&nbsp;MB of freed memory stay resident, asks an 8&nbsp;GiB machine for 32&nbsp;GiB and gets it, lets the OOM killer choose between two processes in one cgroup, throttles a process with <code>memory.high</code> instead of killing it, and reads the evidence behind a container marked <code>OOMKilled</code> that exited 0.</p><div class="disclaimer"><strong>Original study chapter &middot; Concept.</strong> Kernel behaviour targets <strong>Linux 7.3.7 stable</strong> and <strong>6.18 LTS</strong> (6.18.66), checked on 5 December 2026 against kernel.org, the kernel documentation (overcommit accounting, the cgroup&nbsp;v2 memory controller, PSI) and the man pages (man-pages 6.19: <code>malloc</code>, <code>mallopt</code>, <code>malloc_trim</code>, <code>proc_pid_oom_score_adj</code>, <code>proc_meminfo</code>); the OOM badness score, the scaling of <code>/proc/PID/oom_score</code>, the heuristic overcommit check and the cgroup charge path were read in 6.18's <code>mm/oom_kill.c</code>, <code>fs/proc/base.c</code>, <code>mm/util.c</code> and <code>mm/memcontrol.c</code>. Allocator behaviour is <strong>glibc 2.41</strong>'s, read in its <code>malloc/malloc.c</code> and <code>malloc/arena.c</code>; other allocators (jemalloc, tcmalloc, mimalloc, language runtimes) make different choices. Kubernetes behaviour is from the v1.37 kubelet configuration reference and the Memory&nbsp;QoS beta announcement; Redis and PostgreSQL advice from their current documentation. The lab uses Debian 13 user space (GCC 14.2, glibc 2.41) in Docker 28.4's <code>6.10.14-linuxkit</code> kernel on 8 virtual CPUs of an Apple M1 Pro, a VM whose overcommit mode turned out to be 1, not the default 0. Every listing and number comes from one run of the &sect;07 script. Contains <strong>six original SVG figures, two interactive</strong>. L11 covers address spaces, L12 faults and reclaim, L13 <code>mmap</code> and copy-on-write, L31 how a container gets its cgroup, and L35 the production debugging drill.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2><code>malloc</code> never failed; the process died anyway</h2>
+<p>A batch worker checks every allocation for <code>NULL</code> and logs an error if one appears. None ever does. Instead, once a week the container restarts with <code>OOMKilled</code>, exit code 137, while the node still has gigabytes free. The team adds more checks around <code>malloc</code>, which changes nothing, because nothing about the failure passes through <code>malloc</code>'s return value.</p>
+<p>The lab reproduces both halves. In a container limited to 128&nbsp;MiB with no swap, a program that allocates and writes 16&nbsp;MiB at a time printed 112&nbsp;MiB and then simply stopped: exit status 137, and <code>docker inspect</code> reported <code>OOMKilled=true</code>. Every <code>malloc</code> had succeeded. Then a stranger result: in a cgroup limited to 192&nbsp;MiB, one process sat idle holding 120&nbsp;MiB while a second grew 8&nbsp;MiB at a time. The second one hit the limit, and the kernel log said so: <code>l14-hog invoked oom-killer</code>. But the process killed was the idle one. The process that asked for memory went on to reach 160&nbsp;MiB and exit 0.</p>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>An allocation passes three boundaries, each with its own owner and its own failure. The allocator (glibc, in your process) hands out blocks from memory it already holds, so most calls never reach the kernel. The kernel's overcommit policy admits or refuses the <em>promise</em> of address space when a mapping is created, which is where <code>ENOMEM</code> comes from. The cgroup is charged only when a page is first written, long after <code>malloc</code> returned; a charge that cannot be met after reclaim ends in the OOM killer, which kills the task with the highest score in the constrained cgroup, not necessarily the one allocating. Success at one boundary reserves nothing at the next.</strong></p></div>
+<p>The chapter takes the boundaries in order: how glibc's allocator gets memory and why <code>free</code> often gives none back, what the kernel's overcommit modes admit, how the OOM killer scores and chooses, how <code>memory.high</code> slows a cgroup down before <code>memory.max</code> kills in it, and which evidence tells you which of these happened. Page tables and faults are L11 and L12; mappings and copy-on-write L13; how a container's cgroup is created and limited is L31.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The mechanism</div><h2><code>malloc</code> is a library, not a system call ▸</h2>
+<p>A system call costs far more than a function call (L01), and a program can allocate millions of small objects a second, so no allocator asks the kernel for each one. glibc's allocator, <strong>ptmalloc</strong>, obtains large regions and carves them into <strong>chunks</strong>: your block plus 8 bytes of bookkeeping on 64-bit, rounded up to a multiple of 16. Freed chunks go into per-thread caches (<strong>tcache</strong>, for chunks up to 1,032 bytes) and size-sorted <strong>bins</strong>, from which later requests are served without any system call. The regions come from two places. The main <strong>heap</strong>, the <code>[heap]</code> line in <code>/proc/PID/maps</code>, grows and shrinks at its end with <code>brk</code>. Requests at or above the <strong>mmap threshold</strong>, 128&nbsp;KiB to start with, that no free chunk can satisfy each get their own private anonymous mapping instead, which <code>free</code> unmaps at once. Step through what the lab measured.</p>
+<figure><div class="blueprint stepper" id="fig-alloc"><svg viewBox="0 0 680 470" role="img" aria-label="Interactive figure of one allocation crossing three boundaries, with the lab's numbers. Three boxes: the allocator in the process, glibc, with its bins and heap; the kernel's address space and commit accounting; and the physical pages charged to the cgroup. Steps: before, VmSize 2,664 kB and VmRSS 1,112 kB; malloc of 96 MiB is above the mmap threshold, so glibc maps 98,308 kB anonymous, VmSize rises to 100,972 kB but VmRSS only to 3,248 kB, one 2 MiB huge page faulted by the header write; writing every page faults the rest in and charges them, VmRSS 99,504 kB; free unmaps the whole mapping, VmSize back to 2,664 kB; a small malloc is carved from the heap with no system call; freeing a small block keeps it in the allocator's bins and RSS does not change; the threshold moves: after a 1 MiB mapped block is freed the threshold rises and the next 1 MiB comes from the heap by brk; summary of the three boundaries and where each fails">
+<text class="lbl-xs" x="20" y="18">ONE ALLOCATION, THREE BOUNDARIES · numbers from §07, experiments 1 and 2</text>
+<g class="st" id="al-app"><rect class="node-b" x="20" y="34" width="640" height="40" rx="8"/><text class="lbl" x="36" y="59">your code</text><text id="al-call" class="wire-mono t-blue" x="170" y="59"></text></g>
+<g class="st" id="al-glibc"><rect class="node-o" x="20" y="100" width="200" height="164" rx="8"/><text class="lbl" x="34" y="124">ALLOCATOR</text><text class="lbl-xs" x="34" y="142">glibc, inside the process</text>
+<text class="lbl-xs" x="34" y="166">tcache · fast · small bins</text><text class="lbl-xs" x="34" y="182">large bins · unsorted</text><text class="lbl-xs" x="34" y="198">[heap] grown by brk</text><text class="lbl-xs" x="34" y="214">mmap at ≥ threshold</text>
+<text id="al-gnote" class="lbl-sm t-olive" x="34" y="246"></text></g>
+<g class="st" id="al-kern"><rect class="node-v" x="240" y="100" width="200" height="164" rx="8"/><text class="lbl" x="254" y="124">KERNEL</text><text class="lbl-xs" x="254" y="142">address space + commit</text>
+<text class="lbl-xs" x="254" y="166">brk / mmap: a new range</text><text class="lbl-xs" x="254" y="182">overcommit policy admits</text><text class="lbl-xs" x="254" y="198">or refuses: ENOMEM</text><text class="lbl-xs" x="254" y="222">VmSize</text>
+<text id="al-vms" class="readout" x="254" y="246"></text></g>
+<g class="st" id="al-mem"><rect class="node-g" x="460" y="100" width="200" height="164" rx="8"/><text class="lbl" x="474" y="124">PAGES</text><text class="lbl-xs" x="474" y="142">charged to the cgroup</text>
+<text class="lbl-xs" x="474" y="166">first write → page fault</text><text class="lbl-xs" x="474" y="182">→ a zeroed page, charged</text><text class="lbl-xs" x="474" y="198">over the limit: OOM (§04)</text><text class="lbl-xs" x="474" y="222">VmRSS</text>
+<text id="al-rss" class="readout" x="474" y="246"></text></g>
+<path id="al-p1" class="flow" d="M120 74 V96" marker-end="url(#arrow)"/>
+<path id="al-p2" class="flow" d="M220 182 H236" marker-end="url(#arrow)"/>
+<path id="al-p3" class="flow" d="M440 182 H456" marker-end="url(#arrow)"/>
+<path id="al-p4" class="flow-r" d="M340 264 C340 290 120 290 120 268" marker-end="url(#arrow-r)"/>
+<rect x="20" y="300" width="640" height="162" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="al-t" class="lbl" x="36" y="326"></text>
+<text id="al-1" class="lbl-sm" x="36" y="350"></text>
+<text id="al-2" class="lbl-sm" x="36" y="370"></text>
+<text id="al-3" class="lbl-sm" x="36" y="390"></text>
+<text class="lbl-xs" x="36" y="418">FROM THE LAB</text>
+<text id="al-l1" class="wire-mono t-blue" x="36" y="440"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 1 — interactive: the allocator, the kernel and the cgroup each say yes at a different moment; only the last one costs physical memory.</figcaption></figure>
+<p>Three numbers carry the lesson. After <code>malloc(96 MiB)</code> the virtual size had grown by 98,308&nbsp;kB, the whole mapping, but the resident set by only 2&nbsp;MiB: glibc had written the chunk's header at the start of the mapping, and with transparent huge pages set to <code>always</code> that one write faulted in a 2&nbsp;MiB huge page (<code>AnonHugePages 2048 kB</code>). Resident memory reached 99,504&nbsp;kB only when every page had been written. And <code>free</code> returned all of it, because a mapped chunk is unmapped whole. The second experiment shows why &ldquo;anything over 128&nbsp;KiB is mapped&rdquo; is only a first approximation: the first 1&nbsp;MiB block was a mapping of its own, but freeing it raised glibc's threshold to that size, and the next 1&nbsp;MiB block came from the heap, which grew by 1,028&nbsp;kB with <code>brk</code>. Glibc does this so that a program that repeatedly allocates and frees blocks of one size stops paying for a <code>mmap</code> and <code>munmap</code> each time.</p>
+<div class="tradeoff"><table><thead><tr><th>glibc 2.41 parameter</th><th>Default on 64-bit</th><th>What it decides</th></tr></thead><tbody>
+<tr><td><code>M_MMAP_THRESHOLD</code></td><td>128&nbsp;KiB, raised dynamically up to 32&nbsp;MiB</td><td>Requests at or above it get their own mapping, returned to the kernel on <code>free</code>. A freed mapped chunk larger than the threshold raises it to that chunk's size.</td></tr>
+<tr><td><code>M_TRIM_THRESHOLD</code></td><td>128&nbsp;KiB; twice the mmap threshold while that moves</td><td>How much free space must sit at the <em>top</em> of the heap before <code>free</code> shrinks it with <code>brk</code>.</td></tr>
+<tr><td><code>M_ARENA_MAX</code> / <code>MALLOC_ARENA_MAX</code></td><td>8 &times; the number of CPUs</td><td>How many arenas threads may spread over. Each extra arena is a separate heap with its own lock, reserving 64&nbsp;MiB of address space.</td></tr>
+<tr><td><code>glibc.malloc.*</code> tunables</td><td>set with <code>GLIBC_TUNABLES</code></td><td>The same knobs from the environment, e.g. <code>GLIBC_TUNABLES=glibc.malloc.arena_max=2</code>. Setting the mmap or trim threshold by hand turns the dynamic adjustment off.</td></tr>
+</tbody></table></div>
+<p>Two details of the interface matter in interviews. <code>malloc</code> returns uninitialised memory, but memory fresh from the kernel is always zero-filled, which is why a large <code>calloc</code> from a new mapping can skip the zeroing and costs no more than <code>malloc</code>; a <code>calloc</code> served from recycled chunks must clear them. And <code>calloc(n, size)</code> checks <code>n &times; size</code> for overflow, which <code>malloc(n * size)</code> cannot, so the multiplication belongs inside the call.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;A Go or Java service reports a 300&nbsp;MB heap but 900&nbsp;MB of RSS. What else is resident?&rdquo; The runtime's heap counts its own live objects. RSS also holds what the runtime has freed but not yet returned (Go returns idle spans to the kernel lazily; the JVM keeps a committed heap it may never shrink), thread stacks, native allocations through <code>malloc</code> by libraries such as compression, TLS or database drivers, glibc's own retained chunks and arenas, memory-mapped files, and code. A strong answer names the boundary: the runtime's statistics stop at the runtime, <code>malloc_info</code> stops at glibc, and only the kernel's <code>smaps_rollup</code> or the cgroup's <code>memory.stat</code> sees everything.</p></div></section>
+
+<section id="s2"><div class="steptag"><b>02</b> The trade-off</div><h2>Freed bytes, retained pages</h2>
+<p>A service peaks at a large report, frees everything, and its RSS stays at the peak for days. That looks like a leak, and a dashboard built on RSS will call it one, but it is usually the allocator working as designed. The heap can only shrink from its top, because <code>brk</code> moves one end of one range. Chunks freed in the middle of the heap stay in the bins for reuse; their pages stay resident. A C allocator cannot compact the heap by moving the live chunks down, since the program holds raw pointers to them. The lab allocated 50,000 blocks of 2,000&nbsp;bytes, about 96&nbsp;MiB, wrote them, and then freed them in three patterns.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 410" role="img" aria-label="Static figure of three heaps after free, from the lab. Each heap holds 50,000 blocks of 2,000 bytes, about 98,472 kB, written in full, VmRSS about 99,940 kB. Top: one block in 64 kept, 781 live blocks scattered through the heap; RSS after free 99,944 kB, the allocator reports 96,928 kB free inside the heap and 59 kB trimmable at the top; after malloc_trim(0) RSS is 6,216 kB. Middle: only the last block kept, which sits at the top of the heap; RSS after free 99,928 kB, 98,463 kB free inside, 28 kB trimmable; after malloc_trim 1,596 kB. Bottom: every block freed; the free space reaches the top, free shrinks the heap with brk by itself, and RSS falls to 1,736 kB without malloc_trim. A note says a 472-byte stdio FILE cached above the blocks pinned the top in an earlier run">
+<text class="lbl-xs" x="20" y="18">THREE HEAPS AFTER free() · 50,000 × 2,000 B written, about 96 MiB · §07, experiment 3</text>
+<text class="lbl-xs" x="20" y="40">heap start (low addresses)</text><text class="lbl-xs" x="470" y="40" text-anchor="end">top: brk can only move here</text>
+<g><rect class="node-a" x="20" y="50" width="450" height="40" rx="5"/>
+<g fill="#1F4E79"><rect x="54" y="50" width="6" height="40"/><rect x="110" y="50" width="6" height="40"/><rect x="166" y="50" width="6" height="40"/><rect x="222" y="50" width="6" height="40"/><rect x="278" y="50" width="6" height="40"/><rect x="334" y="50" width="6" height="40"/><rect x="390" y="50" width="6" height="40"/><rect x="446" y="50" width="6" height="40"/></g>
+<text class="lbl-sm" x="20" y="108">keep 1 block in 64: 781 live chunks scattered through the heap</text>
+<text class="lbl-xs" x="490" y="62">after free: 99,944 kB</text><text class="lbl-xs" x="490" y="78">free inside: 96,928 kB</text><text class="lbl-xs t-green" x="490" y="94">malloc_trim: 6,216 kB</text></g>
+<g><rect class="node-a" x="20" y="130" width="450" height="40" rx="5"/><rect x="462" y="130" width="8" height="40" fill="#1F4E79"/>
+<text class="lbl-sm" x="20" y="188">keep only the last block: one live chunk pins the top</text>
+<text class="lbl-xs" x="490" y="142">after free: 99,928 kB</text><text class="lbl-xs" x="490" y="158">free inside: 98,463 kB</text><text class="lbl-xs t-green" x="490" y="174">malloc_trim: 1,596 kB</text></g>
+<g><rect class="node-dash" x="20" y="210" width="450" height="40" rx="5"/><text class="lbl-xs" x="200" y="234">returned with brk</text>
+<text class="lbl-sm" x="20" y="268">keep nothing: free space reaches the top, free() trims</text>
+<text class="lbl-xs t-green" x="490" y="222">after free: 1,736 kB</text><text class="lbl-xs" x="490" y="238">heap now 136 kB</text><text class="lbl-xs" x="490" y="254">no malloc_trim needed</text></g>
+<g class="lbl-xs"><rect x="20" y="288" width="12" height="12" class="node-a"/><text x="38" y="298">free chunk: reusable here, still resident</text>
+<rect x="350" y="288" width="12" height="12" fill="#1F4E79"/><text x="368" y="298">live chunk: cannot move, pointers refer to it</text></g>
+<rect x="20" y="314" width="640" height="88" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="334">free() returns pages only from the top of the main heap, and only past M_TRIM_THRESHOLD (128 KiB).</text>
+<text x="34" y="352">malloc_trim(0) also releases whole free pages in the middle of every arena, with madvise(MADV_DONTNEED),</text>
+<text x="34" y="370">which keeps the address range: VmSize stayed near 100,950 kB while RSS fell.</text>
+<text x="34" y="388">In an earlier run, a 472-byte stdio FILE, cached by tcache above the blocks, pinned the top all by itself.</text></g>
+</svg></div><figcaption>FIG. 2 — a freed chunk is reusable by the process but still resident; only free space at the top is returned automatically.</figcaption></figure>
+<p>With one block in 64 kept, freeing 98% of the bytes changed RSS by nothing: 99,944&nbsp;kB before and after. <code>mallinfo2()</code> showed the reason, 96,928&nbsp;kB free <em>inside</em> the heap but only 59&nbsp;kB at its top. Keeping just the last block did the same: one live 2,000-byte chunk at the top made 98&nbsp;MB of free space unreturnable. Only when everything was freed did the free space reach the top, and then <code>free</code> trimmed the heap by itself, to 1,736&nbsp;kB. <code>malloc_trim(0)</code> rescued the first two cases, to 6,216 and 1,596&nbsp;kB, by advising the kernel to drop the whole free pages in the middle (<code>MADV_DONTNEED</code>): the ranges stay mapped, their pages go, and the next use faults in fresh zero pages. The lab also hit the pinning by accident: in an early run, the 472-byte <code>FILE</code> structure behind an <code>fopen</code> of <code>/proc/self/status</code>, freed into the thread's tcache after the blocks were allocated, stayed above them and stopped the &ldquo;free everything&rdquo; case from shrinking.</p>
+<p>Threads add a second source of retained memory. A single heap with a single lock would serialise every allocating thread, so glibc gives threads separate <strong>arenas</strong>, each a heap with its own lock, up to eight per CPU on 64-bit. Each thread arena reserves 64&nbsp;MiB of address space up front. The lab's eight threads, each holding one 1,000-byte block, raised the process's virtual size from 68,712&nbsp;kB to 593,000&nbsp;kB, exactly 8 &times; 64&nbsp;MiB more, while RSS stayed at about 1.1&nbsp;MB; with <code>MALLOC_ARENA_MAX=1</code> there was one arena and no extra reservation. The reservation is harmless; the retention is not. Chunks freed in one arena serve only threads attached to that arena, so a server whose threads take turns building large temporary structures can hold a peak's worth of free chunks in each of many arenas.</p>
+<div class="vs"><div class="col"><h4>Retain and reuse</h4><ul><li>The next burst is served from the bins: no system calls, no page faults, no zeroing.</li><li>More arenas mean less lock contention between allocating threads.</li><li>The cost is resident memory that no live object uses, invisible to the runtime's heap statistics and charged to the cgroup like any other page.</li></ul></div><div class="col"><h4>Return to the kernel</h4><ul><li>A lower <code>MALLOC_ARENA_MAX</code>, often 2 for Ruby and JVM services, bounds the arenas holding free chunks.</li><li>A periodic <code>malloc_trim(0)</code> after a known peak, or a lower <code>M_TRIM_THRESHOLD</code>, gives pages back sooner.</li><li>The cost is contention, and faults and zeroing when the memory is needed again. Allocators such as jemalloc instead return idle pages on a timer; measure before switching.</li></ul></div></div>
+<p>Tell retention from a leak by repetition, not by one graph. Run the same burst several times: a leak climbs with every repetition, while retention reaches a plateau and stays there, because the second burst reuses the first one's chunks. Then compare the layers: live bytes as the runtime or <code>mallinfo2()</code> counts them, against <code>RssAnon</code> or the cgroup's <code>anon</code>. A large, stable gap is the allocator; a growing count of live bytes is your code.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;<code>top</code> shows our Java service with 40&nbsp;GB of VIRT on a 16&nbsp;GB machine. Is it about to be killed?&rdquo; No. Virtual size counts reserved address ranges: arena reservations, thread stacks, the JVM's reserved but uncommitted heap, mapped files. None of it is memory until a page is written, and nothing kills on VIRT. Look at RSS, and better at the cgroup's <code>memory.current</code> and <code>memory.stat</code>. The follow-up is the honest exception: under strict overcommit (&sect;03), private writable reservations do count against the commit limit, so VIRT can make allocation fail there, while it still cannot get a process killed.</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> Admission</div><h2>Overcommit: the kernel's promise policy</h2>
+<p>When a mapping is created, with <code>brk</code>, <code>mmap</code>, or the private writable copies a <code>fork</code> implies (L13), the kernel has to decide whether to promise memory it does not have. Refusing every promise it could not back at once would waste most of RAM, since sparse arrays, thread stacks, reserved heaps and forked children write a small part of what they map. Granting every promise means the bill arrives later, as a page fault that cannot be satisfied. <code>vm.overcommit_memory</code> chooses the policy for the whole machine. It is not a container setting; the sysctl is global.</p>
+<div class="tradeoff"><table><thead><tr><th>Mode</th><th>What 6.18 checks when a mapping is created</th><th>What it does not promise</th></tr></thead><tbody>
+<tr><td><code>0</code> &middot; heuristic, the default</td><td>Refuse one request larger than all of RAM plus all of swap. Nothing else: many requests that together exceed it all succeed.</td><td>Any physical page later. A program that maps 8&nbsp;GiB ten times on this VM would be admitted ten times.</td></tr>
+<tr><td><code>1</code> &middot; always</td><td>Nothing. Every request is admitted.</td><td>Ditto. Limits such as <code>RLIMIT_AS</code>, <code>RLIMIT_DATA</code> and <code>vm.max_map_count</code> still apply.</td></tr>
+<tr><td><code>2</code> &middot; strict accounting</td><td>Refuse if the system's committed total would pass <code>CommitLimit</code>: swap + (RAM &minus; hugetlb pages) &times; <code>overcommit_ratio</code>/100, or swap + <code>overcommit_kbytes</code>. Non-root callers also leave <code>admin_reserve_kbytes</code> free. <code>MAP_NORESERVE</code> is ignored.</td><td>Freedom from OOM: the cgroup's <code>memory.max</code> still kills, and kernel allocations are not part of the commitment.</td></tr>
+</tbody></table></div>
+<p>What counts as a commitment is private writable memory: anonymous mappings, the heap, private writable file mappings (each may become a private copy), and shared anonymous memory. Read-only and shared file mappings cost nothing, because the file itself is their backing store. <code>/proc/meminfo</code> shows the running total as <code>Committed_AS</code> and the mode-2 limit as <code>CommitLimit</code>, and it shows both in every mode.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 360" role="img" aria-label="Static bar chart of promises against pages on the lab VM. Physical RAM, MemTotal, 7.65 GiB. RAM plus swap, 8.65 GiB, the largest single request mode 0 would admit. CommitLimit, the mode 2 ceiling, 4.83 GiB, computed exactly as swap 1,048,572 kB plus half of 2,006,425 pages, 5,061,420 kB. Committed_AS before the request, 2.96 GiB. Committed_AS after malloc of 32 GiB succeeded under mode 1, 34.96 GiB, drawn with a break. The process's VmSize 32.0 GiB and its VmRSS 3.2 MiB, a sliver">
+<text class="lbl-xs" x="20" y="18">PROMISES AGAINST PAGES ON THE LAB VM · vm.overcommit_memory = 1 · §07, experiment 5</text>
+<g stroke="#E3DBCB"><line x1="230" y1="30" x2="230" y2="276"/><line x1="320" y1="30" x2="320" y2="276"/><line x1="410" y1="30" x2="410" y2="276"/><line x1="500" y1="30" x2="500" y2="276"/><line x1="590" y1="30" x2="590" y2="276"/></g>
+<g class="lbl-xs" text-anchor="middle"><text x="230" y="290">0</text><text x="320" y="290">2.5</text><text x="410" y="290">5</text><text x="500" y="290">7.5</text><text x="590" y="290">10 GiB</text></g>
+<g class="lbl-xs"><text x="20" y="49">MemTotal (RAM)</text><text x="20" y="85">RAM + swap: mode 0's</text><text x="20" y="97">largest single request</text><text x="20" y="129">CommitLimit (mode 2)</text><text x="20" y="165">Committed_AS before</text><text x="20" y="201">Committed_AS after</text><text x="20" y="213">malloc(32 GiB)</text><text x="20" y="243">the process: VmSize</text><text x="20" y="267">the process: VmRSS</text></g>
+<rect x="230" y="38" width="275.4" height="16" fill="#4A7BA6"/><text class="lbl-xs" x="512" y="50">7.65 GiB · 8,025,700 kB</text>
+<rect x="230" y="78" width="311.4" height="16" fill="#69B34C"/><text class="lbl-xs" x="548" y="90">8.65 GiB</text>
+<rect x="230" y="118" width="173.8" height="16" fill="#6E59A5"/><text class="lbl-xs" x="410" y="130">4.83 GiB · 5,061,420 kB</text>
+<rect x="230" y="154" width="106.6" height="16" fill="#C98A2B"/><text class="lbl-xs" x="343" y="166">2.96 GiB</text>
+<rect x="230" y="194" width="400" height="16" fill="#B0532F"/><path d="M600 190 l8 24 M610 190 l8 24" stroke="#FDFBF6" stroke-width="4"/><text class="lbl-xs t-rust" x="470" y="226">34.96 GiB: admitted</text>
+<rect x="230" y="232" width="400" height="16" fill="#D2C7B0"/><path d="M600 228 l8 24 M610 228 l8 24" stroke="#FDFBF6" stroke-width="4"/><text class="lbl-xs" x="470" y="262">32.0 GiB of address space</text>
+<rect x="230" y="258" width="2" height="12" fill="#1F4E79"/><text class="lbl-xs t-blue" x="240" y="268">3.2 MiB resident</text>
+<rect x="20" y="300" width="640" height="52" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="320">CommitLimit = 262,143 swap pages + 2,006,425 RAM pages × 50/100 = 5,061,420 kB, as reported.</text>
+<text x="34" y="338">Mode 0 would refuse this one 32 GiB request; mode 2 would refuse anything past about 1.86 GiB more.</text></g>
+</svg></div><figcaption>FIG. 3 — admission is bookkeeping about promises: the lab VM granted a 32&nbsp;GiB promise on 7.65&nbsp;GiB of RAM, and 3.2&nbsp;MiB of it became pages.</figcaption></figure>
+<p>The lab VM, Docker Desktop's, runs in mode 1, which the lab only discovered by reading <code>/proc/sys/vm/overcommit_memory</code>: test environments often differ from production here, so read it rather than assume. Asked for 32&nbsp;GiB on a machine with 7.65&nbsp;GiB of RAM, <code>malloc</code> succeeded, <code>Committed_AS</code> rose by exactly 32&nbsp;GiB and 4&nbsp;kB to 36,661,504&nbsp;kB, seven times the <code>CommitLimit</code>, and the process's RSS was 3.2&nbsp;MiB. The other two modes are arithmetic from the same numbers, not measurements, since the sysctl is shared by every container on the VM and the lab does not change it: mode 0 would have refused this request, being larger than RAM plus swap, but would have admitted it split into pieces; mode 2 would have refused it too, and anything that took <code>Committed_AS</code> past 5,061,420&nbsp;kB, with most of RAM unused.</p>
+<p>Where does a <code>NULL</code> from <code>malloc</code> actually come from, then? From limits that are checked when a mapping is made: mode 2's commit limit, mode 0's single-request check, <code>RLIMIT_AS</code> on address space, <code>RLIMIT_DATA</code> on private writable memory (enforced on <code>mmap</code> too since Linux 4.7), and <code>vm.max_map_count</code> on the number of mappings. The lab's sixth experiment set <code>ulimit -v 131072</code>, a 128&nbsp;MiB address-space limit: <code>malloc(192 MiB)</code> returned <code>NULL</code> with &ldquo;Cannot allocate memory&rdquo;, the program exited 2, and nothing was killed. A memory cgroup's limit, by contrast, is checked page by page as memory is written, after <code>malloc</code> has long returned.</p>
+<div class="vs"><div class="col"><h4>Redis says mode 1</h4><ul><li>Its administration guide tells you to set <code>vm.overcommit_memory = 1</code>, because <code>BGSAVE</code> forks a child that maps the whole dataset copy-on-write (L13), and the heuristic can refuse that <code>fork</code> on a large instance.</li><li>The bet: the child writes almost nothing, so the promise is cheap, and the price of being wrong is an OOM kill.</li></ul></div><div class="col"><h4>PostgreSQL says mode 2</h4><ul><li>Its kernel-resources chapter recommends strict mode, so that a backend asking for too much gets an error and the OOM killer is far less likely to take the postmaster.</li><li>It adds a second line of defence: start the postmaster at <code>oom_score_adj</code> &minus;1000 and its children at 0, through <code>PG_OOM_ADJUST_FILE</code>.</li></ul></div></div>
+<p>Both are right for their process model. A forking snapshotter needs promises it will not cash; a database that would rather fail one query than lose the server wants errors it can handle. Strict mode has its own failure: on a host with little swap and the default 50% ratio, <code>CommitLimit</code> sits well below RAM, and programs fail with half the memory idle. Raise <code>overcommit_ratio</code> or add swap before turning it on.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Does setting <code>overcommit_memory=2</code> prevent <code>OOMKilled</code> pods?&rdquo; No, and saying why is the answer. Overcommit is a host-wide promise check at mapping time; a pod's limit is a cgroup's <code>memory.max</code>, checked when pages are charged. A container can be killed at its limit while the host has gigabytes of commit headroom, and with strict mode a container can see <code>ENOMEM</code> because <em>other</em> containers' promises filled the host's limit. The two budgets are separate, and Kubernetes nodes generally run the default mode.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> The failure domain</div><h2>Who the OOM killer picks ▸</h2>
+<p>When a page is written for the first time, the fault handler allocates a page and charges it to the writer's memory cgroup, and to every ancestor up to the root. If the cgroup is at <code>memory.max</code>, 6.18's <code>try_charge_memcg()</code> counts a <code>max</code> event, reclaims inside that cgroup (file pages, and anonymous pages if swap is allowed), retries, and repeats up to sixteen times. Only then does it count an <code>oom</code> event and call the <strong>OOM killer</strong> for that cgroup. The killer's job is to free memory fast, so it picks the task whose death frees the most of it, sends it <code>SIGKILL</code>, lets the OOM reaper strip its memory, and the stalled charge retries. Step through the lab's two-process cgroup.</p>
+<figure><div class="blueprint stepper" id="fig-oom"><svg viewBox="0 0 680 500" role="img" aria-label="Interactive chart of the lab's 192 MiB cgroup with no swap. A bar shows memory charged: l14-idle holds 120 MiB, l14-hog grows 8 MiB at a time. Steps: the idle process holds 120 MiB; the hog grows to 64 MiB with room to spare; at about 72 MiB the next charge fails, a max event, reclaim finds nothing because all of it is anonymous and swap is 0; after the retries an oom event and the hog invokes the OOM killer; the killer scores the tasks in the cgroup, idle 31,122 pages or 633 per mille of the limit, hog 18,607 or 379, and kills the idle process, not the one allocating; the hog continues to 160 MiB and exits 0; variant with the idle process at oom_score_adj -1000: it is not eligible and the hog is killed at 73 MiB; variant with memory.oom.group 1: both are killed; summary of the evidence">
+<text class="lbl-xs" x="20" y="18">ONE CGROUP, TWO PROCESSES · memory.max 192 MiB, memory.swap.max 0 · §07, experiments 9, 10 and 11</text>
+<text class="lbl-xs" x="60" y="44">memory charged to the cgroup, MiB</text>
+<g stroke="#E3DBCB"><line x1="60" y1="52" x2="60" y2="128"/><line x1="206" y1="52" x2="206" y2="128"/><line x1="352" y1="52" x2="352" y2="128"/><line x1="497" y1="52" x2="497" y2="128"/></g>
+<g class="lbl-xs" text-anchor="middle"><text x="60" y="142">0</text><text x="206" y="142">48</text><text x="352" y="142">96</text><text x="497" y="142">144</text><text x="643" y="142">192</text></g>
+<rect x="60" y="62" width="583" height="54" rx="4" fill="#FDFBF6" stroke="#D2C7B0"/>
+<rect id="om-idle" x="60" y="62" width="364.4" height="54" fill="#E9EFF5" stroke="#1F4E79" stroke-width="2"/>
+<rect id="om-hog" x="424.4" y="62" width="0" height="54" fill="#F6ECD8" stroke="#C98A2B" stroke-width="2"/>
+<text id="om-idlel" class="lbl-sm t-blue" x="72" y="94">l14-idle · 120 MiB</text>
+<text id="om-hogl" class="lbl-sm" x="432" y="94" style="fill:#9a6515"></text>
+<line x1="643" y1="54" x2="643" y2="124" stroke="#B0532F" stroke-width="2.4"/><text class="lbl-xs t-rust" x="566" y="160">memory.max</text>
+<g id="om-x1" style="opacity:0"><path d="M226 74 l30 30 M256 74 l-30 30" stroke="#B0532F" stroke-width="4"/></g>
+<g id="om-x2" style="opacity:0"><path d="M500 74 l30 30 M530 74 l-30 30" stroke="#B0532F" stroke-width="4"/></g>
+<text class="lbl-xs" x="20" y="186">THE CHARGE PATH</text>
+<g class="st" id="om-s1"><rect class="node-b" x="20" y="196" width="146" height="44" rx="7"/><text class="lbl-sm" x="32" y="215">write faults</text><text class="lbl-xs" x="32" y="231">charge a page</text></g>
+<g class="st" id="om-s2"><rect class="node-a" x="184" y="196" width="146" height="44" rx="7"/><text class="lbl-sm" x="196" y="215">at max: reclaim</text><text class="lbl-xs" x="196" y="231">max event · retry ×16</text></g>
+<g class="st" id="om-s3"><rect class="node-r" x="348" y="196" width="146" height="44" rx="7"/><text class="lbl-sm" x="360" y="215">oom event</text><text class="lbl-xs" x="360" y="231">score tasks in cgroup</text></g>
+<g class="st" id="om-s4"><rect class="node-v" x="512" y="196" width="148" height="44" rx="7"/><text class="lbl-sm" x="524" y="215">SIGKILL victim</text><text class="lbl-xs" x="524" y="231">reap · retry charge</text></g>
+<path id="om-p1" class="flow" d="M166 218 H180" marker-end="url(#arrow)"/><path id="om-p2" class="flow-r" d="M330 218 H344" marker-end="url(#arrow-r)"/><path id="om-p3" class="flow-r" d="M494 218 H508" marker-end="url(#arrow-r)"/>
+<text class="lbl-xs" x="20" y="268">SCORES · rss + swap + page tables, in pages; share of the 49,152-page limit, out of 1000</text>
+<text id="om-sc1" class="wire-mono t-blue" x="20" y="288"></text>
+<text id="om-sc2" class="wire-mono" x="20" y="306" style="fill:#9a6515"></text>
+<rect x="20" y="320" width="640" height="172" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="om-t" class="lbl" x="36" y="346"></text>
+<text id="om-1" class="lbl-sm" x="36" y="370"></text>
+<text id="om-2" class="lbl-sm" x="36" y="390"></text>
+<text id="om-3" class="lbl-sm" x="36" y="410"></text>
+<text class="lbl-xs" x="36" y="438">FROM THE LAB</text>
+<text id="om-l1" class="wire-mono t-blue" x="36" y="460"></text>
+<text id="om-l2" class="wire-mono t-blue" x="36" y="478"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 4 — interactive: the task that hits the limit invokes the OOM killer; the task with the highest score inside the limited cgroup is the one that dies.</figcaption></figure>
+<p>The score is simple, and 6.18's <code>oom_badness()</code> fits in a dozen lines. A task's <strong>badness</strong> is its resident pages plus its swapped-out pages plus its page tables in pages, then <code>oom_score_adj</code> &times; (the domain's total pages / 1000) is added. The <strong>domain</strong> is whatever ran out: for a cgroup at <code>memory.max</code>, its limit; for the whole machine, RAM plus swap. In the lab's cgroup, the kernel's task dump listed the idle process at 31,050 resident pages and 72 pages of page tables, and the grower at 18,561 and 46: 633 and 379 per thousand of the 49,152-page limit. The highest score dies. That is not who asked for memory, not who is newest, and not who has the largest virtual size: the grower's <code>total_vm</code> was irrelevant, and the idle process had done nothing for a second.</p>
+<div class="tradeoff"><table><thead><tr><th>Knob</th><th>Effect on the choice</th><th>In the lab</th></tr></thead><tbody>
+<tr><td><code>oom_score_adj</code> 0 (inherited default)</td><td>Pure memory size within the domain.</td><td>The idle 120&nbsp;MiB process was killed; the grower reached 160&nbsp;MiB and exited 0.</td></tr>
+<tr><td><code>oom_score_adj</code> &minus;1000</td><td>Never chosen: <code>oom_badness()</code> skips the task outright. Going below the floor a privileged process last set, 0 by default, needs <code>CAP_SYS_RESOURCE</code>.</td><td>The grower was killed at 73,056&nbsp;kB; the protected process survived until the script stopped it.</td></tr>
+<tr><td><code>oom_score_adj</code> +500</td><td>Adds half the domain: in a 192&nbsp;MiB cgroup, 24,500 pages. Any process may raise its own.</td><td>Not run. By the formula, the grower at +500 would outscore the idle process once it held 26&nbsp;MiB, long before the limit.</td></tr>
+<tr><td><code>memory.oom.group</code> 1</td><td>The cgroup is one unit: every task in it is killed, except those at &minus;1000.</td><td>Both died: <code>oom_kill 2</code>, <code>oom_group_kill 1</code>.</td></tr>
+</tbody></table></div>
+<p>One trap in reading scores: <code>/proc/PID/oom_score</code> always scales badness against the whole machine's RAM plus swap, as <code>(1000 + badness &times; 1000 / total) &times; 2 / 3</code>, a 0 to 2,000 scale kept for compatibility. It is the right number for a global OOM and only a rough ranking inside a cgroup. L13's two processes, each mapping a 1&nbsp;GiB heap on this VM, read 743, and 1,276 once the child set <code>oom_score_adj</code> to 800; the formula reproduces both. And the <code>proc_pid_oom_score_adj</code> man page still says root processes get 3% extra; 6.18's <code>oom_badness()</code> has no such bonus.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Your pod's log-shipping sidecar keeps getting killed when the application spikes. Why the sidecar?&rdquo; First, ask whether it is the same cgroup. Each container has its own <code>memory.max</code>, so an application that exceeds its own limit kills inside its own container; the sidecar dies only if it hit its own limit, or if the node ran out and a global OOM scored it highest, or if the kubelet evicted the pod for node pressure (&sect;06). If two processes share one container, the larger one dies regardless of who allocated, unless the kubelet's default <code>memory.oom.group</code> takes both. The fix follows the domain: a limit per container that fits its own peak, a negative <code>oom_score_adj</code> only for the process whose death costs the most, as PostgreSQL does for its postmaster, and alerts on <code>memory.events</code> rather than on the restart.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> Slow before dead</div><h2><code>memory.high</code>, then <code>memory.max</code></h2>
+<p>A hard limit gives no warning. Memory climbs to <code>memory.max</code>, something dies, and the graphs show a sawtooth of restarts. Cgroup&nbsp;v2 adds a softer line below it. Above <code>memory.high</code>, a task that charges more memory is made to reclaim the excess on its way back to user space and, when reclaim cannot keep up, is put to sleep: a penalty that grows with the square of the overage and is capped at two seconds per return. Going over <code>memory.high</code> never invokes the OOM killer, so the cgroup can drift past it; it just gets slower, which is the signal you wanted.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 360" role="img" aria-label="Static bar chart from the lab of the time to allocate and write each 4 MiB step, in a cgroup with memory.max 256 MiB and no swap, without and with memory.high at 64 MiB. Without memory.high every step took about 0.1 to 0.8 ms and the 72 MiB took 0.0 s in total. With memory.high, steps up to 60 MiB took 0.1 to 0.2 ms, the step to 64 MiB took 33.2 ms, the step to 68 MiB 2,883 ms and the step to 72 MiB 4,418 ms; total 7.3 s. memory.events counted high 103 and oom 0; memory.pressure total 6.39 s of stall; memory.peak 72 MiB. Nothing was killed">
+<text class="lbl-xs" x="20" y="18">TIME PER 4 MiB STEP · memory.max 256 MiB, no swap · §07, experiment 12</text>
+<line x1="70" y1="40" x2="70" y2="250" stroke="#20201D" stroke-width="1.2"/><line x1="70" y1="250" x2="650" y2="250" stroke="#20201D" stroke-width="1.2"/>
+<g stroke="#E3DBCB"><line x1="70" y1="47" x2="650" y2="47"/><line x1="70" y1="97" x2="650" y2="97"/><line x1="70" y1="148" x2="650" y2="148"/><line x1="70" y1="199" x2="650" y2="199"/></g>
+<g class="lbl-xs" text-anchor="end"><text x="64" y="51">4,000 ms</text><text x="64" y="101">3,000</text><text x="64" y="152">2,000</text><text x="64" y="203">1,000</text><text x="64" y="254">0</text></g>
+<line x1="70" y1="250" x2="650" y2="250" stroke="#20201D"/>
+<g class="lbl-xs" text-anchor="middle"><text x="105" y="266">≤ 60</text><text x="235" y="266">→ 64 MiB</text><text x="395" y="266">→ 68 MiB</text><text x="555" y="266">→ 72 MiB</text></g>
+<rect x="88" y="248" width="34" height="2" fill="#C98A2B"/><text class="lbl-xs" x="84" y="240">0.1–0.2 ms</text>
+<rect x="218" y="248.3" width="34" height="1.7" fill="#C98A2B"/><text class="lbl-xs" x="212" y="240">33.2 ms</text>
+<line x1="176" y1="250" x2="176" y2="55" stroke="#B0532F" stroke-width="1.4" stroke-dasharray="4 3"/><text class="lbl-xs t-rust" x="182" y="64">memory.high</text><text class="lbl-xs t-rust" x="182" y="78">64 MiB</text>
+<rect x="378" y="103.6" width="34" height="146.4" fill="#C98A2B"/><text class="lbl-xs" x="366" y="96">2,883 ms</text>
+<rect x="538" y="25.6" width="34" height="224.4" fill="#B0532F"/><text class="lbl-xs t-rust" x="580" y="40">4,418 ms</text>
+<g class="lbl-xs t-blue"><text x="236" y="150">without memory.high:</text><text x="236" y="164">every step 0.1–0.8 ms,</text><text x="236" y="178">72 MiB in 0.0 s</text></g>
+<rect x="20" y="284" width="640" height="68" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="304">with memory.high: 72 MiB in 7.3 s · memory.events high 103, max 0, oom 0, oom_kill 0 · memory.peak 72 MiB</text>
+<text x="34" y="322">memory.pressure: some total=6,388,686 µs, 6.4 of the 7.3 s stalled on memory; avg10 37.43%</text>
+<text x="34" y="340">the delay grows with the square of the overage, capped at 2 s per return; nothing was killed</text></g>
+</svg></div><figcaption>FIG. 5 — over <code>memory.high</code> a cgroup gets slower, quadratically, instead of losing a process.</figcaption></figure>
+<p>The lab's numbers make the design visible. With <code>memory.high</code> at 64&nbsp;MiB and no swap, the anonymous pages could not be reclaimed, so the kernel throttled instead: 2.9&nbsp;s for the 4&nbsp;MiB that took usage 6% over, 4.4&nbsp;s for the next 4&nbsp;MiB. Pressure-stall accounting (PSI) recorded 6.4&nbsp;s of the 7.3 as time stalled on memory, and <code>memory.events</code> counted 103 <code>high</code> events and no <code>oom</code>. With swap allowed, the same pressure would have pushed pages out instead, at the cost of later major faults (L12).</p>
+<div class="tradeoff"><table><thead><tr><th>File</th><th>What it is</th><th>Read it for</th></tr></thead><tbody>
+<tr><td><code>memory.current</code></td><td>Everything charged to the cgroup and its descendants now: anonymous, page cache, tmpfs, kernel memory, socket buffers.</td><td>The number the limits are compared with.</td></tr>
+<tr><td><code>memory.peak</code></td><td>The highest <code>memory.current</code> since creation, or since your file descriptor reset it.</td><td>Sizing: run the peak load, then read it.</td></tr>
+<tr><td><code>memory.high</code></td><td>Throttle line: reclaim, then sleep. Never an OOM kill.</td><td>An early-warning line some 10&ndash;20% below <code>max</code>.</td></tr>
+<tr><td><code>memory.max</code></td><td>Hard line: reclaim, retry, then the OOM killer inside this cgroup. What a container's memory limit sets.</td><td>The last resort.</td></tr>
+<tr><td><code>memory.swap.max</code></td><td>Swap the cgroup may use; separate from <code>memory.max</code>.</td><td>Whether anonymous pages can be reclaimed at all.</td></tr>
+<tr><td><code>memory.events</code></td><td>Counters for this cgroup and its descendants: <code>high</code>, <code>max</code>, <code>oom</code>, <code>oom_kill</code>, <code>oom_group_kill</code>. <code>memory.events.local</code> counts this cgroup alone.</td><td>Which line was crossed, and how often.</td></tr>
+<tr><td><code>memory.stat</code> &middot; <code>memory.pressure</code></td><td>The breakdown (<code>anon</code>, <code>file</code>, <code>shmem</code>, <code>kernel</code>, <code>sock</code>, &hellip;) and PSI stall time.</td><td>What is using the memory, and what it costs in time.</td></tr>
+</tbody></table></div>
+<p>Docker's <code>--memory</code> and a Kubernetes container limit set only <code>memory.max</code>. systemd exposes both lines as <code>MemoryHigh=</code> and <code>MemoryMax=</code>. Kubernetes' Memory&nbsp;QoS feature, beta and on by default since v1.37, writes <code>memory.high</code> only when the kubelet's <code>memoryThrottlingFactor</code> is set; its default is now null, so out of the box a pod still has one line, the hard one.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;So should every container get a <code>memory.high</code>?&rdquo; Only with someone watching it. Throttling turns an OOM kill into latency, which is better for a batch job that can finish slowly and worse for a request path with a timeout: a service stuck at its high line can miss every deadline while its health check, which allocates little, still passes. Pair it with an alert on <code>memory.events</code> <code>high</code> or on PSI, and make the application shed work under pressure. A runtime that knows its budget helps more: Go's <code>GOMEMLIMIT</code> makes the collector work harder near a limit, and the JVM sizes its heap from the cgroup limit by percentage.</p></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> Evidence</div><h2>Reading an <code>OOMKilled</code></h2>
+<p>Every layer reports memory trouble in its own words, and each word means less than it seems. Exit code 137 is 128 + 9: the process died of <code>SIGKILL</code>, from the OOM killer, an operator's <code>kill -9</code>, a runtime's stop timeout or the kubelet. <code>OOMKilled</code> is the runtime's conclusion that an OOM kill happened in the container's cgroup. The lab's eighth experiment shows how loose that conclusion is: a shell as the container's PID&nbsp;1 ran the grower as a child; the child was OOM-killed at the 128&nbsp;MiB limit, the shell printed the child's 137 and carried on, the container exited <strong>0</strong>, and <code>docker inspect</code> still reported <code>OOMKilled=true</code>.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 400" role="img" aria-label="Static figure of which counter answers which question, from the inside out, with the lab's values. Allocator: mallinfo2 and malloc_info, live and free bytes inside the heap; 96,928 kB free inside the heap while RSS stayed at 99,944 kB. Process: VmSize, VmRSS, RssAnon, Pss in /proc/PID; VmSize 593,000 kB with 1,128 kB resident for eight arenas. Host commitments: CommitLimit and Committed_AS in /proc/meminfo; Committed_AS 36,661,504 kB against a limit of 5,061,420 kB under mode 1. Cgroup: memory.current, peak, stat, events, pressure; max 297, oom 17, oom_kill 1 for one kill. Kernel log: invoked oom-killer, the task dump, constraint=CONSTRAINT_MEMCG and Killed process with anon-rss. Runtime: docker inspect OOMKilled true with ExitCode 0">
+<text class="lbl-xs" x="20" y="18">WHICH COUNTER ANSWERS WHICH QUESTION · values from §07</text>
+<rect class="node-o" x="20" y="30" width="640" height="50" rx="8"/><text class="lbl-sm" x="34" y="50">ALLOCATOR · mallinfo2(), malloc_info(), runtime heap stats</text><text class="lbl-xs" x="34" y="68">live vs free bytes inside the heap · 96,928 kB free inside while RSS stayed at 99,944 kB</text>
+<rect class="node-b" x="20" y="88" width="640" height="50" rx="8"/><text class="lbl-sm" x="34" y="108">PROCESS · /proc/PID/status, smaps_rollup: VmSize, VmRSS, RssAnon, Pss</text><text class="lbl-xs" x="34" y="126">address space vs resident · 8 arenas: VmSize 593,000 kB, VmRSS 1,128 kB</text>
+<rect class="node-v" x="20" y="146" width="640" height="50" rx="8"/><text class="lbl-sm" x="34" y="166">HOST · /proc/meminfo: CommitLimit, Committed_AS · /proc/sys/vm/overcommit_*</text><text class="lbl-xs" x="34" y="184">promises, not pages · mode 1: Committed_AS 36,661,504 kB against a limit of 5,061,420 kB</text>
+<rect class="node-g" x="20" y="204" width="640" height="50" rx="8"/><text class="lbl-sm" x="34" y="224">CGROUP · memory.current, peak, stat, events, pressure</text><text class="lbl-xs" x="34" y="242">what was charged, which line was crossed · one kill: max 297, oom 17, oom_kill 1</text>
+<rect class="node-r" x="20" y="262" width="640" height="50" rx="8"/><text class="lbl-sm" x="34" y="282">KERNEL LOG · dmesg, journalctl -k</text><text class="lbl-xs" x="34" y="300">who invoked, who was scored, who died · Killed process (l14-idle) anon-rss:122944kB</text>
+<rect class="node-a" x="20" y="320" width="640" height="50" rx="8"/><text class="lbl-sm" x="34" y="340">RUNTIME · docker inspect, kubectl describe pod: OOMKilled, exit code, Evicted</text><text class="lbl-xs" x="34" y="358">a conclusion, not a measurement · OOMKilled=true with ExitCode=0 when only a child died</text>
+<text class="lbl-xs" x="20" y="392">Read down for what happened; read up for why it was resident.</text>
+</svg></div><figcaption>FIG. 6 — six layers, six vocabularies: pick the counter whose scope matches the question before trusting its number.</figcaption></figure>
+<p>Kubernetes closes most of that gap on purpose. Since v1.28 the kubelet asks the runtime to set <code>memory.oom.group</code> on every container cgroup on cgroup&nbsp;v2 nodes, so an OOM kill takes the whole container, as in the lab's eleventh experiment, and a container never limps on with one worker missing. Since v1.32 the kubelet's <code>singleProcessOOMKill</code> setting can turn that off node-wide; its default on cgroup&nbsp;v2 is false. A <strong>node-pressure eviction</strong> is a different path entirely: the kubelet, not the kernel, notices the node's available memory falling below a threshold and stops whole pods, which then show <code>Evicted</code>, not <code>OOMKilled</code>. And a global OOM, when the node itself runs out before any limit, can kill a container that was under its own limit.</p>
+<div class="tradeoff"><table><thead><tr><th>What you see</th><th>What it proves</th><th>Read next</th></tr></thead><tbody>
+<tr><td><code>malloc</code> returns <code>NULL</code>, <code>ENOMEM</code></td><td>A mapping was refused: an rlimit, <code>max_map_count</code>, or overcommit mode 0 or 2.</td><td><code>ulimit -a</code>, <code>overcommit_memory</code>, <code>Committed_AS</code> vs <code>CommitLimit</code>, <code>/proc/PID/maps | wc -l</code>.</td></tr>
+<tr><td>Exit 137</td><td><code>SIGKILL</code>, from someone.</td><td>The runtime's reason, the kernel log, <code>memory.events</code>.</td></tr>
+<tr><td><code>OOMKilled</code></td><td>An OOM kill happened in the container's cgroup; maybe not of PID&nbsp;1.</td><td><code>dmesg</code> for <code>Killed process</code> and <code>CONSTRAINT_MEMCG</code>; <code>memory.peak</code> against the limit.</td></tr>
+<tr><td><code>oom_kill</code> rises</td><td>A member was killed by any OOM killer, global or local; the file is hierarchical.</td><td><code>memory.events.local</code>; the log's <code>constraint=</code> and <code>oom_memcg=</code>.</td></tr>
+<tr><td><code>Evicted</code></td><td>The kubelet stopped the pod for node pressure.</td><td><code>kubectl describe pod</code>, the node's conditions, requests vs usage.</td></tr>
+<tr><td>Slow, <code>high</code> events, PSI up</td><td>Throttled at <code>memory.high</code>, or reclaiming hard.</td><td><code>memory.pressure</code>, <code>memory.stat</code> <code>anon</code> vs <code>file</code>.</td></tr>
+</tbody></table></div>
+<p>The kernel log is the most complete witness. For each OOM kill it prints the allocating task (&ldquo;<code>invoked oom-killer</code>&rdquo; with its allocation flags and order), the cgroup's usage and limit, a table of every eligible task with its <code>rss</code>, <code>pgtables_bytes</code>, <code>swapents</code> and <code>oom_score_adj</code>, a line naming the constraint and the cgroup that ran out (<code>oom-kill:constraint=CONSTRAINT_MEMCG,&hellip;,oom_memcg=&hellip;</code>), and the kill itself with the victim's <code>anon-rss</code>, <code>file-rss</code> and <code>shmem-rss</code>. The lab's counters add one more subtlety: the single kill in experiment 9 came with 17 <code>oom</code> events, because charges kept failing while the victim was still exiting. Count kills with <code>oom_kill</code>, not <code>oom</code>.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;A JVM pod with <code>-Xmx</code> at 75% of its 2&nbsp;GiB limit is <code>OOMKilled</code> at peak. The heap graph never passed 1.2&nbsp;GB. What filled the rest?&rdquo; Everything that is not heap: metaspace and code cache, one stack per thread, direct and mapped byte buffers, native allocations by libraries, glibc arenas holding freed chunks (&sect;02), the garbage collector's own structures, and in the cgroup's count also page cache and tmpfs written by the container. Measure <code>memory.peak</code> under the real peak, read <code>memory.stat</code> to split <code>anon</code> from <code>file</code>, use the JVM's native memory tracking to split the anonymous part, and set the limit from the measured peak plus headroom rather than from the heap size.</p></div></section>
+
+<section id="s7"><div class="steptag"><b>07</b> Build</div><h2>Twelve experiments, three boundaries</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Docker · Debian 13 · GCC 14.2 · glibc 2.41 · cgroup v2</span></div><div class="wbody">
+<div class="wname">Allocate, free, over-promise, and run out of memory on purpose, safely</div><p class="wprompt"><code>mem.c</code> reserves and writes a 96&nbsp;MiB block; shows the mmap threshold move; frees most of 50,000 small blocks three ways and measures what <code>free</code> and <code>malloc_trim</code> give back; counts arenas for eight threads; asks for 32&nbsp;GiB without writing it; and grows or holds memory for the limit experiments. <code>l14-lab.sh</code> runs each experiment in a fresh container: address-space and container limits with ordinary <code>docker run</code>, and, in experiments 9 to 12, child cgroups inside a <code>--privileged</code> container so that <code>memory.high</code>, <code>memory.oom.group</code> and the kernel log are available. Nothing system-wide is changed, and every OOM is confined to a cgroup of at most 256&nbsp;MiB.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running: VmSize and VmRSS after <code>malloc(96 MiB)</code> and after writing it; which region the second 1&nbsp;MiB block comes from; RSS after freeing 98% of the small blocks; VmSize with eight threads; whether 32&nbsp;GiB is granted on this machine; which process dies in experiment 9; and how long 72&nbsp;MiB takes under a 64&nbsp;MiB <code>memory.high</code>.</p></div><div class="ws"><span class="wsk">2 · Run</span><p>Put the three files in one folder and run <code>sh l14-lab.sh</code>. It takes about 45 seconds once the image is built.</p></div><div class="ws"><span class="wsk">3 · Read the evidence</span><p>For each result, name the boundary that produced it: the allocator's bins and thresholds, the kernel's admission, or the cgroup's charge; and for each kill, the score that chose the victim.</p></div></div>
+<p class="codetag">dockerfile · Dockerfile.l14</p>
+<pre class="code"><code>FROM debian:13
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends gcc libc6-dev strace procps &amp;&amp; rm -rf /var/lib/apt/lists/*
+WORKDIR /work</code></pre>
+<p class="codetag">c · mem.c</p>
+<pre class="code"><code>/* mem.c: where malloc gets memory, what free gives back, and what admission and limits do.
+   ./mem reserve MB          malloc MB, write every page, free it: VmSize, VmRSS, RssAnon at each step
+   ./mem threshold           malloc(1 MiB) twice, freeing in between: which region each came from
+   ./mem frag MODE           50,000 blocks of 2,000 bytes, then free all but: every64 | last | none
+   ./mem arenas T            T threads each malloc one small block: arenas, VmSize, VmRSS
+   ./mem commit GB           malloc GB without touching it: overcommit mode and Committed_AS
+   ./mem grow MB STEP        malloc and write STEP MiB at a time up to MB, timing each step
+   ./mem hold MB SECONDS     malloc and write MB, then sleep */
+#define _GNU_SOURCE
+#include &lt;malloc.h&gt;
+#include &lt;pthread.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;time.h&gt;
+#include &lt;unistd.h&gt;
+
+#define MiB (1024UL * 1024)
+static long page;
+
+static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &amp;t); return t.tv_sec + t.tv_nsec / 1e9; }
+
+static long kb(const char *file, const char *key) {            /* "Key:   123 kB" from a /proc file */
+    FILE *f = fopen(file, "r"); char line[256]; size_t k = strlen(key); long v = -1;
+    while (f &amp;&amp; fgets(line, sizeof line, f)) if (!strncmp(line, key, k) &amp;&amp; line[k] == ':') { v = atol(line + k + 1); break; }
+    if (f) fclose(f);
+    return v;
+}
+static void show(const char *label) {
+    printf("  %-30s VmSize %8ld kB  VmRSS %8ld kB  RssAnon %8ld kB\n", label,
+           kb("/proc/self/status", "VmSize"), kb("/proc/self/status", "VmRSS"), kb("/proc/self/status", "RssAnon"));
+}
+static const char *region(const void *p) {                      /* the /proc/self/maps region holding p */
+    static char name[64]; FILE *f = fopen("/proc/self/maps", "r"); char line[512]; unsigned long lo, hi;
+    snprintf(name, sizeof name, "?");
+    while (f &amp;&amp; fgets(line, sizeof line, f))
+        if (sscanf(line, "%lx-%lx", &amp;lo, &amp;hi) == 2 &amp;&amp; (unsigned long)p &gt;= lo &amp;&amp; (unsigned long)p &lt; hi) {
+            snprintf(name, sizeof name, strstr(line, "[heap]") ? "[heap], grown by brk" :
+                     "an anonymous mapping of %lu kB", (hi - lo) &gt;&gt; 10);
+            break;
+        }
+    if (f) fclose(f);
+    return name;
+}
+static void touch(char *p, size_t n) { for (size_t o = 0; o &lt; n; o += page) p[o] = 1; }
+
+/* ---- 1 · reserve, write, free ---- */
+static int reserve(size_t mb) {
+    show("before malloc");
+    char *p = malloc(mb * MiB);
+    if (!p) { perror("  malloc"); return 2; }
+    printf("  malloc(%zu MiB) returned a block in %s\n", mb, region(p));
+    show("after malloc");
+    printf("    of which AnonHugePages %ld kB\n", kb("/proc/self/smaps_rollup", "AnonHugePages"));
+    touch(p, mb * MiB);
+    show("after writing every page");
+    free(p);
+    show("after free");
+    return 0;
+}
+
+/* ---- 2 · the mmap threshold moves ---- */
+static void threshold(void) {
+    for (int round = 1; round &lt;= 2; round++) {
+        char *brk0 = sbrk(0);
+        char *p = malloc(MiB);
+        long moved = ((char *)sbrk(0) - brk0) &gt;&gt; 10;
+        printf("  round %d: malloc(1 MiB) came from %s; the brk end moved %ld kB\n", round, region(p), moved);
+        free(p);
+    }
+}
+
+/* ---- 3 · fragmentation: freed bytes that stay resident ---- */
+static void frag(const char *mode) {
+    enum { N = 50000, SIZE = 2000 };
+    static char *v[N];
+    show("before");                                              /* stdio's FILE now sits below the blocks */
+    for (int i = 0; i &lt; N; i++) { v[i] = malloc(SIZE); memset(v[i], 1, SIZE); }
+    show("50,000 x 2,000 B written");
+    int kept = 0;
+    for (int i = 0; i &lt; N; i++) {
+        int keep = !strcmp(mode, "every64") ? i % 64 == 63 : !strcmp(mode, "last") ? i == N - 1 : 0;
+        if (keep) kept++; else { free(v[i]); v[i] = NULL; }
+    }
+    struct mallinfo2 m = mallinfo2();
+    char label[64]; snprintf(label, sizeof label, "freed all but %d", kept);
+    show(label);
+    printf("    allocator: heap %zu kB, in use %zu kB, free inside %zu kB, trimmable top %zu kB\n",
+           m.arena &gt;&gt; 10, m.uordblks &gt;&gt; 10, m.fordblks &gt;&gt; 10, m.keepcost &gt;&gt; 10);
+    malloc_trim(0);
+    show("after malloc_trim(0)");
+}
+
+/* ---- 4 · one arena per thread, up to a limit ---- */
+static pthread_barrier_t all_in, measured;
+static char *held[64];
+static void *worker(void *arg) {
+    long i = (long)arg;
+    held[i] = malloc(1000); memset(held[i], 1, 1000);
+    pthread_barrier_wait(&amp;all_in);                               /* every thread holds a block */
+    pthread_barrier_wait(&amp;measured);
+    free(held[i]);
+    return NULL;
+}
+static int count_arenas(void) {                               /* &lt;heap nr="N"&gt; per arena */
+    char *buf; size_t len; FILE *f = open_memstream(&amp;buf, &amp;len);
+    malloc_info(0, f); fclose(f);
+    int n = 0; for (char *s = buf; (s = strstr(s, "&lt;heap nr=")); s++) n++;
+    free(buf);
+    return n;
+}
+static void arenas(int t) {
+    show("one thread");
+    pthread_t id[64];
+    pthread_barrier_init(&amp;all_in, NULL, t + 1); pthread_barrier_init(&amp;measured, NULL, t + 1);
+    for (int i = 0; i &lt; t; i++) pthread_create(&amp;id[i], NULL, worker, (void *)(long)i);
+    pthread_barrier_wait(&amp;all_in);
+    char label[64]; snprintf(label, sizeof label, "%d threads, one block each", t);
+    show(label);
+    printf("    arenas: %d (MALLOC_ARENA_MAX=%s)\n", count_arenas(), getenv("MALLOC_ARENA_MAX") ? getenv("MALLOC_ARENA_MAX") : "unset");
+    pthread_barrier_wait(&amp;measured);
+    for (int i = 0; i &lt; t; i++) pthread_join(id[i], NULL);
+}
+
+/* ---- 5 · admission: a promise, not memory ---- */
+static void commit(size_t gb) {
+    FILE *f = fopen("/proc/sys/vm/overcommit_memory", "r"); int mode = -1;
+    if (f) { if (fscanf(f, "%d", &amp;mode) != 1) mode = -1; fclose(f); }
+    printf("  vm.overcommit_memory = %d; MemTotal %ld kB, SwapTotal %ld kB\n", mode,
+           kb("/proc/meminfo", "MemTotal"), kb("/proc/meminfo", "SwapTotal"));
+    printf("  before: CommitLimit %ld kB, Committed_AS %ld kB\n", kb("/proc/meminfo", "CommitLimit"), kb("/proc/meminfo", "Committed_AS"));
+    char *p = malloc(gb &lt;&lt; 30);
+    if (!p) { perror("  malloc"); return; }
+    printf("  malloc(%zu GiB) succeeded, nothing written\n", gb);
+    printf("  after:  CommitLimit %ld kB, Committed_AS %ld kB\n", kb("/proc/meminfo", "CommitLimit"), kb("/proc/meminfo", "Committed_AS"));
+    show("this process");
+    free(p);
+}
+
+/* ---- 6 · grow until something gives ---- */
+static void grow(size_t mb, size_t step) {
+    double start = now();
+    for (size_t have = step; have &lt;= mb; have += step) {
+        double t0 = now();
+        char *p = malloc(step * MiB);
+        if (!p) { printf("  %4zu MiB: malloc returned NULL\n", have); return; }
+        touch(p, step * MiB);
+        printf("  %4zu MiB written, this step %7.1f ms\n", have, (now() - t0) * 1e3);
+        fflush(stdout);
+    }
+    printf("  reached %zu MiB in %.1f s\n", mb, now() - start);
+}
+static void hold(size_t mb, int seconds) {
+    char *p = malloc(mb * MiB);
+    if (!p) { perror("  malloc"); exit(2); }
+    touch(p, mb * MiB);
+    printf("  holding %zu MiB\n", mb); fflush(stdout);
+    sleep(seconds);
+}
+
+int main(int argc, char **argv) {
+    page = sysconf(_SC_PAGESIZE);
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    printf("%s", "");                                            /* stdio's buffer first, below everything else */
+    free(malloc(1));                                             /* and the heap itself */
+    const char *cmd = argc &gt; 1 ? argv[1] : "";
+    if (!strcmp(cmd, "reserve") &amp;&amp; argc &gt; 2) return reserve(atol(argv[2]));
+    if (!strcmp(cmd, "threshold")) { threshold(); return 0; }
+    if (!strcmp(cmd, "frag") &amp;&amp; argc &gt; 2) { frag(argv[2]); return 0; }
+    if (!strcmp(cmd, "arenas") &amp;&amp; argc &gt; 2) { arenas(atoi(argv[2])); return 0; }
+    if (!strcmp(cmd, "commit") &amp;&amp; argc &gt; 2) { commit(atol(argv[2])); return 0; }
+    if (!strcmp(cmd, "grow") &amp;&amp; argc &gt; 3) { grow(atol(argv[2]), atol(argv[3])); return 0; }
+    if (!strcmp(cmd, "hold") &amp;&amp; argc &gt; 3) { hold(atol(argv[2]), atoi(argv[3])); return 0; }
+    fprintf(stderr, "usage: see the comment at the top of mem.c\n");
+    return 1;
+}</code></pre>
+<p class="codetag">sh · l14-lab.sh</p>
+<pre class="code"><code>#!/bin/sh
+# l14-lab.sh: build mem.c, then run each experiment in a fresh container.
+# Experiments 9-12 use --privileged only to create child cgroups inside the
+# container's own cgroup and to read the kernel log; nothing system-wide changes.
+set -u
+docker build -q -t osn-l14 -f Dockerfile.l14 . &gt;/dev/null
+run() { docker run --rm -v "$PWD":/work -w /work "$@"; }
+run osn-l14 sh -c 'uname -r; nproc; gcc --version | head -1; ldd --version | head -1
+                   gcc -O0 -Wall -Wextra -pthread mem.c -o mem'
+
+echo "## 1 · reserve, write, free 96 MiB"
+run osn-l14 ./mem reserve 96
+
+echo "## 2 · brk or mmap: the threshold moves"
+run osn-l14 ./mem threshold
+
+echo "## 3 · fragmentation: 50,000 blocks of 2,000 bytes, then free most of them"
+for mode in every64 last none; do echo "# keep: $mode"; run osn-l14 ./mem frag $mode; done
+
+echo "## 4 · arenas: 8 threads, default, then MALLOC_ARENA_MAX=1"
+run osn-l14 ./mem arenas 8
+run -e MALLOC_ARENA_MAX=1 osn-l14 ./mem arenas 8
+
+echo "## 5 · admission under this VM's overcommit mode: ask for 32 GiB"
+run osn-l14 ./mem commit 32
+
+echo "## 6 · an address-space limit: malloc fails, nothing is killed"
+run osn-l14 sh -c 'ulimit -v 131072; ./mem reserve 192; echo "  exit status $?"'
+
+echo "## 7 · a 128 MiB container whose PID 1 grows to 256 MiB"
+docker run --name l14-oom --memory=128m --memory-swap=128m -v "$PWD":/work -w /work osn-l14 ./mem grow 256 16
+echo "  container exit status $?"
+docker inspect --format '  docker inspect: OOMKilled={{.State.OOMKilled}} ExitCode={{.State.ExitCode}}' l14-oom
+docker rm l14-oom &gt;/dev/null
+
+echo "## 8 · the same limit, but a shell is PID 1 and the grower is its child"
+docker run --name l14-oom2 --memory=128m --memory-swap=128m -v "$PWD":/work -w /work osn-l14 sh -c \
+  './mem grow 256 16; echo "  child exit status $?"; grep -E "^(max|oom|oom_kill) " /sys/fs/cgroup/memory.events'
+echo "  container exit status $?"
+docker inspect --format '  docker inspect: OOMKilled={{.State.OOMKilled}} ExitCode={{.State.ExitCode}}' l14-oom2
+docker rm l14-oom2 &gt;/dev/null
+
+# Inside a privileged container: child cgroups with their own limits, no swap.
+CG='CG=/sys/fs/cgroup
+mkdir -p $CG/init; for p in $(cat $CG/cgroup.procs); do echo $p &gt; $CG/init/cgroup.procs 2&gt;/dev/null; done
+echo +memory &gt; $CG/cgroup.subtree_control
+mkcg() { mkdir $CG/$1; echo 0 &gt; $CG/$1/memory.swap.max; }
+printf "#!/bin/sh\ng=\$1; shift; echo \$\$ &gt; /sys/fs/cgroup/\$g/cgroup.procs; exec \"\$@\"\n" &gt; /tmp/in_cg; chmod +x /tmp/in_cg
+cp mem /tmp/l14-idle; cp mem /tmp/l14-hog
+T0=$(cut -d" " -f1 /proc/uptime)
+log() { dmesg | awk -v t=$T0 "{ x = \$0; sub(/^\\[ */, \"\", x); if (x + 0 &gt; t) print }" | grep -E "l14-hog invoked|oom-kill:constraint|Killed process [0-9]+ \(l14-|\] +[0-9]+ +[0-9]+ .* l14-|rss_anon" |
+        sed -e "s/^\[[ 0-9.]*\] /  kernel: /" -e "s/,nodemask=.*,oom_memcg=/,oom_memcg=/" -e "s/,task_memcg=.*,task=/,task=/"; }
+victim() {   # $1 = oom_score_adj for the idle process, $2 = memory.oom.group
+  mkcg w; echo 192M &gt; $CG/w/memory.max; echo $2 &gt; $CG/w/memory.oom.group
+  /tmp/in_cg w /tmp/l14-idle hold 120 5 &amp; IDLE=$!; sleep 1; echo $1 &gt; /proc/$IDLE/oom_score_adj
+  echo "  l14-idle: VmRSS $(grep VmRSS /proc/$IDLE/status | tr -s " " | cut -d" " -f2) kB, oom_score_adj $(cat /proc/$IDLE/oom_score_adj)"
+  /tmp/in_cg w /tmp/l14-hog grow 160 8; echo "  l14-hog exit status $?"
+  kill $IDLE 2&gt;/dev/null; wait $IDLE; echo "  l14-idle exit status $?"
+  grep -E "^(max|oom|oom_kill|oom_group_kill) " $CG/w/memory.events | tr "\n" " " | sed "s/^/  memory.events: /"; echo
+}'
+P="run --privileged osn-l14 sh -c"
+
+echo "## 9 · who dies? memory.max 192 MiB, no swap: an idle process holds 120 MiB, another grows to 160"
+$P "$CG
+victim 0 0; log"
+
+echo "## 10 · the same, with the idle process at oom_score_adj -1000"
+$P "$CG
+victim -1000 0; log"
+
+echo "## 11 · the same, with memory.oom.group = 1"
+$P "$CG
+victim 0 1; log"
+
+echo "## 12 · memory.high 64 MiB, memory.max 256 MiB: grow to 72 MiB, without and with high"
+$P "$CG
+mkcg fast; echo 256M &gt; \$CG/fast/memory.max
+mkcg slow; echo 256M &gt; \$CG/slow/memory.max; echo 64M &gt; \$CG/slow/memory.high
+echo '# no memory.high'; /tmp/in_cg fast /tmp/l14-hog grow 72 4 | tail -n 4
+echo '# memory.high 64M'; /tmp/in_cg slow /tmp/l14-hog grow 72 4
+grep -E '^(high|max|oom|oom_kill) ' \$CG/slow/memory.events | tr '\n' ' ' | sed 's/^/  memory.events: /'; echo
+sed 's/^/  memory.pressure: /' \$CG/slow/memory.pressure
+echo \"  memory.peak: \$((\$(cat \$CG/slow/memory.peak) &gt;&gt; 20)) MiB\""</code></pre>
+<p class="codetag">output from the verification run</p>
+<pre class="code"><code>6.10.14-linuxkit
+8
+gcc (Debian 14.2.0-19) 14.2.0
+ldd (Debian GLIBC 2.41-12+deb13u5) 2.41
+## 1 · reserve, write, free 96 MiB
+  before malloc                  VmSize     2664 kB  VmRSS     1112 kB  RssAnon        0 kB
+  malloc(96 MiB) returned a block in an anonymous mapping of 98308 kB
+  after malloc                   VmSize   100972 kB  VmRSS     3248 kB  RssAnon     2136 kB
+    of which AnonHugePages 2048 kB
+  after writing every page       VmSize   100972 kB  VmRSS    99504 kB  RssAnon    98392 kB
+  after free                     VmSize     2664 kB  VmRSS     1200 kB  RssAnon       88 kB
+## 2 · brk or mmap: the threshold moves
+  round 1: malloc(1 MiB) came from an anonymous mapping of 1028 kB; the brk end moved 0 kB
+  round 2: malloc(1 MiB) came from [heap], grown by brk; the brk end moved 1028 kB
+## 3 · fragmentation: 50,000 blocks of 2,000 bytes, then free most of them
+# keep: every64
+  before                         VmSize     2664 kB  VmRSS     1128 kB  RssAnon        0 kB
+  50,000 x 2,000 B written       VmSize   101004 kB  VmRSS    99944 kB  RssAnon    98816 kB
+  freed all but 781              VmSize   101004 kB  VmRSS    99944 kB  RssAnon    98816 kB
+    allocator: heap 98472 kB, in use 1543 kB, free inside 96928 kB, trimmable top 59 kB
+  after malloc_trim(0)           VmSize   100948 kB  VmRSS     6216 kB  RssAnon     5088 kB
+# keep: last
+  before                         VmSize     2664 kB  VmRSS     1112 kB  RssAnon        0 kB
+  50,000 x 2,000 B written       VmSize   101004 kB  VmRSS    99928 kB  RssAnon    98816 kB
+  freed all but 1                VmSize   101004 kB  VmRSS    99928 kB  RssAnon    98816 kB
+    allocator: heap 98472 kB, in use 8 kB, free inside 98463 kB, trimmable top 28 kB
+  after malloc_trim(0)           VmSize   100976 kB  VmRSS     1596 kB  RssAnon      484 kB
+# keep: none
+  before                         VmSize     2664 kB  VmRSS     1128 kB  RssAnon        0 kB
+  50,000 x 2,000 B written       VmSize   101004 kB  VmRSS    99944 kB  RssAnon    98816 kB
+  freed all but 0                VmSize     2668 kB  VmRSS     1736 kB  RssAnon      608 kB
+    allocator: heap 136 kB, in use 6 kB, free inside 129 kB, trimmable top 129 kB
+  after malloc_trim(0)           VmSize     2540 kB  VmRSS     1608 kB  RssAnon      480 kB
+## 4 · arenas: 8 threads, default, then MALLOC_ARENA_MAX=1
+  one thread                     VmSize     2664 kB  VmRSS     1128 kB  RssAnon        0 kB
+  8 threads, one block each      VmSize   593000 kB  VmRSS     1128 kB  RssAnon        0 kB
+    arenas: 9 (MALLOC_ARENA_MAX=unset)
+  one thread                     VmSize     2664 kB  VmRSS     1112 kB  RssAnon        0 kB
+  8 threads, one block each      VmSize    68712 kB  VmRSS     1240 kB  RssAnon      128 kB
+    arenas: 1 (MALLOC_ARENA_MAX=1)
+## 5 · admission under this VM's overcommit mode: ask for 32 GiB
+  vm.overcommit_memory = 1; MemTotal 8025700 kB, SwapTotal 1048572 kB
+  before: CommitLimit 5061420 kB, Committed_AS 3107068 kB
+  malloc(32 GiB) succeeded, nothing written
+  after:  CommitLimit 5061420 kB, Committed_AS 36661504 kB
+  this process                   VmSize 33557100 kB  VmRSS     3268 kB  RssAnon     2140 kB
+## 6 · an address-space limit: malloc fails, nothing is killed
+  before malloc                  VmSize     2664 kB  VmRSS     1128 kB  RssAnon        0 kB
+  malloc: Cannot allocate memory
+  exit status 2
+## 7 · a 128 MiB container whose PID 1 grows to 256 MiB
+    16 MiB written, this step     7.5 ms
+    32 MiB written, this step     7.6 ms
+    48 MiB written, this step    10.9 ms
+    64 MiB written, this step    10.0 ms
+    80 MiB written, this step     8.6 ms
+    96 MiB written, this step    15.1 ms
+   112 MiB written, this step     8.2 ms
+  container exit status 137
+  docker inspect: OOMKilled=true ExitCode=137
+## 8 · the same limit, but a shell is PID 1 and the grower is its child
+    16 MiB written, this step     0.4 ms
+    32 MiB written, this step     1.6 ms
+    48 MiB written, this step     0.4 ms
+    64 MiB written, this step     0.3 ms
+    80 MiB written, this step     3.6 ms
+    96 MiB written, this step     5.3 ms
+   112 MiB written, this step     4.4 ms
+Killed
+  child exit status 137
+max 41
+oom 1
+oom_kill 1
+  container exit status 0
+  docker inspect: OOMKilled=true ExitCode=0
+## 9 · who dies? memory.max 192 MiB, no swap: an idle process holds 120 MiB, another grows to 160
+  holding 120 MiB
+  l14-idle: VmRSS 124200 kB, oom_score_adj 0
+     8 MiB written, this step     1.7 ms
+    16 MiB written, this step    10.6 ms
+    24 MiB written, this step    25.5 ms
+    32 MiB written, this step     9.7 ms
+    40 MiB written, this step     3.5 ms
+    48 MiB written, this step     5.5 ms
+    56 MiB written, this step     3.2 ms
+    64 MiB written, this step    13.8 ms
+    72 MiB written, this step    86.3 ms
+    80 MiB written, this step     1.1 ms
+    88 MiB written, this step     2.4 ms
+    96 MiB written, this step     2.2 ms
+   104 MiB written, this step     3.7 ms
+   112 MiB written, this step     4.9 ms
+   120 MiB written, this step     5.0 ms
+   128 MiB written, this step     4.9 ms
+   136 MiB written, this step    21.7 ms
+   144 MiB written, this step    17.7 ms
+   152 MiB written, this step    21.5 ms
+   160 MiB written, this step     7.6 ms
+  reached 160 MiB in 0.3 s
+  l14-hog exit status 0
+  l14-idle exit status 137
+  memory.events: max 297 oom 17 oom_kill 1 oom_group_kill 0 
+  kernel: l14-hog invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0, oom_score_adj=0
+  kernel: [  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
+  kernel: [  26628]     0 26628    31387    31050    30736      314         0   294912        0             0 l14-idle
+  kernel: [  26635]     0 26635    19107    18561    18263      298         0   188416        0             0 l14-hog
+  kernel: oom-kill:constraint=CONSTRAINT_MEMCG,oom_memcg=/docker/00350f9ef714ad47c7f98879a5cac7ba20a87c44ca17bb1418504e66743624e8/w,task=l14-idle,pid=26628,uid=0
+  kernel: Memory cgroup out of memory: Killed process 26628 (l14-idle) total-vm:125548kB, anon-rss:122944kB, file-rss:1256kB, shmem-rss:0kB, UID:0 pgtables:288kB oom_score_adj:0
+## 10 · the same, with the idle process at oom_score_adj -1000
+  holding 120 MiB
+  l14-idle: VmRSS 124084 kB, oom_score_adj -1000
+     8 MiB written, this step    12.5 ms
+    16 MiB written, this step     2.8 ms
+    24 MiB written, this step     2.9 ms
+    32 MiB written, this step     9.8 ms
+    40 MiB written, this step    15.0 ms
+    48 MiB written, this step     8.4 ms
+    56 MiB written, this step    14.5 ms
+    64 MiB written, this step     6.5 ms
+  l14-hog exit status 137
+Killed
+Terminated
+  l14-idle exit status 143
+  memory.events: max 35 oom 1 oom_kill 1 oom_group_kill 0 
+  kernel: l14-hog invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0, oom_score_adj=0
+  kernel: [  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
+  kernel: [  26716]     0 26716    31387    31021    30710      311         0   286720        0         -1000 l14-idle
+  kernel: [  26724]     0 26724    19107    18578    18264      314         0   192512        0             0 l14-hog
+  kernel: oom-kill:constraint=CONSTRAINT_MEMCG,oom_memcg=/docker/ba1f5097c9fdc49ffca91de135f5af8b26f0a454385defd9c1e18b518036dd33/w,task=l14-hog,pid=26724,uid=0
+  kernel: Memory cgroup out of memory: Killed process 26724 (l14-hog) total-vm:76428kB, anon-rss:73056kB, file-rss:1256kB, shmem-rss:0kB, UID:0 pgtables:188kB oom_score_adj:0
+## 11 · the same, with memory.oom.group = 1
+  holding 120 MiB
+  l14-idle: VmRSS 124220 kB, oom_score_adj 0
+     8 MiB written, this step     0.5 ms
+    16 MiB written, this step     2.7 ms
+    24 MiB written, this step     7.5 ms
+    32 MiB written, this step     7.3 ms
+    40 MiB written, this step     7.1 ms
+    48 MiB written, this step     4.9 ms
+    56 MiB written, this step     6.6 ms
+    64 MiB written, this step     7.8 ms
+Killed
+  l14-hog exit status 137
+  l14-idle exit status 137
+Killed
+  memory.events: max 35 oom 1 oom_kill 2 oom_group_kill 1 
+  kernel: l14-hog invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0, oom_score_adj=0
+  kernel: [  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
+  kernel: [  26803]     0 26803    31387    31055    30741      314         0   290816        0             0 l14-idle
+  kernel: [  26811]     0 26811    19107    18574    18263      311         0   188416        0             0 l14-hog
+  kernel: oom-kill:constraint=CONSTRAINT_MEMCG,oom_memcg=/docker/b442f91fbf406e5377862c733bc97eb7397048a9bf30feb706f9ae156c4c45ef/w,task=l14-idle,pid=26803,uid=0
+  kernel: Memory cgroup out of memory: Killed process 26803 (l14-idle) total-vm:125548kB, anon-rss:122964kB, file-rss:1256kB, shmem-rss:0kB, UID:0 pgtables:284kB oom_score_adj:0
+  kernel: Memory cgroup out of memory: Killed process 26811 (l14-hog) total-vm:76428kB, anon-rss:73052kB, file-rss:1244kB, shmem-rss:0kB, UID:0 pgtables:184kB oom_score_adj:0
+## 12 · memory.high 64 MiB, memory.max 256 MiB: grow to 72 MiB, without and with high
+# no memory.high
+    64 MiB written, this step     0.8 ms
+    68 MiB written, this step     0.1 ms
+    72 MiB written, this step     0.1 ms
+  reached 72 MiB in 0.0 s
+# memory.high 64M
+     4 MiB written, this step     0.1 ms
+     8 MiB written, this step     0.1 ms
+    12 MiB written, this step     0.2 ms
+    16 MiB written, this step     0.2 ms
+    20 MiB written, this step     0.2 ms
+    24 MiB written, this step     0.1 ms
+    28 MiB written, this step     0.1 ms
+    32 MiB written, this step     0.1 ms
+    36 MiB written, this step     0.1 ms
+    40 MiB written, this step     0.1 ms
+    44 MiB written, this step     0.1 ms
+    48 MiB written, this step     0.1 ms
+    52 MiB written, this step     0.2 ms
+    56 MiB written, this step     0.1 ms
+    60 MiB written, this step     0.1 ms
+    64 MiB written, this step    33.2 ms
+    68 MiB written, this step  2883.0 ms
+    72 MiB written, this step  4418.0 ms
+  reached 72 MiB in 7.3 s
+  memory.events: high 103 max 0 oom 0 oom_kill 0 
+  memory.pressure: some avg10=37.43 avg60=7.85 avg300=1.68 total=6388686
+  memory.pressure: full avg10=37.43 avg60=7.85 avg300=1.68 total=6388686
+  memory.peak: 72 MiB</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li><code>malloc(96 MiB)</code> grows VmSize by the whole block at once and VmRSS only as pages are written; <code>free</code> returns both, because the block was its own mapping.</li>
+<li>The first 1&nbsp;MiB block is a mapping; the second, after a free, comes from <code>[heap]</code> and moves the <code>brk</code> end.</li>
+<li>Freeing all but scattered blocks, or all but the last one, leaves RSS where it was; freeing everything shrinks it; <code>malloc_trim(0)</code> shrinks the first two.</li>
+<li>Eight threads add eight arenas and 8 &times; 64&nbsp;MiB of VmSize, not of RSS; <code>MALLOC_ARENA_MAX=1</code> removes both.</li>
+<li>The overcommit mode of your machine, and whether 32&nbsp;GiB is admitted: on mode 0 or 2 it should fail.</li>
+<li>An address-space limit makes <code>malloc</code> return <code>NULL</code>; a cgroup limit kills instead, and <code>OOMKilled</code> is reported even when the container exits 0.</li>
+<li>The larger process dies, not the allocating one; &minus;1000 reverses it; <code>memory.oom.group</code> takes both; <code>memory.high</code> slows without killing.</li>
+</ul>
+<p>Five details need the lab's context. The program is compiled with <code>-O0</code>: at <code>-O1</code>, GCC deleted each thread's <code>malloc</code>, <code>memset</code> and <code>free</code> as dead code in an earlier run, and the arena experiment reported one arena. Memory numbers inside a container's processes come from <code>/proc/self</code>, and cgroup numbers from the experiment's own child cgroup, with swap set to 0 so anonymous pages cannot be reclaimed. The kernel log is the whole VM's, filtered to lines after the experiment started; process IDs in it are the VM's, not the container's. In experiment 10, the protected process's exit status 143 is the script's own <code>SIGTERM</code> after the grower died. And the cgroup paths in the log carry Docker's container IDs, which differ on every run.</p>
+<p><strong>Local verification:</strong> the script above was run unchanged on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64, 8 virtual CPUs, 4&nbsp;KiB pages, transparent huge pages <code>always</code>, <code>vm.overcommit_memory=1</code>) on 5 December 2026, and the listing is that run's output. The charge path, the OOM score, the group kill and the <code>memory.high</code> penalty are the same code in 6.18.66 and 7.3.7; that was read in the source listed below, not measured on those kernels. Mode 0 and mode 2 were not run, because the setting is global to the VM and other containers share it.</p>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;An allocation crosses three boundaries. glibc's malloc serves small requests from chunks it already holds and only calls the kernel to grow the heap with brk or, past the mmap threshold, to map a big block; that's also why free often returns nothing: a freed chunk in the middle of the heap stays resident, and in my lab freeing 98% of a 96 MB heap moved RSS by zero until malloc_trim. The kernel's overcommit mode decides whether to admit the promise when the mapping is made: mode 0 only refuses absurd single requests, 1 refuses nothing, 2 enforces a commit limit, and that's where ENOMEM comes from. The real memory is charged to the cgroup only when pages are written. At memory.max the kernel reclaims, retries, and then the OOM killer kills the task with the most resident memory plus swap plus page tables in that cgroup, adjusted by oom_score_adj: in my lab that was an idle process, not the one allocating. memory.high throttles instead of killing, and Kubernetes sets memory.oom.group so the whole container goes. To diagnose, I read the kernel log's Killed process line and the cgroup's memory.events and memory.peak, not just exit 137.&rdquo;</p><p class="plain">Follow-ups: brk versus mmap and the moving threshold, why RSS stays high after free, malloc_trim and MADV_DONTNEED, arenas and MALLOC_ARENA_MAX, VIRT versus RSS, the three overcommit modes and CommitLimit, Redis's mode 1 versus PostgreSQL's mode 2, where ENOMEM comes from, the badness formula and oom_score_adj, oom_score's 0 to 2,000 scale, memory.high versus memory.max, memory.oom.group and singleProcessOOMKill, OOMKilled versus Evicted versus exit 137, and sizing a JVM pod.</p></div></div></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b>Run <code>l14-lab.sh</code>. Then, on a host or container you use: read <code>/proc/sys/vm/overcommit_memory</code>, and <code>CommitLimit</code> and <code>Committed_AS</code> in <code>/proc/meminfo</code>; for one long-running service compare <code>VmSize</code>, <code>VmRSS</code> and <code>RssAnon</code> in <code>/proc/PID/status</code>, and count its arenas' 64&nbsp;MiB reservations in <code>/proc/PID/maps</code>; in one container read <code>memory.current</code>, <code>memory.peak</code>, <code>memory.events</code> and the <code>anon</code> and <code>file</code> lines of <code>memory.stat</code>; and run <code>strace -e trace=brk,mmap,munmap</code> on a short program to see which allocations reach the kernel.</div>
+<div class="rung"><b>Diagnose · 15 minutes</b>Three reports. (a) A Python worker's RSS climbs to 3&nbsp;GB after a nightly import and stays there all day, though <code>tracemalloc</code> shows 200&nbsp;MB of live objects. (b) A pod with two processes, a server and a metrics exporter, loses the exporter every afternoon while the server keeps running, on a cluster whose kubelet sets <code>singleProcessOOMKill: true</code>. (c) On a host with <code>vm.overcommit_memory=2</code>, a 4&nbsp;GB service fails to start with <code>Cannot allocate memory</code> while <code>free</code> shows 9&nbsp;GB available. For each, name the boundary, the number that proves it, and the fix.</div>
+<div class="rung"><b>Design · 25 minutes</b>A 16-thread C++ service has a 4&nbsp;GiB container limit, peaks at 2.6&nbsp;GiB of live data during a five-minute batch, and must keep answering requests in under 100&nbsp;ms throughout. Choose the allocator settings (arenas, trimming, or another allocator), whether to set <code>memory.high</code> and where, the <code>oom_score_adj</code> of the service and of a sidecar in the same pod, what to alert on, and how you would measure the limit you finally set.</div>
+</div><div class="callout tip"><span class="k">Practise the arithmetic</span><p>Commit limit: swap + RAM &times; ratio; on the lab VM 1,048,572 + 8,025,700 &times; 0.5 &asymp; 5,061,420&nbsp;kB, so strict mode with the default ratio admits less than two-thirds of RAM there. Arena reservations: 8 per CPU &times; 64&nbsp;MiB, so 64 arenas on an 8-CPU box reserve 4&nbsp;GiB of address space and cost only what is written. Badness in a cgroup: (rss + swap + page tables) / limit in pages; 31,122 / 49,152 = 633&permil; and <code>oom_score_adj</code> +100 adds a tenth of the limit, 100 &times; &lfloor;49,152 / 1000&rfloor; = 4,900 pages here. The global <code>oom_score</code>: (1000 + badness &times; 1000 / (RAM + swap pages)) &times; 2 / 3; for a 1&nbsp;GiB process on the lab VM, about 262,900 / 2,268,568 pages, (1000 + 115) &times; 2 / 3 = 743, as L13 measured.</p></div></section>
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>Three boundaries</b><span>Allocator, admission, charge: malloc's success reserves nothing at the cgroup, where the kill happens.</span></div>
+<div class="tk"><span class="num">02</span><b>free is not munmap</b><span>Freeing 98% of a 96 MiB heap left RSS at 99,944 kB; malloc_trim took it to 6,216.</span></div>
+<div class="tk"><span class="num">03</span><b>VIRT is not memory</b><span>Eight arenas: VmSize 593,000 kB, VmRSS 1,128 kB; a 32 GiB promise cost 3.2 MiB.</span></div>
+<div class="tk"><span class="num">04</span><b>ENOMEM is admission</b><span>Rlimits, max_map_count and modes 0 and 2 refuse mappings; a cgroup limit never returns NULL.</span></div>
+<div class="tk"><span class="num">05</span><b>The biggest dies</b><span>The idle 120 MiB process died, not the allocating one; -1000 and oom.group change who.</span></div>
+<div class="tk"><span class="num">06</span><b>high slows, max kills</b><span>Over memory.high, 72 MiB took 7.3 s with no kill; OOMKilled can mean a child, exit 0.</span></div>
+</div></section>
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. A program checks every <code>malloc</code> for <code>NULL</code>, never sees one, and is still killed in its container. Explain the sequence.</summary><p><code>malloc</code> got its memory from the allocator's chunks or from a new mapping that the kernel admitted under its overcommit policy; admission creates address space and a commitment, not pages. The pages are allocated and charged to the cgroup on first write, in a page fault, long after <code>malloc</code> returned. When a charge would pass <code>memory.max</code> and reclaim cannot make room, the cgroup's OOM killer sends <code>SIGKILL</code> to the highest-scoring task in it. Nothing returns an error to the program, because the failing step is a fault, not a call.</p></details>
+<details class="self-test-question"><summary>2. A service frees almost everything after a peak but its RSS does not fall. Give two allocator reasons and how you would tell retention from a leak.</summary><p>glibc returns heap memory with <code>brk</code> only from the top, so a live chunk above the free space, even a small one, pins it; the lab kept one 2,000-byte block at the top and 98&nbsp;MB stayed resident. Free chunks in the middle stay in the bins for reuse, and threads spread over many arenas each keep their own free chunks. <code>malloc_trim(0)</code> releases whole free pages anywhere. To tell retention from a leak, repeat the same peak: retention plateaus because later peaks reuse the chunks, a leak grows each time; and compare live bytes (<code>mallinfo2</code>, the runtime's heap stats) with <code>RssAnon</code>.</p></details>
+<details class="self-test-question"><summary>3. Compare overcommit modes 0, 1 and 2 as 6.18 implements them, and say what each would do with a single 32&nbsp;GiB request on the lab VM.</summary><p>Mode 0 refuses a single request larger than RAM plus swap and admits everything else; 32&nbsp;GiB exceeds the VM's 8.65&nbsp;GiB, so it would fail, though four 8&nbsp;GiB requests would all succeed. Mode 1 admits everything; the lab saw the 32&nbsp;GiB granted and <code>Committed_AS</code> rise by 32&nbsp;GiB. Mode 2 refuses when the committed total would pass <code>CommitLimit</code>, swap plus RAM &times; <code>overcommit_ratio</code>, 5,061,420&nbsp;kB on the VM, so it would fail, and so would far smaller requests once commitments reach that line. None of them affects a cgroup's <code>memory.max</code>.</p></details>
+<details class="self-test-question"><summary>4. In a cgroup at its limit, process A holds 120&nbsp;MiB and sleeps, process B is allocating and holds 72&nbsp;MiB. Who is killed, and what changes the answer?</summary><p>A. The OOM killer scores every eligible task in the constrained cgroup by resident pages plus swap entries plus page-table pages, plus <code>oom_score_adj</code> times a thousandth of the limit, and kills the highest; who triggered the OOM does not matter. The lab's kernel log showed <code>l14-hog invoked oom-killer</code> and then <code>Killed process (l14-idle)</code>. Setting A's <code>oom_score_adj</code> to &minus;1000 makes it ineligible, and B dies instead; raising B's makes B outscore A; <code>memory.oom.group=1</code> kills both, as the kubelet's default does for a container.</p></details>
+<details class="self-test-question"><summary>5. What is the difference between <code>memory.high</code> and <code>memory.max</code>, and why might you not want <code>memory.high</code> on a request-serving pod?</summary><p>Over <code>memory.high</code> the kernel makes the cgroup reclaim its excess and then sleeps its tasks, with a delay that grows with the square of the overage up to two seconds per return to user space; it never calls the OOM killer, and usage can drift past it. At <code>memory.max</code> it reclaims and retries, then kills inside the cgroup. In the lab, 8&nbsp;MiB past a 64&nbsp;MiB high took 7.3&nbsp;s and killed nothing. For a request path with deadlines, that throttling can be worse than a restart: every request times out while health checks pass. Use it with alerts on <code>high</code> events or PSI and with load shedding, or on batch work.</p></details>
+<details class="self-test-question"><summary>6. A container is reported <code>OOMKilled</code> but exited with status 0. How is that possible, and what evidence would you collect?</summary><p>The runtime flags <code>OOMKilled</code> when an OOM kill occurred in the container's cgroup, not when PID&nbsp;1 died of one. In the lab, a shell as PID&nbsp;1 survived the kill of its child and exited 0, and Docker still reported <code>OOMKilled=true</code>. Collect the kernel log's <code>Killed process</code> line (victim, <code>anon-rss</code>, <code>oom_score_adj</code>) and its <code>constraint=</code> and <code>oom_memcg=</code>, the cgroup's <code>memory.events</code> (<code>oom_kill</code>, and <code>.local</code> to exclude children), <code>memory.peak</code> against <code>memory.max</code>, and <code>memory.stat</code> to see what was resident. In Kubernetes on cgroup&nbsp;v2 this case is rarer, because <code>memory.oom.group</code> kills the whole container.</p></details>
+</section>
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li><a href="https://man7.org/linux/man-pages/man3/malloc.3.html">malloc(3)</a> — sbrk and mmap, MMAP_THRESHOLD, arenas, optimistic allocation, ENOMEM from RLIMIT_AS, RLIMIT_DATA and max_map_count; <a href="https://man7.org/linux/man-pages/man3/mallopt.3.html">mallopt(3)</a> — M_MMAP_THRESHOLD and its dynamic adjustment, M_TRIM_THRESHOLD, M_ARENA_MAX and MALLOC_ARENA_MAX; <a href="https://man7.org/linux/man-pages/man3/malloc_trim.3.html">malloc_trim(3)</a> — whole free pages in all arenas since glibc 2.8 (man-pages 6.19)</li>
+<li><a href="https://sourceware.org/git/?p=glibc.git;a=blob;f=malloc/malloc.c;hb=refs/tags/glibc-2.41">glibc 2.41 malloc/malloc.c — tcache_init, NARENAS_FROM_NCORES, mtrim's madvise</a>; <a href="https://sourceware.org/git/?p=glibc.git;a=blob;f=malloc/arena.c;hb=refs/tags/glibc-2.41">malloc/arena.c — HEAP_MAX_SIZE, arena_get2</a>; <a href="https://www.gnu.org/software/libc/manual/html_node/Memory-Allocation-Tunables.html">GNU C Library manual — memory allocation tunables</a></li>
+<li><a href="https://docs.kernel.org/mm/overcommit-accounting.html">Linux — Overcommit Accounting: the three modes, what is accounted, MAP_NORESERVE ignored in mode 2</a>; <a href="https://docs.kernel.org/admin-guide/sysctl/vm.html">Documentation for /proc/sys/vm — overcommit_memory, overcommit_ratio, overcommit_kbytes, admin_reserve_kbytes, oom_dump_tasks</a>; <a href="https://man7.org/linux/man-pages/man5/proc_meminfo.5.html">proc_meminfo(5) — CommitLimit, Committed_AS</a></li>
+<li><a href="https://github.com/torvalds/linux/blob/v6.18/mm/oom_kill.c">Linux 6.18 mm/oom_kill.c — oom_badness, constrained_alloc using the memcg limit, the kill message</a>; <a href="https://github.com/torvalds/linux/blob/v6.18/fs/proc/base.c">fs/proc/base.c — proc_oom_score's 0–2000 scale</a>; <a href="https://github.com/torvalds/linux/blob/v6.18/mm/util.c">mm/util.c — __vm_enough_memory, vm_commit_limit</a>; <a href="https://github.com/torvalds/linux/blob/v6.18/mm/memcontrol.c">mm/memcontrol.c — try_charge_memcg, mem_cgroup_oom, the memory.high delay table</a></li>
+<li><a href="https://man7.org/linux/man-pages/man5/proc_pid_oom_score_adj.5.html">proc_pid_oom_score_adj(5)</a> — range, −1000, allowed memory per constraint; <a href="https://man7.org/linux/man-pages/man5/proc_pid_oom_score.5.html">proc_pid_oom_score(5)</a></li>
+<li><a href="https://docs.kernel.org/admin-guide/cgroup-v2.html#memory">Control Group v2 — memory.current, high, max, peak, swap.max, oom.group, events and events.local, stat</a>; <a href="https://docs.kernel.org/accounting/psi.html">PSI — Pressure Stall Information, some and full</a>; <a href="https://man7.org/linux/man-pages/man5/systemd.resource-control.5.html">systemd.resource-control(5) — MemoryHigh=, MemoryMax=</a></li>
+<li><a href="https://kubernetes.io/docs/reference/config-api/kubelet-config.v1beta1/">Kubelet configuration (v1beta1) — singleProcessOOMKill</a>; <a href="https://kubernetes.io/blog/2026/09/14/kubernetes-v1-37-memory-qos-graduates-to-beta/">Kubernetes v1.37: Memory QoS graduates to beta — memory.high only with memoryThrottlingFactor</a>; <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/">Node-pressure eviction</a></li>
+<li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/admin/">Redis administration — vm.overcommit_memory = 1</a>; <a href="https://www.postgresql.org/docs/current/kernel-resources.html#LINUX-MEMORY-OVERCOMMIT">PostgreSQL 19 — Linux memory overcommit, oom_score_adj and PG_OOM_ADJUST_FILE</a></li>
+<li><a href="https://www.kernel.org/">Linux Kernel Archives — stable 7.3.7 and longterm 6.18.66 on 5 December 2026</a></li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-13-mmap-copy-on-write-and-shared-memory.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="lesson-18-layers-and-encapsulation.html">Next &rarr;</a></nav>
+<footer>LESSON 14 &middot; ALLOCATION, OVERCOMMIT &amp; THE OOM KILLER &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+
+
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+  var SVGNS='http://www.w3.org/2000/svg';
+
+  /* FIG 1 — one allocation, three boundaries */
+  makeStepper(_g('fig-alloc'), [
+    {text:'Before the call: a small process with a small heap and no large mapping.', active:['al-app','al-glibc','al-kern','al-mem'],
+     call:'(nothing allocated yet)', g:'', v:'2,664 kB', r:'1,112 kB',
+     t:'Before: a small process', a:'VmSize counts every mapped range of the address space;', b:'VmRSS counts the pages of it that are actually in memory.', c:'Little is reserved and not used, so the two are close.',
+     l1:'before malloc   VmSize 2,664 kB    VmRSS 1,112 kB'},
+    {text:'malloc(96 MiB) is far above the 128 KiB threshold, so glibc asks the kernel for a private anonymous mapping. The kernel admits it; no page exists yet.', active:['al-app','al-glibc','al-kern'], path:'al-p2',
+     call:'p = malloc(96 << 20);', g:'≥ threshold → mmap', v:'100,972 kB', r:'3,248 kB',
+     t:'malloc(96 MiB): a mapping, admitted', a:'Above the threshold glibc maps the block on its own: VmSize grows', b:'by 98,308 kB at once, the overcommit policy admits the promise,', c:'and only the header write faulted in one 2 MiB huge page.',
+     l1:'after malloc    VmSize 100,972 kB  VmRSS 3,248 kB'},
+    {text:'Writing each page for the first time faults. The kernel supplies a zeroed page, maps it, and charges it to the cgroup: the only step that costs memory.', active:['al-kern','al-mem'], path:'al-p3',
+     call:'for (o = 0; o < n; o += 4096) p[o] = 1;', g:'', v:'100,972 kB', r:'99,504 kB',
+     t:'Writing: the pages arrive, and are charged', a:'Each first write faults; the kernel takes a zeroed page, maps it', b:'and charges it to the cgroup. memory.max is enforced here, page', c:'by page, long after malloc returned (§04).',
+     l1:'after writing   VmSize 100,972 kB  VmRSS 99,504 kB'},
+    {text:'free(p) on a mapped chunk calls munmap: the address range and its pages go back to the kernel together.', active:['al-glibc','al-kern','al-mem'], path:'al-p4',
+     call:'free(p);', g:'mapped chunk → munmap', v:'2,664 kB', r:'1,200 kB',
+     t:'free(): a mapped chunk is unmapped whole', a:'A chunk with its own mapping goes straight back to the kernel.', b:'munmap releases the range and its pages in one call, so both', c:'counters fall back to where they started.',
+     l1:'after free      VmSize 2,664 kB    VmRSS 1,200 kB'},
+    {text:'Small requests are carved from free space in [heap]. glibc calls brk only when the heap is full, and then grows it by at least 128 KiB more.', active:['al-app','al-glibc'], path:'al-p1',
+     call:'q[i] = malloc(2000);   /* × 50,000 */', g:'carved from [heap]', v:'101,004 kB', r:'99,944 kB',
+     t:'Small requests: carved from the heap', a:'Below the threshold glibc cuts chunks from the heap and calls brk', b:'only when it runs out, then for at least 128 KiB more (M_TOP_PAD),', c:'so most small mallocs make no system call at all.',
+     l1:'50,000 × 2,000 B written: VmRSS 99,944 kB'},
+    {text:'A freed small chunk goes into a tcache or a bin for the next malloc of that size. Its pages stay resident, and charged.', active:['al-app','al-glibc'],
+     call:'free(q[i]);   /* all but 1 in 64 */', g:'chunks → bins, resident', v:'101,004 kB', r:'99,944 kB',
+     t:'Freeing small blocks: kept for reuse', a:'A freed chunk goes into a tcache or bin, ready for the next', b:'malloc of that size. Its pages stay resident and charged: only free', c:'space at the very top of the heap goes back with brk (§02).',
+     l1:'freed all but 781: VmRSS 99,944 kB, unchanged'},
+    {text:'Freeing a 1 MiB mapped chunk raised the mmap threshold to its size, so the next 1 MiB request came from [heap], which brk grew by 1,028 kB.', active:['al-glibc','al-kern'], path:'al-p2',
+     call:'free(malloc(1 << 20)); malloc(1 << 20);', g:'threshold raised to 1 MiB', v:'—', r:'—',
+     t:'The threshold moves', a:'Freeing a 1 MiB mapped chunk raised the threshold to its size,', b:'so the next 1 MiB request was carved from [heap]: brk grew it by', c:'1,028 kB. Same-sized blocks stop paying for mmap and munmap.',
+     l1:'round 2: malloc(1 MiB) came from [heap]; brk moved 1,028 kB'},
+    {text:'Three parties said yes at three moments. A refusal at the kernel is a NULL with ENOMEM; a refusal at the cgroup is a SIGKILL, possibly to someone else.', active:['al-app','al-glibc','al-kern','al-mem'],
+     call:'', g:'', v:'—', r:'—',
+     t:'Three boundaries, three kinds of failure', a:'Allocator: inside the process; fails only if the kernel refuses it.', b:'Kernel: admits the promise; a refusal is NULL with ENOMEM (§03).', c:'Cgroup: charges on first write; a refusal is SIGKILL (§04).',
+     l1:'ulimit -v 131072: malloc(192 MiB) → NULL, "Cannot allocate memory"'}
+  ], function(index, s){
+    _g('al-call').textContent=s.call; _g('al-gnote').textContent=s.g;
+    _g('al-vms').textContent=s.v; _g('al-rss').textContent=s.r;
+    _g('al-t').textContent=s.t; _g('al-1').textContent=s.a; _g('al-2').textContent=s.b; _g('al-3').textContent=s.c;
+    _g('al-l1').textContent=s.l1;
+  });
+
+  /* FIG 4 — who the OOM killer picks in a 192 MiB cgroup */
+  var OMK=583/192, OMX=60;
+  makeStepper(_g('fig-oom'), [
+    {text:'l14-idle writes 120 MiB and sleeps. The cgroup allows 192 MiB and no swap, so none of those anonymous pages can be reclaimed.', active:['om-s1'],
+     iw:120, hw:0, io:1, ix:0, hx:0, il:'l14-idle · 120 MiB', hl:'',
+     sc1:'l14-idle   31,050 resident + 72 page-table pages', sc2:'l14-hog    not started',
+     t:'A 192 MiB cgroup, no swap, one idle process', a:'l14-idle writes 120 MiB and then sleeps; it never allocates again.', b:'memory.swap.max is 0: its anonymous pages cannot be reclaimed.', c:'',
+     l1:'l14-idle: VmRSS 124200 kB, oom_score_adj 0', l2:''},
+    {text:'l14-hog grows 8 MiB at a time. Each first write faults and charges a page. At 64 MiB the cgroup holds 184 MiB: still under the limit.', active:['om-s1'], path:'om-p1',
+     iw:120, hw:64, io:1, ix:0, hx:0, il:'l14-idle · 120 MiB', hl:'hog 64',
+     sc1:'l14-idle   31,050 resident + 72 page-table pages', sc2:'l14-hog    growing',
+     t:'A second process grows, 8 MiB at a time', a:'Each step mallocs 8 MiB and writes it; every first write faults', b:'and charges one page. 120 + 64 = 184 MiB: under the limit.', c:'',
+     l1:'   64 MiB written, this step    13.8 ms', l2:''},
+    {text:'The next charge would pass 192 MiB. The kernel counts a max event and reclaims inside the cgroup, but there is nothing to reclaim: no file pages, no swap.', active:['om-s1','om-s2'], path:'om-p1',
+     iw:120, hw:72, io:1, ix:0, hx:0, il:'l14-idle · 120 MiB', hl:'hog 72',
+     sc1:'l14-idle   31,050 resident + 72 page-table pages', sc2:'l14-hog    18,561 resident + 46 page-table pages',
+     t:'At the limit: a max event, reclaim, retry', a:'The charge would pass memory.max. The kernel counts a max event and', b:'reclaims inside this cgroup: no file pages to drop, no swap allowed.', c:'It retries up to 16 times; nothing it frees is enough.',
+     l1:'memory.events: max 297 (charges that met the limit)', l2:''},
+    {text:'Out of retries, the kernel counts an oom event. The charge is l14-hog\'s, so l14-hog invokes the OOM killer, constrained to this cgroup and its 49,152-page limit.', active:['om-s2','om-s3'], path:'om-p2', reject:true,
+     iw:120, hw:72, io:1, ix:0, hx:0, il:'l14-idle · 120 MiB', hl:'hog 72',
+     sc1:'l14-idle   31,122 pages → 633/1000   ← highest', sc2:'l14-hog    18,607 pages → 379/1000',
+     t:'oom: the allocating task invokes the killer', a:'The failing charge is l14-hog\'s, so l14-hog invokes the OOM killer.', b:'The constraint is the cgroup: only its tasks are candidates, and', c:'its limit, 49,152 pages, is what each score is a share of.',
+     l1:'l14-hog invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0', l2:'oom-kill:constraint=CONSTRAINT_MEMCG,...,task=l14-idle'},
+    {text:'Badness is resident + swap + page-table pages, plus oom_score_adj times a thousandth of the limit. l14-idle scores highest, and it is the one killed.', active:['om-s3','om-s4'], path:'om-p3', reject:true,
+     iw:120, hw:72, io:.35, ix:1, hx:0, il:'l14-idle · SIGKILL', hl:'hog 72',
+     sc1:'l14-idle   31,122 pages → 633/1000   ← killed', sc2:'l14-hog    18,607 pages → 379/1000',
+     t:'The highest score dies: the idle process', a:'Badness = rss + swap + page tables, + adj × limit / 1000.', b:'l14-idle 633/1000 against l14-hog 379/1000: SIGKILL goes to the process', c:'that never asked for memory. Allocating does not make you the victim.',
+     l1:'Killed process (l14-idle) total-vm:125548kB, anon-rss:122944kB', l2:'l14-idle exit status 137'},
+    {text:'The reaper frees the idle process\'s 120 MiB, the stalled charge succeeds, and l14-hog grows to 160 MiB and exits 0 without ever seeing an error.', active:['om-s1'],
+     iw:0, hw:160, io:1, ix:0, hx:0, il:'', hl:'l14-hog · 160 MiB',
+     sc1:'l14-idle   gone', sc2:'l14-hog    160 MiB, under the limit alone',
+     t:'The allocator carries on', a:'The reaped 120 MiB is uncharged and the stalled charge retries.', b:'l14-hog reaches 160 MiB and exits 0, never seeing an error.', c:'One kill, but 17 oom events: charges kept failing while the victim exited.',
+     l1:'reached 160 MiB in 0.3 s; l14-hog exit status 0', l2:'memory.events: max 297 oom 17 oom_kill 1 oom_group_kill 0'},
+    {text:'Variant: the idle process at oom_score_adj -1000. oom_badness() skips it, so the grower is the only candidate and is killed at 73 MiB.', active:['om-s3','om-s4'], path:'om-p3', reject:true,
+     iw:120, hw:72, io:1, ix:0, hx:1, il:'l14-idle · adj −1000', hl:'SIGKILL',
+     sc1:'l14-idle   oom_score_adj −1000 → never chosen', sc2:'l14-hog    18,625 pages → 379/1000   ← killed',
+     t:'Variant: protect the idle process', a:'At oom_score_adj −1000, oom_badness() skips the task outright,', b:'so the only candidate is the grower, killed at 73 MiB.', c:'Protection creates no memory; it only chooses who pays.',
+     l1:'Killed process (l14-hog) total-vm:76428kB, anon-rss:73056kB', l2:'memory.events: max 35 oom 1 oom_kill 1'},
+    {text:'Variant: memory.oom.group = 1. Once a victim is chosen, every task in the cgroup is killed. The kubelet sets this on every container on cgroup v2 by default.', active:['om-s3','om-s4'], path:'om-p3', reject:true,
+     iw:120, hw:72, io:.35, ix:1, hx:1, il:'l14-idle · SIGKILL', hl:'SIGKILL',
+     sc1:'l14-idle   633/1000   ← chosen', sc2:'l14-hog    killed with it: memory.oom.group = 1',
+     t:'Variant: memory.oom.group = 1', a:'The cgroup is one unit: every task in it dies, except any at −1000.', b:'The kubelet asks for this on every container on cgroup v2 unless', c:'singleProcessOOMKill is true, so a container never limps on half-dead.',
+     l1:'Killed process (l14-idle) ... anon-rss:122964kB', l2:'Killed process (l14-hog) ... anon-rss:73052kB · oom_group_kill 1'}
+  ], function(index, s){
+    var iw=s.iw*OMK, hw=s.hw*OMK, hx=OMX+iw;
+    _g('om-idle').setAttribute('width',iw.toFixed(1)); _g('om-idle').style.opacity=String(s.io);
+    _g('om-hog').setAttribute('x',hx.toFixed(1)); _g('om-hog').setAttribute('width',hw.toFixed(1));
+    _g('om-hog').style.opacity=s.hx?'.35':'1';
+    _g('om-idlel').textContent=s.il; _g('om-hogl').textContent=s.hl; _g('om-hogl').setAttribute('x',(hx+8).toFixed(1));
+    _g('om-x1').style.opacity=String(s.ix); _g('om-x2').style.opacity=String(s.hx);
+    _g('om-sc1').textContent=s.sc1; _g('om-sc2').textContent=s.sc2;
+    _g('om-t').textContent=s.t; _g('om-1').textContent=s.a; _g('om-2').textContent=s.b; _g('om-3').textContent=s.c;
+    _g('om-l1').textContent=s.l1; _g('om-l2').textContent=s.l2;
+  });
+</script></body></html>
