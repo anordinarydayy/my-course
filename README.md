@@ -78,8 +78,8 @@ prep, hosted as static HTML on GitHub Pages.
   concurrency & synchronization, virtual memory, files, the page cache & `epoll`/`io_uring`,
   network foundations (layers, IP & CIDR, routing & NAT), TCP and congestion control, DNS,
   HTTP/2, TLS 1.3, QUIC & HTTP/3, load balancers & CDNs, WebSockets & gRPC streaming,
-  containers & Kubernetes networking, production debugging, and an interview capstone. Twenty-eight
-  lessons are live and interactive (28 of 37): all four Phase 0 lessons — why OS & networking
+  containers & Kubernetes networking, production debugging, and an interview capstone. Twenty-nine
+  lessons are live and interactive (29 of 37): all four Phase 0 lessons — why OS & networking
   matter to a backend engineer, the kernel boundary (user space, kernel space & system calls),
   the latency ladder (what every operation costs), and a hands-on lab watching one request
   with `strace`, `ss` & `tcpdump` — then all four Phase 1 lessons, processes (`fork`,
@@ -133,11 +133,16 @@ prep, hosted as static HTML on GitHub Pages.
   resumption, 0-RTT replay, SNI & ECH, the hybrid post-quantum key share), QUIC & HTTP/3
   (why a transport on UDP, Alt-Svc and HTTPS-record discovery, the one-round-trip handshake and
   0-RTT, Initial padding and the amplification limit, streams without head-of-line blocking,
-  connection IDs and migration, TCP fallback, CPU and UDP-buffer costs), and load balancers,
+  connection IDs and migration, TCP fallback, CPU and UDP-buffer costs), load balancers,
   reverse proxies & CDNs (layer 4 vs layer 7 and why gRPC connections pin load, round robin,
   least connections & power of two choices, consistent hashing, health checks, retries &
   draining, `X-Forwarded-For` and the PROXY protocol, anycast, request collapsing &
-  stale-while-revalidate). The rest are mapped.
+  stale-while-revalidate), and long-lived connections: WebSockets, SSE & gRPC streaming (the
+  upgrade handshake and frame masking byte by byte, hop-by-hop headers through proxies, idle
+  timeouts, close code 1006 and heartbeats, SSE delayed by compression and resumed with
+  `Last-Event-ID`, reconnect storms and full jitter, gRPC trailers, `MAX_CONNECTION_AGE` and
+  `GOAWAY`, keepalive enforcement and `too_many_pings`, slow readers and backpressure). The
+  rest are mapped.
 
 ## How to use
 
