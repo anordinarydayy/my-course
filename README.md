@@ -78,8 +78,8 @@ prep, hosted as static HTML on GitHub Pages.
   concurrency & synchronization, virtual memory, files, the page cache & `epoll`/`io_uring`,
   network foundations (layers, IP & CIDR, routing & NAT), TCP and congestion control, DNS,
   HTTP/2, TLS 1.3, QUIC & HTTP/3, load balancers & CDNs, WebSockets & gRPC streaming,
-  containers & Kubernetes networking, production debugging, and an interview capstone. Twenty-nine
-  lessons are live and interactive (29 of 37): all four Phase 0 lessons — why OS & networking
+  containers & Kubernetes networking, production debugging, and an interview capstone. Thirty
+  lessons are live and interactive (30 of 37): all four Phase 0 lessons — why OS & networking
   matter to a backend engineer, the kernel boundary (user space, kernel space & system calls),
   the latency ladder (what every operation costs), and a hands-on lab watching one request
   with `strace`, `ss` & `tcpdump` — then all four Phase 1 lessons, processes (`fork`,
@@ -141,8 +141,13 @@ prep, hosted as static HTML on GitHub Pages.
   upgrade handshake and frame masking byte by byte, hop-by-hop headers through proxies, idle
   timeouts, close code 1006 and heartbeats, SSE delayed by compression and resumed with
   `Last-Event-ID`, reconnect storms and full jitter, gRPC trailers, `MAX_CONNECTION_AGE` and
-  `GOAWAY`, keepalive enforcement and `too_many_pings`, slow readers and backpressure). The
-  rest are mapped.
+  `GOAWAY`, keepalive enforcement and `too_many_pings`, slow readers and backpressure), and
+  container & Kubernetes networking (a two-node cluster built from network namespaces: veth
+  pairs, bridges and what a CNI plugin does, host-gw routes vs a VXLAN overlay, the overlay's
+  50-byte MTU tax and path MTU black holes, a ClusterIP as kube-proxy's DNAT rules and
+  conntrack, `br_netfilter` and replies that skip the NAT, NodePort source NAT and
+  `externalTrafficPolicy`, endpoints leaving under open connections, iptables vs nftables
+  measured at 20,000 Services). The rest are mapped.
 
 ## How to use
 
