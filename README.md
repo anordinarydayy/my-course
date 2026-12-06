@@ -78,8 +78,8 @@ prep, hosted as static HTML on GitHub Pages.
   concurrency & synchronization, virtual memory, files, the page cache & `epoll`/`io_uring`,
   network foundations (layers, IP & CIDR, routing & NAT), TCP and congestion control, DNS,
   HTTP/2, TLS 1.3, QUIC & HTTP/3, load balancers & CDNs, WebSockets & gRPC streaming,
-  containers & Kubernetes networking, production debugging, and an interview capstone. Thirty-two
-  lessons are live and interactive (32 of 37): all four Phase 0 lessons — why OS & networking
+  containers & Kubernetes networking, production debugging, and an interview capstone. Thirty-three
+  lessons are live and interactive (33 of 37): all four Phase 0 lessons — why OS & networking
   matter to a backend engineer, the kernel boundary (user space, kernel space & system calls),
   the latency ladder (what every operation costs), and a hands-on lab watching one request
   with `strace`, `ss` & `tcpdump` — then all four Phase 1 lessons, processes (`fork`,
@@ -156,7 +156,15 @@ prep, hosted as static HTML on GitHub Pages.
   50-byte MTU tax and path MTU black holes, a ClusterIP as kube-proxy's DNAT rules and
   conntrack, `br_netfilter` and replies that skip the NAT, NodePort source NAT and
   `externalTrafficPolicy`, endpoints leaving under open connections, iptables vs nftables
-  measured at 20,000 Services). The rest are mapped.
+  measured at 20,000 Services) — and the first interview-capstone lesson, a build lab on what
+  happens when you type a URL, end to end (one request followed through a client, a NAT router,
+  a name server and nginx in front of an app: `getaddrinfo`, `nsswitch.conf` and parallel A/AAAA
+  queries, the route and ARP, a non-blocking `connect`, the TCP and TLS 1.3 handshakes decrypted
+  packet by packet with the hybrid post-quantum key share, ALPN and the HTTP/2 preface, NAT seen
+  through conntrack, nginx's edge-triggered `epoll` loop, upstream keep-alive and
+  `X-Forwarded-For`, `curl -w` stages and the four round trips of a cold request, connection
+  reuse and slow start, HTTP/3 saving one round trip, and how to structure the interview answer).
+  The rest are mapped.
 
 ## How to use
 
