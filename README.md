@@ -78,8 +78,8 @@ prep, hosted as static HTML on GitHub Pages.
   concurrency & synchronization, virtual memory, files, the page cache & `epoll`/`io_uring`,
   network foundations (layers, IP & CIDR, routing & NAT), TCP and congestion control, DNS,
   HTTP/2, TLS 1.3, QUIC & HTTP/3, load balancers & CDNs, WebSockets & gRPC streaming,
-  containers & Kubernetes networking, production debugging, and an interview capstone. Thirty
-  lessons are live and interactive (30 of 37): all four Phase 0 lessons — why OS & networking
+  containers & Kubernetes networking, production debugging, and an interview capstone. Thirty-one
+  lessons are live and interactive (31 of 37): all four Phase 0 lessons — why OS & networking
   matter to a backend engineer, the kernel boundary (user space, kernel space & system calls),
   the latency ladder (what every operation costs), and a hands-on lab watching one request
   with `strace`, `ss` & `tcpdump` — then all four Phase 1 lessons, processes (`fork`,
@@ -107,11 +107,15 @@ prep, hosted as static HTML on GitHub Pages.
   (glibc's `brk` and `mmap` paths and the moving mmap threshold, why freed memory stays resident
   and `malloc_trim`, arenas and VIRT vs RSS, the three overcommit modes and `CommitLimit`, where
   `ENOMEM` comes from, OOM badness, `oom_score_adj` and `memory.oom.group`, `memory.high` vs
-  `memory.max`, and reading an `OOMKilled`), then the first files lesson, files, file descriptors &
-  pipes (names, inodes and hard vs symbolic links, the descriptor table and shared open file
-  descriptions, `O_APPEND` and lost lines, `2>&1` order, `copytruncate` holes and deleted-but-open
-  files, pipe capacity, EOF and `SIGPIPE`, `PIPE_BUF`, and the `RLIMIT_NOFILE` behind "too many
-  open files"), plus
+  `memory.max`, and reading an `OOMKilled`), then the first two files & I/O lessons, files, file
+  descriptors & pipes (names, inodes and hard vs symbolic links, the descriptor table and shared
+  open file descriptions, `O_APPEND` and lost lines, `2>&1` order, `copytruncate` holes and
+  deleted-but-open files, pipe capacity, EOF and `SIGPIPE`, `PIPE_BUF`, and the `RLIMIT_NOFILE`
+  behind "too many open files") and the page cache, `fsync` & durability (stdio buffers vs dirty
+  pages, write-back triggers and dirty-page throttling per cgroup, `fsync` vs `fdatasync` vs
+  `O_DSYNC` and why durable appends cost more than overwrites, power cuts on ext4 and the
+  write-`fsync`-rename-`fsync(dir)` recipe, the `fsync` error reported once, `O_DIRECT`, and
+  group commit with `synchronous_commit`, `innodb_flush_log_at_trx_commit` and `appendfsync`), plus
   all three network-foundations lessons: layers & encapsulation (Ethernet frames, MAC addresses & ARP,
   the MTU), IP addressing, subnets & CIDR (subnet math, private ranges, IPv6 and sizing a
   VPC), and routing & NAT (longest-prefix match, TTL & `traceroute`, NAT and connection

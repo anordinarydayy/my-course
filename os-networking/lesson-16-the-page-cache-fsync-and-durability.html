@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept 16 — The Page Cache, fsync &amp; Durability (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 4</div>
+<div class="brandtitle">The Page Cache, <code>fsync</code> &amp; Durability</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>The order that was never saved</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>Where a write lives</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>The page cache ▸</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>What durability costs</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>Names need fsync too ▸</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>When fsync fails</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>O_DIRECT: owning the cache</span></a></li>
+<li><a href="#s7"><span class="n">07</span><span>Group commit and the log</span></a></li>
+<li><a href="#s8"><span class="n">08</span><span>Build: eight experiments</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">16</span><span>Concept &middot; Core &middot; Phase 4 &middot; OS &amp; Networking</span></div>
+<h1>The Page Cache, <code>fsync</code> &amp; Durability</h1><p class="lede">When <code>write()</code> returns, your bytes are in kernel memory, not on the disk. The kernel writes them out later, on its own schedule, and a power cut before then takes them with it. Every database, message broker and log shipper that promises &ldquo;committed means kept&rdquo; makes that promise by calling <code>fsync</code> at the right moment, on the right files and directories, and by treating its failure correctly. This chapter cuts the power on a real ext4 filesystem after each pattern of writes and shows what comes back: a missing order, a zero-length file, a rename that never happened, and the one recipe that survives. It measures what each kind of flush costs and why a database batches commits. It also breaks a disk sector under a dirty page, to show the <code>fsync</code> that fails once and then reports success.</p><div class="disclaimer"><strong>Original study chapter &middot; Concept.</strong> Kernel behaviour targets <strong>Linux 7.3.7 stable</strong> and <strong>6.18 LTS</strong> (6.18.66), checked on 6 December 2026 against kernel.org and docs.kernel.org: the ext4 administration guide, the <code>vm</code> sysctls, the cgroup&nbsp;v2 writeback section, the <code>errseq</code> API, the VFS guide's section on write-back errors, and block-layer writeback cache control. The man pages are man-pages 6.19: <code>fsync</code>, <code>open</code>, <code>close</code>, <code>sync_file_range</code>, <code>posix_fadvise</code> and <code>mincore</code>. The write-back defaults and the dirty-page free-run line were read in 6.18's <code>mm/page-writeback.c</code>, and the shutdown ioctl in <code>fs/ext4/ioctl.c</code>. Database settings follow the PostgreSQL&nbsp;19, MySQL&nbsp;8.4 and Redis documentation. The lab uses Debian 13 user space (GCC 14.2, glibc 2.41, e2fsprogs 1.47.2, dmsetup 1.02.205, util-linux 2.41) in Docker 28.4's <code>6.10.14-linuxkit</code> kernel on an Apple M1 Pro. Power cuts are simulated with ext4's shutdown ioctl on a 64&nbsp;MiB filesystem on a loop device, and a failing sector with a device-mapper <code>error</code> target. Timings come from ext4 on the Docker VM's virtual disk, and every listing and number comes from one run of the &sect;08 script. Contains <strong>six original SVG figures, two interactive</strong>. L12 covers reclaim, L13 <code>msync</code>, L15 inodes and open file descriptions, L17 the I/O models that wait on many descriptors, and L31 cgroup memory limits.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>The order that was never saved</h2>
+<p>An order service appends each order to a log file with <code>write()</code> and then answers <code>201 Created</code>. The host loses power. When it comes back, the client holds a confirmation for an order the service has no record of. On the same host, a deploy had just replaced a configuration file by writing a new copy and renaming it into place, and the service now refuses to start because that file is empty. Nothing logged an error, because nothing failed: every call returned success.</p>
+<p>A month later, on a database host, the log shows one line, <code>fsync failed: Input/output error</code>. The checkpoint is retried, the retry succeeds, and the alert is closed. Weeks after that, a table page turns out to hold data older than its last committed change.</p>
+<p>The lab reproduced each of these on a 64&nbsp;MiB ext4 filesystem whose power it can cut:</p>
+<ul>
+<li>A new file written with <code>write()</code> alone was <strong>missing</strong> after a cut at once, and <strong>0 bytes long</strong> after a cut 6 seconds later. With <code>fsync()</code> before the cut, all 10 bytes were there.</li>
+<li>A file replaced by write-and-rename, with no <code>fsync</code> anywhere, came back <strong>0 bytes long</strong> once ext4's safety heuristic for that pattern was turned off.</li>
+<li>Replacing it with <code>fsync</code> on the new file but not on the directory brought back the <strong>old</strong> contents, with the new copy stranded under its temporary name.</li>
+<li>With one disk sector failing under a dirty page, the first <code>fsync</code> returned <code>EIO</code> and the second returned <strong>0</strong>. The new data was gone, and the file still read correctly until the cached page was dropped.</li>
+</ul>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>A write is durable only when a call that promises durability has returned success for it:</strong></p>
+<ul>
+<li><code>fsync</code>, <code>fdatasync</code> or an <code>O_SYNC</code>/<code>O_DSYNC</code> write for the file's data;</li>
+<li>plus an <code>fsync</code> of the directory for any name the program created, renamed or removed.</li>
+</ul>
+<p><strong>Until then the data lives in memory that a crash erases:</strong></p>
+<ul>
+<li>a process crash erases the program's own buffers;</li>
+<li>a kernel crash or a power cut also erases the page cache;</li>
+<li>a power cut also erases a drive's volatile write cache.</li>
+</ul>
+<p><strong>A failed <code>fsync</code> is not a request to try again: the kernel reports the error once, and the data it could not write is lost.</strong></p></div>
+<p>The chapter goes down through the layers a write passes. First come the program's buffers and the page cache, and how the kernel decides when to write dirty pages. Then come the costs of each way to force them out, and why names need their own <code>fsync</code>. After that come the write-back error, <code>O_DIRECT</code>, and the group commit that makes durable writes affordable. L15 opened the file and its descriptors; this chapter follows its data down to the disk. L17 turns to waiting on many descriptors at once.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The model</div><h2>Where a write lives</h2>
+<p>A byte your program writes passes through up to four places before it is safe, and each kind of crash erases a different set of them:</p>
+<ol>
+<li><strong>The program's own buffer.</strong> C's stdio, a language runtime's buffered writer, or a logging library collects small writes and hands them to the kernel in larger pieces. <code>fflush</code>, or an explicit <code>flush()</code>, makes the hand-over. A normal <code>exit()</code> flushes stdio. A <code>SIGKILL</code>, a segmentation fault or the OOM killer does not.</li>
+<li><strong>The page cache.</strong> <code>write()</code> copies the bytes into the kernel's cached copy of the file and marks those pages <em>dirty</em>, meaning newer than the disk. Then it returns. The data now survives the death of the process, since the kernel holds it, but not a kernel crash or a power cut.</li>
+<li><strong>The device's write cache.</strong> Write-back sends dirty pages to the storage device. Many drives acknowledge a write once it reaches their own volatile memory, and write it to the medium later. The kernel's block-layer documentation is explicit that such caches signal completion &ldquo;before data actually has hit the non-volatile storage&rdquo;.</li>
+<li><strong>The medium.</strong> The data is stable only here, or in a cache that the drive can save on power loss.</li>
+</ol>
+<figure><div class="blueprint"><svg viewBox="0 0 680 420" role="img" aria-label="Static figure of the four places a written byte lives and what moves it down. Top, the program's buffer: stdio or a runtime's writer; fflush or write moves it into the kernel; a process crash such as SIGKILL, a segmentation fault or an OOM kill erases it; lab: fprintf of 20 bytes, then SIGKILL, left 0 bytes. Second, the page cache, kernel memory: write() returns once the bytes are here, as dirty pages; write-back or fsync moves them to the device; it survives a process crash, lab: write of 20 bytes then SIGKILL left 20 bytes, but a kernel crash or power cut erases it, lab: write without fsync then a power cut, the file was missing. Third, the device's volatile write cache: the drive acknowledges writes here; a cache flush or a forced-unit-access write moves them to the medium; a power cut erases it unless the drive has power-loss protection. Bottom, the stable medium: fsync returns only after the data and the metadata needed to find it are here; lab: write plus fsync then a power cut, all 10 bytes came back. On the right, which calls move data across each line: fflush and write cross the first; fsync, fdatasync, O_SYNC and O_DSYNC writes cross the second and third; close and exit cross neither">
+<text class="lbl-xs" x="20" y="18">WHERE A WRITTEN BYTE LIVES, AND WHAT ERASES IT · lab evidence from §08, experiments 1 and 3</text>
+<rect class="node-b" x="20" y="34" width="250" height="70" rx="8"/><text class="lbl" x="34" y="56">1 · the program's buffer</text><text class="lbl-xs" x="34" y="76">stdio, a runtime's buffered writer</text><text class="lbl-xs" x="34" y="92">in the process's own memory</text>
+<rect class="node-a" x="20" y="134" width="250" height="70" rx="8"/><text class="lbl" x="34" y="156">2 · the page cache</text><text class="lbl-xs" x="34" y="176">kernel memory: dirty pages</text><text class="lbl-xs" x="34" y="192">write() returns once they are here</text>
+<rect class="node-v" x="20" y="234" width="250" height="70" rx="8"/><text class="lbl" x="34" y="256">3 · the device's write cache</text><text class="lbl-xs" x="34" y="276">volatile memory inside the drive</text><text class="lbl-xs" x="34" y="292">the drive acknowledges writes here</text>
+<rect class="node-g" x="20" y="334" width="250" height="70" rx="8"/><text class="lbl" x="34" y="356">4 · the stable medium</text><text class="lbl-xs" x="34" y="376">flash cells, platters, or a cache</text><text class="lbl-xs" x="34" y="392">the drive can save on power loss</text>
+<path class="flow" d="M145 104 V130" marker-end="url(#arrow)"/><text class="lbl-xs t-blue" x="154" y="122">fflush(), write()</text>
+<path class="flow" d="M145 204 V230" marker-end="url(#arrow)"/><text class="lbl-xs t-blue" x="154" y="222">write-back, fsync()</text>
+<path class="flow" d="M145 304 V330" marker-end="url(#arrow)"/><text class="lbl-xs t-blue" x="154" y="322">cache flush, FUA write</text>
+<text class="lbl-xs" x="296" y="42">ERASED BY</text><text class="lbl-xs" x="492" y="42">FROM THE LAB</text>
+<text class="lbl-sm t-rust" x="296" y="64">a process crash</text><text class="lbl-xs" x="296" y="82">SIGKILL, segfault, OOM kill</text>
+<text class="wire-mono" x="492" y="64">fprintf, SIGKILL</text><text class="wire-mono t-rust" x="492" y="82">→ 0 bytes</text>
+<text class="lbl-sm t-rust" x="296" y="160">a kernel crash</text><text class="lbl-sm t-rust" x="296" y="178">or a power cut</text><text class="lbl-xs" x="296" y="196">outlives the process</text>
+<text class="wire-mono" x="492" y="156">write, SIGKILL</text><text class="wire-mono t-green" x="492" y="172">→ 20 bytes</text><text class="wire-mono" x="492" y="192">write, power cut</text><text class="wire-mono t-rust" x="492" y="208">→ file missing</text>
+<text class="lbl-sm t-rust" x="296" y="260">a power cut, unless</text><text class="lbl-sm t-rust" x="296" y="278">the drive protects</text><text class="lbl-sm t-rust" x="296" y="296">its cache</text>
+<text class="lbl-xs" x="492" y="264">the lab's VM disk reports</text><text class="wire-mono" x="492" y="282">write cache</text><text class="wire-mono" x="492" y="298">"write back"</text>
+<text class="lbl-sm t-green" x="296" y="364">only media failure</text><text class="lbl-xs" x="296" y="382">replicas and backups</text>
+<text class="wire-mono" x="492" y="364">write, fsync, cut</text><text class="wire-mono t-green" x="492" y="382">→ all 10 bytes</text>
+<line x1="296" y1="118" x2="660" y2="118" stroke="#D2C7B0" stroke-dasharray="4 4"/><line x1="296" y1="218" x2="660" y2="218" stroke="#D2C7B0" stroke-dasharray="4 4"/><line x1="296" y1="318" x2="660" y2="318" stroke="#D2C7B0" stroke-dasharray="4 4"/>
+</svg></div><figcaption>FIG. 1 — each layer survives the crashes below its line; only a successful <code>fsync</code> moves a write past all of them.</figcaption></figure>
+<p>Experiment 1 separates the top two layers. A child process wrote 20 bytes and then killed itself with <code>SIGKILL</code>. Through <code>fprintf</code>, with no <code>fflush</code>, the file held 0 bytes: the bytes were in stdio's buffer, in the dead process's memory. Through <code>write()</code>, the file held all 20, because the kernel had them. That is why a crash-only failure, such as an OOM kill in a container, loses log lines that a program buffered but never loses lines it had passed to <code>write()</code>.</p>
+<p>The calls differ in how far down they push:</p>
+<div class="tradeoff"><table><thead><tr><th>Call</th><th>Returns when the data is&hellip;</th><th>Survives</th></tr></thead><tbody>
+<tr><td><code>fwrite</code>, a buffered writer</td><td>in the program's buffer</td><td>nothing: a crash of the process erases it</td></tr>
+<tr><td><code>fflush</code>, <code>write</code></td><td>in the page cache, marked dirty</td><td>a process crash</td></tr>
+<tr><td><code>close</code>, <code>exit</code></td><td>unchanged: <code>close(2)</code> says a successful close does not guarantee the data is on disk</td><td>a process crash</td></tr>
+<tr><td><code>sync_file_range</code></td><td>written to the device, if asked to wait, but with no metadata and no cache flush</td><td>its man page calls it &ldquo;extremely dangerous&rdquo; for exactly that reason</td></tr>
+<tr><td><code>fdatasync</code>, an <code>O_DSYNC</code> write</td><td>on stable storage, with the metadata needed to read it back, such as the size</td><td>a power cut</td></tr>
+<tr><td><code>fsync</code>, an <code>O_SYNC</code> write</td><td>on stable storage, with all of the file's metadata; the drive's cache is flushed</td><td>a power cut</td></tr>
+<tr><td><code>msync(MS_SYNC)</code></td><td>for a shared file mapping, the same as <code>fsync</code> for that range (L13)</td><td>a power cut</td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Your service calls <code>write()</code> and then responds to the client. Is the data safe?&rdquo; Safe from a crash of the service, yes: the kernel has a copy and will write it out. Safe from a kernel crash or a power cut, no: it is a dirty page that the kernel will write back within about 30 seconds by default, and the reply went out before that. A strong answer names the fix, an <code>fsync</code> or <code>fdatasync</code> before replying, and its cost. It also names the cheaper alternatives the system might accept instead:</p>
+<ul>
+<li>batching many writes behind one flush (&sect;07);</li>
+<li>replicating to another machine before replying;</li>
+<li>admitting a window of loss, as Redis's default once-a-second <code>fsync</code> does.</li>
+</ul></div></section>
+
+<section id="s2"><div class="steptag"><b>02</b> The mechanism</div><h2>The page cache ▸</h2>
+<p>The <strong>page cache</strong> is the kernel's copy of file contents in memory, kept in pages and indexed by file and offset. Every buffered <code>read()</code> and <code>write()</code> goes through it, and so does every file mapping (L13). It is the reason that a file read twice is read from the disk once, and the reason that <code>free</code> on a busy server shows little free memory: Linux keeps otherwise idle memory full of file pages and gives them back when something needs the space (L12).</p>
+<p>Reads fill it. In experiment 8, after a 256&nbsp;MiB file was written, <code>fsync</code>ed and dropped from the cache, 2,000 random 4&nbsp;KiB reads took a median of 30.6&nbsp;&micro;s each. The same 2,000 reads again took 0.7&nbsp;&micro;s, a copy out of memory.</p>
+<p>Writes are where durability lives. A buffered <code>write()</code> copies into the cache, marks the pages dirty, and returns: 1.2&nbsp;&micro;s per 4&nbsp;KiB in experiment 5. The kernel then owes the disk those pages, and it pays on one of three triggers.</p>
+<ul>
+<li><strong>Age.</strong> The flusher threads wake every <code>vm.dirty_writeback_centisecs</code>, 5 seconds by default, and write pages that have been dirty longer than <code>vm.dirty_expire_centisecs</code>, 30 seconds. So unsynced data normally reaches the disk within about 35 seconds.</li>
+<li><strong>Volume.</strong> Once dirty memory passes <code>vm.dirty_background_ratio</code> of available memory, 10% by default, the flushers start writing in the background while writers carry on.</li>
+<li><strong>A request.</strong> <code>fsync</code> and its relatives write the pages of one file now, and wait.</li>
+</ul>
+<p>If writers dirty pages faster than the disk can take them, a fourth mechanism steps in: <strong>throttling</strong>. In <code>balance_dirty_pages()</code>, the kernel lets writers run freely until dirty memory reaches a <em>free-run</em> line halfway between the background threshold and <code>vm.dirty_ratio</code>, 20%. Above that line it makes each writer sleep a little after each batch of pages it dirties, so that <code>write()</code> slows to the speed at which pages are being written back.</p>
+<figure><div class="blueprint stepper" id="fig-cache"><svg viewBox="0 0 680 470" role="img" aria-label="Interactive figure of a file's pages moving between a process, the page cache and the disk, with the lab's numbers. Eight pages of one file are shown in the cache and on the disk. Steps: a read miss loads a page from disk into the cache and copies it out, 30.6 microseconds cold; a read hit copies from the cache, 0.7 microseconds; write() copies into two pages and marks them dirty, while the disk still holds the old version, 1.2 microseconds; more writes add dirty pages, which become eligible for write-back after 30 seconds, checked every 5 seconds by default and every 15 on the lab's VM; when dirty memory passes the background threshold, 10 percent of available memory, flusher threads start writing pages back while the writer continues; above the free-run line halfway to dirty_ratio, 20 percent, the writer is made to sleep, so write() runs at disk speed: dirty pages levelled off near 536 MiB in an unlimited container and 77 MiB in one limited to 512 MiB; fsync writes the file's dirty pages, waits, commits metadata and flushes the device cache, after which every page is clean; finally, clean pages can be dropped at any time and read again later, while dirty pages must be written first">
+<text class="lbl-xs" x="20" y="18">ONE FILE'S PAGES ON THEIR WAY DOWN · numbers from §08, experiments 5, 7 and 8</text>
+<g class="st" id="pc-proc"><rect class="node-b" x="20" y="34" width="150" height="132" rx="8"/><text class="lbl" x="32" y="56">process</text>
+<text id="pc-p1" class="wire-mono t-blue" x="32" y="84"></text><text id="pc-p2" class="lbl-xs" x="32" y="106"></text><text id="pc-p3" class="lbl-xs" x="32" y="124"></text><text id="pc-p4" class="lbl-xs t-rust" x="32" y="150"></text></g>
+<g class="st" id="pc-cache"><rect class="node-o" x="200" y="34" width="250" height="132" rx="8"/><text class="lbl" x="212" y="56">page cache</text><text class="lbl-xs" x="300" y="56">kernel memory</text>
+<g id="pc-slots"><rect id="pc-c0" x="212" y="70" width="25" height="40" rx="3"/><rect id="pc-c1" x="241" y="70" width="25" height="40" rx="3"/><rect id="pc-c2" x="270" y="70" width="25" height="40" rx="3"/><rect id="pc-c3" x="299" y="70" width="25" height="40" rx="3"/><rect id="pc-c4" x="328" y="70" width="25" height="40" rx="3"/><rect id="pc-c5" x="357" y="70" width="25" height="40" rx="3"/><rect id="pc-c6" x="386" y="70" width="25" height="40" rx="3"/><rect id="pc-c7" x="415" y="70" width="25" height="40" rx="3"/></g>
+<text id="pc-k1" class="lbl-xs t-olive" x="212" y="134"></text><text id="pc-k2" class="lbl-xs" x="212" y="152"></text></g>
+<g class="st" id="pc-disk"><rect class="node-g" x="480" y="34" width="180" height="132" rx="8"/><text class="lbl" x="492" y="56">disk</text>
+<g id="pc-blocks"><rect id="pc-d0" x="492" y="70" width="17" height="40" rx="3"/><rect id="pc-d1" x="512" y="70" width="17" height="40" rx="3"/><rect id="pc-d2" x="532" y="70" width="17" height="40" rx="3"/><rect id="pc-d3" x="552" y="70" width="17" height="40" rx="3"/><rect id="pc-d4" x="572" y="70" width="17" height="40" rx="3"/><rect id="pc-d5" x="592" y="70" width="17" height="40" rx="3"/><rect id="pc-d6" x="612" y="70" width="17" height="40" rx="3"/><rect id="pc-d7" x="632" y="70" width="17" height="40" rx="3"/></g>
+<text id="pc-dk1" class="lbl-xs" x="492" y="134"></text><text id="pc-dk2" class="lbl-xs" x="492" y="152"></text></g>
+<path id="pc-in" class="flow" d="M170 92 H196" marker-end="url(#arrow)"/>
+<path id="pc-out" class="flow" d="M200 132 H174" marker-end="url(#arrow)"/>
+<path id="pc-wb" class="flow" d="M450 92 H476" marker-end="url(#arrow)"/>
+<path id="pc-rd" class="flow" d="M480 132 H454" marker-end="url(#arrow)"/>
+<g class="lbl-xs"><rect x="212" y="178" width="12" height="12" rx="2" fill="#FDFBF6" stroke="#D2C7B0"/><text x="230" y="188">not cached</text>
+<rect x="300" y="178" width="12" height="12" rx="2" fill="#A9CF95"/><text x="318" y="188">clean</text>
+<rect x="370" y="178" width="12" height="12" rx="2" fill="#C98A2B"/><text x="388" y="188">dirty</text>
+<rect x="436" y="178" width="12" height="12" rx="2" fill="#4A7BA6"/><text x="454" y="188">being written</text>
+<rect x="540" y="178" width="12" height="12" rx="2" fill="#69B34C"/><text x="558" y="188">new on disk</text></g>
+<text class="lbl-xs" x="20" y="216">DIRTY MEMORY · share of available memory</text>
+<rect x="20" y="226" width="640" height="18" rx="4" fill="#FDFBF6" stroke="#D2C7B0"/>
+<rect id="pc-meter" x="20" y="226" width="0" height="18" rx="4" fill="#C98A2B"/>
+<line x1="180" y1="220" x2="180" y2="250" stroke="#4A7BA6" stroke-width="2"/><text class="lbl-xs t-blue" x="180" y="262" text-anchor="middle">background 10%</text>
+<line x1="260" y1="220" x2="260" y2="250" stroke="#5C7A2E" stroke-width="2" stroke-dasharray="3 3"/><text class="lbl-xs t-olive" x="260" y="276" text-anchor="middle">free-run line 15%</text>
+<line x1="340" y1="220" x2="340" y2="250" stroke="#B0532F" stroke-width="2"/><text class="lbl-xs t-rust" x="340" y="262" text-anchor="middle">dirty_ratio 20%</text>
+<rect x="20" y="290" width="640" height="172" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="pc-t" class="lbl" x="36" y="316"></text>
+<text id="pc-1" class="lbl-sm" x="36" y="342"></text>
+<text id="pc-2" class="lbl-sm" x="36" y="364"></text>
+<text id="pc-3" class="lbl-sm" x="36" y="386"></text>
+<text id="pc-lk" class="lbl-xs" x="36" y="416"></text>
+<text id="pc-l1" class="wire-mono t-blue" style="white-space:pre" x="36" y="438"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 2 — interactive: reads fill the cache, writes dirty it, and age, volume, throttling or <code>fsync</code> decide when the disk catches up.</figcaption></figure>
+<p>Experiment 7 shows throttling and the cost it moves around. A process wrote 1&nbsp;GiB with buffered 1&nbsp;MiB writes and then called <code>fsync</code> once, first in a container without a memory limit and then in one limited to 512&nbsp;MiB.</p>
+<ul>
+<li><strong>Without a limit</strong>, dirty pages climbed to 536&nbsp;MiB before the kernel started pacing the writer, and stayed near 500&nbsp;MiB. The final <code>fsync</code> had all of that left to write and took 607&nbsp;ms.</li>
+<li><strong>In the 512&nbsp;MiB container</strong>, dirty pages never passed 77&nbsp;MiB. That is close to the free-run line computed from the container's own memory: halfway between 10% and 20% of 512&nbsp;MiB is 76.8&nbsp;MiB. The final <code>fsync</code> took 180&nbsp;ms.</li>
+</ul>
+<p>cgroup&nbsp;v2 works this way by design. The kernel's cgroup documentation says the dirty ratios are applied to memory &ldquo;capped by limits imposed by the memory controller&rdquo;, and that the per-cgroup and system-wide states are both checked, with the more restrictive enforced. A container's dirty pages also count as its memory (L14, L31).</p>
+<div class="tradeoff"><table><thead><tr><th>Setting</th><th>Default (6.18 source)</th><th>Lab VM</th><th>What it decides</th></tr></thead><tbody>
+<tr><td><code>vm.dirty_background_ratio</code></td><td>10</td><td>10</td><td>Dirty share of available memory at which flusher threads start writing in the background.</td></tr>
+<tr><td><code>vm.dirty_ratio</code></td><td>20</td><td>20</td><td>Share at which a writer must write back itself; throttling starts halfway between the two.</td></tr>
+<tr><td><code>vm.dirty_expire_centisecs</code></td><td>3000</td><td>3000</td><td>Age, in hundredths of a second, after which a dirty page is written at the next wake-up.</td></tr>
+<tr><td><code>vm.dirty_writeback_centisecs</code></td><td>500</td><td>1500</td><td>How often the flushers wake. Docker Desktop's VM sets 15 seconds; 0 turns periodic write-back off.</td></tr>
+<tr><td><code>*_bytes</code> versions</td><td>0 (unset)</td><td>&mdash;</td><td>Absolute amounts instead of ratios; setting one zeroes its ratio twin.</td></tr>
+</tbody></table></div>
+<p>&ldquo;Available memory&rdquo; in these ratios is not total memory. The <code>vm</code> documentation defines it as free plus reclaimable pages. That is why, on a VM with 7.6&nbsp;GiB, the unlimited writer was paced at around 500&nbsp;MiB of dirty pages rather than at 15% of 7.6&nbsp;GiB.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;A batch job writes a 20&nbsp;GB file, and while it runs, latency of an unrelated service on the same host that writes small log lines jumps. Why?&rdquo;</p>
+<ul>
+<li><strong>Throttling.</strong> Once dirty memory passes the free-run line, every process that dirties pages on that device is slowed, not only the batch job.</li>
+<li><strong>Queues.</strong> The flushers keep the disk's queue full, so the small writer's own <code>fsync</code> waits behind gigabytes of write-back.</li>
+</ul>
+<p>The fixes:</p>
+<ul>
+<li>run the job in its own cgroup, so its dirty limit follows its own memory and the io controller can weight its write-back;</li>
+<li>have it call <code>fdatasync</code> every few hundred megabytes, so it never builds a huge backlog;</li>
+<li>or lower <code>vm.dirty_background_bytes</code> on the host so write-back starts earlier.</li>
+</ul>
+<p>The follow-up: &ldquo;why not just raise <code>dirty_ratio</code>?&rdquo; More dirty memory absorbs bursts. It also means more data lost in a crash, and a longer stall when it must all be written.</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> The trade-off</div><h2>What durability costs</h2>
+<p><code>fsync(fd)</code> writes the file's dirty pages, waits for them, writes the inode's changed metadata, and tells the device to flush its cache. The man page puts it plainly: the transfer &ldquo;includes writing through or flushing a disk cache if present&rdquo;, and the call blocks until the device reports completion. On ext4 that metadata goes through the journal (&sect;04), so an <code>fsync</code> that changed metadata costs a journal commit as well as the data write.</p>
+<p><code>fdatasync(fd)</code> skips metadata that a later read does not need. Timestamps are skipped. A changed size is not: a read past the old end needs the new size. Opening a file with <code>O_DSYNC</code> makes every <code>write()</code> behave as if followed by <code>fdatasync</code>, and <code>O_SYNC</code> as if followed by <code>fsync</code>.</p>
+<p>Experiment 5 timed each way of writing one 4&nbsp;KiB block on ext4 on the Docker VM's disk. Two files were used: one growing by appends, and one of 8&nbsp;MiB that had been written with real zeros and synced beforehand, then overwritten in place.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 400" role="img" aria-label="Static log-scale bar chart of the median and 99th-percentile time for one 4 KiB write in eight ways, from the lab. Buffered append write only: median 1.2 microseconds, p99 29.4, not durable. O_DIRECT overwrite without sync: 27.9, p99 68.9, not durable. O_DIRECT plus O_DSYNC overwrite: 67.6, p99 122.8. Overwrite plus fdatasync: 72.3, p99 119.3. O_DSYNC overwrite: 72.5, p99 113.2. Overwrite plus fsync: 84.8, p99 687.2. Append plus fdatasync: 443.0, p99 1,331.8. Append plus fsync: 611.8, p99 8,291.3. Durable overwrites cost about 70 microseconds; durable appends six to eight times more, because each one changes the file's size and allocates blocks, so the journal must commit">
+<text class="lbl-xs" x="20" y="18">ONE 4 KiB WRITE, EIGHT WAYS · median bar, p99 tick · ext4 on the VM disk · §08, experiment 5</text>
+<g stroke="#E3DBCB"><line x1="250" y1="30" x2="250" y2="318"/><line x1="340" y1="30" x2="340" y2="318"/><line x1="430" y1="30" x2="430" y2="318"/><line x1="520" y1="30" x2="520" y2="318"/><line x1="610" y1="30" x2="610" y2="318"/></g>
+<g class="lbl-xs" text-anchor="middle"><text x="250" y="332">1 µs</text><text x="340" y="332">10 µs</text><text x="430" y="332">100 µs</text><text x="520" y="332">1 ms</text><text x="610" y="332">10 ms</text></g>
+<g class="lbl-xs"><text x="20" y="49">append, write() only</text><text x="20" y="85">overwrite, O_DIRECT, no sync</text><text x="20" y="121">overwrite, O_DIRECT|O_DSYNC</text><text x="20" y="157">overwrite + fdatasync()</text><text x="20" y="193">overwrite, O_DSYNC</text><text x="20" y="229">overwrite + fsync()</text><text x="20" y="265">append + fdatasync()</text><text x="20" y="301">append + fsync()</text></g>
+<rect x="250" y="38" width="7.1" height="14" fill="#C98A2B"/><line x1="382" y1="36" x2="382" y2="54" stroke="#8A7F6A" stroke-width="2"/><text class="lbl-xs" x="392" y="49">1.2 µs · not durable</text>
+<rect x="250" y="74" width="130.1" height="14" fill="#C98A2B"/><line x1="415.4" y1="72" x2="415.4" y2="90" stroke="#8A7F6A" stroke-width="2"/><text class="lbl-xs" x="424" y="85">27.9 · not durable</text>
+<rect x="250" y="110" width="164.7" height="14" fill="#69B34C"/><line x1="438" y1="108" x2="438" y2="126" stroke="#8A7F6A" stroke-width="2"/><text class="lbl-xs" x="446" y="121">67.6</text>
+<rect x="250" y="146" width="167.3" height="14" fill="#69B34C"/><line x1="436.8" y1="144" x2="436.8" y2="162" stroke="#8A7F6A" stroke-width="2"/><text class="lbl-xs" x="446" y="157">72.3</text>
+<rect x="250" y="182" width="167.4" height="14" fill="#69B34C"/><line x1="434.7" y1="180" x2="434.7" y2="198" stroke="#8A7F6A" stroke-width="2"/><text class="lbl-xs" x="446" y="193">72.5</text>
+<rect x="250" y="218" width="173.5" height="14" fill="#69B34C"/><line x1="505.3" y1="216" x2="505.3" y2="234" stroke="#8A7F6A" stroke-width="2"/><text class="lbl-xs" x="514" y="229">84.8 · p99 687</text>
+<rect x="250" y="254" width="238.2" height="14" fill="#1F4E79"/><line x1="531.1" y1="252" x2="531.1" y2="270" stroke="#8A7F6A" stroke-width="2"/><text class="lbl-xs" x="540" y="265">443</text>
+<rect x="250" y="290" width="250.8" height="14" fill="#1F4E79"/><line x1="602.7" y1="288" x2="602.7" y2="306" stroke="#8A7F6A" stroke-width="2"/><text class="lbl-xs" x="540" y="301">612</text>
+<rect x="20" y="346" width="640" height="46" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="364"><tspan fill="#9a6515">amber</tspan>: returns before the data is safe · <tspan fill="#3f7a2e">green</tspan>: durable overwrite of written blocks</text>
+<text x="34" y="381"><tspan fill="#1F4E79">blue</tspan>: durable append: a new size and new blocks, so the journal must commit too</text></g>
+</svg></div><figcaption>FIG. 3 — a durable overwrite costs one device flush; a durable append also costs a journal commit for the new size and blocks.</figcaption></figure>
+<p>Four results matter.</p>
+<ul>
+<li><strong>Appending is the expensive case.</strong> A durable append cost 443 to 612&nbsp;&micro;s against about 72 for a durable overwrite. Each append grows the file and allocates a block, so even <code>fdatasync</code> must commit that metadata through the journal, and the journal commit needs its own write and flush. This is why write-ahead logs are preallocated. PostgreSQL fills each new WAL segment with zeros when it creates it (<code>wal_init_zero</code>, on by default), so later commits overwrite blocks that already exist, and it uses <code>fdatasync</code> by default on Linux.</li>
+<li><strong><code>fdatasync</code> pays off in the tail.</strong> For overwrites, <code>fsync</code>'s median was close to <code>fdatasync</code>'s, 84.8 against 72.3&nbsp;&micro;s. Its 99th percentile was 687 against 119. Most writes left the modification time unchanged: timestamps move with the kernel's coarse clock, which had usually not ticked since the previous write. When it had, <code>fsync</code> had to journal the new timestamp, and <code>fdatasync</code> did not.</li>
+<li><strong><code>O_DSYNC</code> is <code>fdatasync</code> in one call</strong>, as the man page defines it: 72.5 against 72.3&nbsp;&micro;s.</li>
+<li><strong><code>O_DIRECT</code> alone is not durable.</strong> It skipped the page cache and returned in 27.9&nbsp;&micro;s, when the device accepted the data. Nothing flushed the device's cache or the file's metadata. <code>open(2)</code> says <code>O_DIRECT</code> &ldquo;does not give the guarantees of the <code>O_SYNC</code> flag&rdquo;. Adding <code>O_DSYNC</code> brought it to 67.6.</li>
+</ul>
+<p>The absolute numbers belong to this machine. The &ldquo;disk&rdquo; is a file on the Mac behind a virtual device that reports a volatile write cache (<code>write cache: "write back"</code>), so every flush goes out to the host. A drive whose cache is protected against power loss can report that it has no volatile cache; the kernel's writeback-cache documentation says the block layer then completes empty flush requests itself and strips the flush flags from data writes. A consumer drive or a network volume can be much slower. The ratios are what carry over: run the same program on the disk you care about.</p>
+<div class="vs"><div class="col"><h4><code>fsync</code> / <code>O_SYNC</code></h4><ul><li>Data and every metadata change: size, blocks, timestamps, permissions.</li><li>Use it when the metadata matters, for example after <code>chmod</code>, or when unsure.</li><li>Costs an extra journal commit whenever any metadata changed, even only the modification time.</li></ul></div><div class="col"><h4><code>fdatasync</code> / <code>O_DSYNC</code></h4><ul><li>Data, plus metadata needed to read it: size and block allocation.</li><li>The default for logs that overwrite preallocated space: PostgreSQL's WAL on Linux, and what InnoDB uses instead of <code>fsync</code> when <code>innodb_use_fdatasync</code> is on.</li><li>No cheaper than <code>fsync</code> for appends, which always change the size.</li></ul></div></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;What is the difference between <code>fsync</code> and <code>fdatasync</code>, and why do databases preallocate their log files?&rdquo; <code>fdatasync</code> skips metadata that reading the data does not need, such as timestamps. On a file that only grows, every write changes the size and allocates blocks, so both calls must commit the journal and cost the same. A log made of preallocated, zero-filled segments turns every commit into an overwrite of existing blocks. Then <code>fdatasync</code> needs only the data write and one cache flush: about 72&nbsp;&micro;s against 443 in the lab.</p>
+<p>The follow-up is <code>fallocate</code>. It reserves blocks without writing them, and on ext4 the reserved extents are marked unwritten. The first write into one must then record that the extent is now written, which is metadata again. That is why PostgreSQL writes real zeros, and offers <code>wal_init_zero = off</code> for copy-on-write filesystems, where zero-filling gains nothing.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> Failure and recovery</div><h2>Names need <code>fsync</code> too ▸</h2>
+<p>A filesystem has two kinds of state: file contents, and the <strong>metadata</strong> that finds them. Metadata covers directory entries, inodes, block maps and free-space maps. After a crash the metadata must be consistent, or files can share blocks and directories can point at garbage. ext4 guarantees that with a <strong>journal</strong>. Metadata changes are grouped into a transaction, written to the journal, and only then applied to their real locations. After a crash, mount replays committed transactions and discards the rest. The ext4 guide sets the commit interval with <code>commit=</code>, default 5 seconds, and notes that a power failure can lose up to that much metadata while leaving the filesystem consistent.</p>
+<p>The default data mode, <code>data=ordered</code>, adds one rule for contents: data blocks are written before the metadata that points at them is committed, so a file never shows another file's old blocks after a crash. It does not promise that your data is there. Two more ext4 behaviours decide that:</p>
+<ul>
+<li><strong>Delayed allocation.</strong> A buffered write does not choose disk blocks; that happens at write-back. Until then the file's on-disk size and block map do not include the new data.</li>
+<li><strong>Separate commits for separate names.</strong> A <code>rename</code> or a new directory entry is its own metadata change, committed with whatever transaction is running when the 5-second timer fires or an <code>fsync</code> forces it.</li>
+</ul>
+<p>Experiment 3 combined those rules with power cuts. The cut uses ext4's shutdown ioctl with the flag that flushes &ldquo;neither log nor data&rdquo;: the running transaction and every dirty page are abandoned, exactly what a power failure does to them. The filesystem is then unmounted and mounted again, which replays the journal.</p>
+<figure><div class="blueprint stepper" id="fig-crash"><svg viewBox="0 0 680 470" role="img" aria-label="Interactive figure of seven power-cut experiments on ext4, from the lab. Each step shows the sequence of calls, whether the program waited 6 seconds so that the journal's 5-second commit happened before the power was cut, what was committed and what was still in memory at the cut, and what the filesystem held after remount. A: a new file written with write only, cut at once: the file is missing, because its directory entry was in the uncommitted transaction. B: the same, cut after 6 seconds: the creation was committed at 5 seconds but delayed allocation had not written the data, so the file exists with 0 bytes. C: write plus fsync, cut at once: 10 bytes, intact. D: replace config by writing config.tmp and renaming it over config with no fsync, cut at once: the old content, v1 old. E: the same, cut after 6 seconds, with ext4's default auto_da_alloc: the new content, v2 new; with noauto_da_alloc: config is 0 bytes. F: fsync on the temporary file, rename, no fsync of the directory, cut at once: the old content, and config.tmp still holds the new one. G: fsync on the temporary file, rename, fsync of the directory, cut at once: the new content">
+<text class="lbl-xs" x="20" y="18">POWER CUTS ON A 64 MiB ext4 · data=ordered, commit=5 · §08, experiment 3</text>
+<text id="cr-case" class="lbl" x="20" y="44"></text>
+<text class="lbl-xs" x="20" y="124">sequence, left to right; "wait 6 s" lets the journal's 5-second commit happen before the cut</text>
+<g id="cr-k0"><rect x="20" y="58" width="96" height="34" rx="7"/><text class="lbl-xs" x="68" y="79" text-anchor="middle"></text><path class="flow-d" d="M116 75 H125"/></g>
+<g id="cr-k1"><rect x="127" y="58" width="96" height="34" rx="7"/><text class="lbl-xs" x="175" y="79" text-anchor="middle"></text><path class="flow-d" d="M223 75 H232"/></g>
+<g id="cr-k2"><rect x="234" y="58" width="96" height="34" rx="7"/><text class="lbl-xs" x="282" y="79" text-anchor="middle"></text><path class="flow-d" d="M330 75 H339"/></g>
+<g id="cr-k3"><rect x="341" y="58" width="96" height="34" rx="7"/><text class="lbl-xs" x="389" y="79" text-anchor="middle"></text><path class="flow-d" d="M437 75 H446"/></g>
+<g id="cr-k4"><rect x="448" y="58" width="96" height="34" rx="7"/><text class="lbl-xs" x="496" y="79" text-anchor="middle"></text><path class="flow-d" d="M544 75 H553"/></g>
+<g id="cr-k5"><rect x="555" y="58" width="96" height="34" rx="7"/><text class="lbl-xs" x="603" y="79" text-anchor="middle"></text></g>
+<g class="st" id="cr-did"><rect class="node-b" x="20" y="140" width="200" height="130" rx="8"/><text class="lbl-sm" x="32" y="160">the program did</text>
+<text id="cr-d1" class="wire-mono t-blue" x="32" y="184"></text><text id="cr-d2" class="wire-mono t-blue" x="32" y="204"></text><text id="cr-d3" class="wire-mono t-blue" x="32" y="224"></text><text id="cr-d4" class="wire-mono t-blue" x="32" y="244"></text></g>
+<g class="st" id="cr-jr"><rect class="node-o" x="240" y="140" width="200" height="130" rx="8"/><text class="lbl-sm" x="252" y="160">at the cut</text>
+<text id="cr-j1" class="lbl-xs" x="252" y="184"></text><text id="cr-j2" class="lbl-xs" x="252" y="202"></text><text id="cr-j3" class="lbl-xs" x="252" y="220"></text><text id="cr-j4" class="lbl-xs" x="252" y="238"></text><text id="cr-j5" class="lbl-xs" x="252" y="256"></text></g>
+<g class="st" id="cr-after"><rect id="cr-abox" class="node-g" x="460" y="140" width="200" height="130" rx="8"/><text class="lbl-sm" x="472" y="160">after remount</text>
+<text id="cr-a1" class="wire-mono" x="472" y="190"></text><text id="cr-a2" class="wire-mono" x="472" y="212"></text><text id="cr-a3" class="lbl-xs" x="472" y="240"></text><text id="cr-a4" class="lbl-xs" x="472" y="256"></text></g>
+<rect x="20" y="286" width="640" height="176" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="cr-t" class="lbl" x="36" y="312"></text>
+<text id="cr-1" class="lbl-sm" x="36" y="338"></text>
+<text id="cr-2" class="lbl-sm" x="36" y="360"></text>
+<text id="cr-3" class="lbl-sm" x="36" y="382"></text>
+<text class="lbl-xs" x="36" y="412">FROM THE LAB</text>
+<text id="cr-l1" class="wire-mono t-blue" style="white-space:pre" x="36" y="434"></text>
+<text id="cr-l2" class="wire-mono t-blue" style="white-space:pre" x="36" y="452"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 4 — interactive: the journal keeps the filesystem consistent, not your file; only an <code>fsync</code> of the file and of its directory makes a new name and its contents survive together.</figcaption></figure>
+<p>Read the seven results as rules:</p>
+<ul>
+<li><strong>A: unsynced creations may vanish.</strong> The new file's directory entry was still in the running transaction, so the file did not exist after the cut.</li>
+<li><strong>B: a committed name does not mean committed data.</strong> Six seconds later the creation had been committed, but the data had not been written back: dirty pages wait 30 seconds, and delayed allocation had given them no blocks. The file came back with 0 bytes. That is the classic &ldquo;zero-length file after a crash&rdquo;.</li>
+<li><strong>C: <code>fsync</code> on a new file kept both name and data</strong> on ext4, because the file's creation was in the transaction that <code>fsync</code> committed. The man page does not promise that, and asks for an <code>fsync</code> of the directory as well.</li>
+<li><strong>D and E: a bare rename depends on luck and a heuristic.</strong> Cut at once, the rename was lost and the old file remained. That is a safe outcome. Cut 6 seconds later, the rename had committed. With ext4's default <code>auto_da_alloc</code>, which detects replace-by-rename and forces the new file's data out before the rename commits, the new contents survived. With <code>noauto_da_alloc</code>, the file was 0 bytes long: the name pointed at the new inode, whose data was never written. The ext4 guide describes the heuristic as a workaround for applications that skip <code>fsync</code>; nothing in POSIX promises it.</li>
+<li><strong>F: <code>fsync</code> on the file does not make the rename durable.</strong> The rename came after that <code>fsync</code>, in a transaction that never committed. The service would have reported the new configuration as saved, and after the cut it was running the old one, with the new copy stranded in <code>config.tmp</code>.</li>
+<li><strong>G: the recipe that works.</strong> <code>fsync</code> the new file, <code>rename</code> it over the old name, then <code>fsync</code> the directory. After the cut, the new contents were in place.</li>
+</ul>
+<div class="tradeoff"><table><thead><tr><th>To make durable&hellip;</th><th>Do this</th><th>Skipping a step loses&hellip;</th></tr></thead><tbody>
+<tr><td>a new file</td><td>write; <code>fsync(file)</code>; <code>fsync(dir)</code></td><td>the file, or its contents (A, B)</td></tr>
+<tr><td>a replaced file</td><td>write <code>name.tmp</code>; <code>fsync(tmp)</code>; <code>rename(tmp, name)</code>; <code>fsync(dir)</code></td><td>the new version (F), or all of it: a 0-byte file (E)</td></tr>
+<tr><td>an append to an existing log</td><td>write; <code>fdatasync(file)</code></td><td>the tail; the log stays consistent up to some point</td></tr>
+<tr><td>a deletion or a rename alone</td><td><code>unlink</code> or <code>rename</code>; <code>fsync(dir)</code></td><td>the change: the old name comes back</td></tr>
+<tr><td>a new directory</td><td><code>mkdir</code>; <code>fsync</code> the new directory and its parent</td><td>everything created inside it</td></tr>
+</tbody></table></div>
+<p>Two more ext4 data modes exist. <code>data=writeback</code> drops the ordering rule, so a crash can expose a file whose size grew over blocks that still hold old data. <code>data=journal</code> writes contents through the journal too; the ext4 guide marks it deprecated, with removal planned for January 2028. The rename recipe is the portable answer for every mode and every filesystem.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;How do you update a configuration file so that readers and a crash never see a half-written version?&rdquo;</p>
+<ul>
+<li><strong>Readers:</strong> write a temporary file in the same directory, then <code>rename</code> it over the old name. Readers see either the old file or the new one, never a mix (L15).</li>
+<li><strong>A crash:</strong> <code>fsync</code> the temporary file before the rename, so the name can never point at unwritten data. <code>fsync</code> the directory after it, so the rename itself is on disk before you report success.</li>
+</ul>
+<p>Strong answers add two points. The temporary file must be on the same filesystem, or <code>rename</code> fails with <code>EXDEV</code>. ext4's <code>auto_da_alloc</code> hides the missing first <code>fsync</code> in testing, which is how this bug survives until a power cut on a different filesystem or mount option.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> Failure and recovery</div><h2>When <code>fsync</code> fails</h2>
+<p>Write-back can fail. A sector goes bad, a network volume times out, a thin-provisioned disk runs out of space. The kernel is already past the <code>write()</code> that dirtied the page, so it records the error on the file and reports it at the next call that asks about durability: <code>fsync</code>, <code>fdatasync</code>, <code>msync</code>, or <code>close</code> on some filesystems. What happens next is the reason PostgreSQL has a setting called <code>data_sync_retry</code>.</p>
+<p>Experiment 4 built a filesystem on a device-mapper device and wrote one 4&nbsp;KiB block of <code>1</code>s to a file, synced. It opened the file twice, as <code>a</code> and <code>b</code>, and overwrote the block with <code>2</code>s through <code>a</code>. Then it swapped the device's table so that exactly the 8 sectors under that block returned errors, and called <code>fsync</code>.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 430" role="img" aria-label="Static timeline of a write-back error, from the lab. A 4 KiB block on disk holds ones. Through descriptor a, pwrite puts twos into the cached page, which becomes dirty. The device then fails the 8 sectors under that block. fsync on a returns minus one, EIO; the kernel logs an I/O error writing inode 13, block 2097. A second fsync on a returns 0. fsync on b, opened before the error, returns EIO, once. fsync on c, opened after the error had been reported, returns 0. Reading through the cache still returns twos. Once the device is healed and the clean cached page is dropped, a read returns ones: the second write was lost, and the only call that said so was the first fsync on each open file. The page went from dirty to clean when write-back failed, which is why POSIX_FADV_DONTNEED could drop it">
+<text class="lbl-xs" x="20" y="18">ONE BAD SECTOR UNDER A DIRTY PAGE · §08, experiment 4</text>
+<text class="lbl-xs" x="20" y="44">CACHED PAGE</text><text class="lbl-xs" x="150" y="44">ON DISK</text><text class="lbl-xs" x="260" y="44">CALL</text><text class="lbl-xs" x="560" y="44">RETURNED</text>
+<g class="wire-mono">
+<rect x="20" y="54" width="110" height="24" rx="4" fill="#A9CF95"/><text x="30" y="71">1111… clean</text><rect x="150" y="54" width="90" height="24" rx="4" fill="#E3ECF4" stroke="#4A7BA6"/><text x="160" y="71">1111…</text><text x="260" y="71">write 1s, fsync</text><text x="560" y="71" class="t-green">0</text>
+<rect x="20" y="88" width="110" height="24" rx="4" fill="#C98A2B"/><text x="30" y="105">2222… dirty</text><rect x="150" y="88" width="90" height="24" rx="4" fill="#E3ECF4" stroke="#4A7BA6"/><text x="160" y="105">1111…</text><text x="260" y="105">pwrite(a, 2s)</text><text x="560" y="105" class="t-green">4096</text>
+<rect x="150" y="122" width="90" height="24" rx="4" fill="#F6E7DE" stroke="#B0532F"/><text x="160" y="139" class="t-rust">bad</text><text x="260" y="139">8 sectors start failing</text>
+<rect x="20" y="156" width="110" height="24" rx="4" fill="#A9CF95"/><text x="30" y="173">2222… clean</text><rect x="150" y="156" width="90" height="24" rx="4" fill="#F6E7DE" stroke="#B0532F"/><text x="160" y="173">1111…</text><text x="260" y="173">fsync(a)</text><text x="560" y="173" class="t-rust">-1 EIO</text>
+<text x="260" y="198" class="t-rust">kernel: I/O error writing to inode 13</text>
+<text x="260" y="222">fsync(a) again</text><text x="560" y="222" class="t-rust">0 ← "success"</text>
+<text x="260" y="246">fsync(b), open before the error</text><text x="560" y="246" class="t-rust">-1 EIO</text>
+<text x="260" y="270">fsync(c), opened after</text><text x="560" y="270">0</text>
+<text x="260" y="294">pread(a)</text><text x="560" y="294">"2222…"</text>
+<rect x="20" y="308" width="110" height="24" rx="4" fill="#FDFBF6" stroke="#D2C7B0"/><text x="30" y="325">dropped</text><rect x="150" y="308" width="90" height="24" rx="4" fill="#E3ECF4" stroke="#4A7BA6"/><text x="160" y="325">1111…</text><text x="260" y="325">heal; DONTNEED; pread(a)</text><text x="560" y="325" class="t-rust">"1111…"</text>
+</g>
+<rect x="20" y="346" width="640" height="76" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="366">After the failed write-back the page was marked clean: it kept the new bytes, so reads</text>
+<text x="34" y="382">looked fine, but it was no longer owed to the disk. Nothing retried it; DONTNEED dropped it.</text>
+<text x="34" y="398">Each open file reported the error once. The retry's 0 meant "no new error", not "safe".</text>
+<text x="34" y="414">Afterwards the disk returned the old 1s: the acknowledged write of 2s was gone.</text></g>
+</svg></div><figcaption>FIG. 5 — a write-back error is reported once per open file; the page is no longer dirty, so a retried <code>fsync</code> succeeds without writing anything.</figcaption></figure>
+<p>The first <code>fsync</code> on <code>a</code> returned <code>EIO</code>, and the kernel logged the failed write to inode 13. The second returned 0. <code>b</code>, open since before the failure, got <code>EIO</code> on its first <code>fsync</code>, though nothing had ever been written through it. A third descriptor, <code>c</code>, opened after the error had been reported, got 0. Reads through the cache still returned the new <code>2</code>s. Once the device was healed and the page dropped, the disk returned the old <code>1</code>s. The data was gone, and the only signal was one <code>EIO</code> per open file.</p>
+<p>Each detail is documented behaviour, not an accident of this kernel:</p>
+<ul>
+<li>The page cache does not track which file description dirtied which page. The VFS guide therefore says errors are reported to <code>fsync</code> &ldquo;on all file descriptions that were open at the time that the error occurred&rdquo;, even ones that wrote nothing. Subsequent calls &ldquo;should return 0, unless further writeback errors have occurred&rdquo;. <code>fsync(2)</code> dates this to Linux 4.13.</li>
+<li>The mechanism is <code>errseq_t</code>: one error counter per file's address space, and one cursor per open file description. Its documentation adds that &ldquo;if the error has been seen, new callers will not see an old error&rdquo;, which is <code>c</code>'s 0. An error nobody has seen yet is still reported to a file opened later.</li>
+<li>The page is not kept dirty for a retry. The lab proves it: <code>POSIX_FADV_DONTNEED</code>, which can drop only clean pages, dropped it.</li>
+</ul>
+<div class="vs"><div class="col"><h4>Wrong: retry until it succeeds</h4><ul><li>The second <code>fsync</code> returns 0 without writing anything: the bytes it should write are no longer dirty, and may already have been evicted.</li><li>The application believes the data is durable, and the cache keeps serving the new bytes until memory pressure drops them. Then the old version reappears, weeks later.</li><li>A process that opens the file only to <code>fsync</code> it later, such as a checkpointer, may see 0 if someone else saw the error first.</li></ul></div><div class="col"><h4>Right: treat it as data loss</h4><ul><li>Assume everything written to that file since its last successful <code>fsync</code> is lost.</li><li>Rewrite it from a copy you still hold, or crash and recover from a log that was synced. PostgreSQL's default, <code>data_sync_retry = off</code>, raises a PANIC and replays the WAL.</li><li>Investigate the hardware, and alert on <code>EIO</code> from any <code>fsync</code>; never log it and carry on.</li></ul></div></div>
+<p>PostgreSQL's documentation explains its default in the same terms: after a write-back failure the state of the data in the kernel's page cache is unknown, it may have been forgotten, and &ldquo;the second attempt may be reported as successful, when in fact the data has been lost&rdquo;. The same reasoning applies to <code>ENOSPC</code> from <code>fsync</code>, which <code>fsync(2)</code> lists for filesystems that allocate space only at write-back, such as NFS.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;<code>fsync</code> returned <code>EIO</code>. What should the program do?&rdquo; Not retry and continue. On Linux the error is reported once per open file, the failed pages are marked clean, and a second <code>fsync</code> returns 0 with the data still missing from the disk. The writes since the last successful <code>fsync</code> must be treated as lost. Redo them from a durable source, such as the write-ahead log after a deliberate crash, or fail the operation upward. A strong answer mentions:</p>
+<ul>
+<li>PostgreSQL's PANIC on <code>fsync</code> failure;</li>
+<li>that the error can surface through a descriptor that never wrote anything;</li>
+<li>that keeping one descriptor open from write to <code>fsync</code> is the safest way to be sure you see it.</li>
+</ul></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> The trade-off</div><h2><code>O_DIRECT</code>: owning the cache</h2>
+<p>A database already keeps its hottest pages in its own memory, its buffer pool. Reading through the page cache then stores the same page twice, once in each cache, and the kernel's readahead and write-back decisions compete with the database's own. <code>O_DIRECT</code> removes the kernel's copy: reads and writes move between the device and the program's buffer directly. Experiment 8 wrote 64&nbsp;MiB with <code>O_DIRECT</code>, and <code>mincore</code> then found 0 of its 16,384 pages in the page cache. The same amount written buffered had left all 65,536 pages of a 256&nbsp;MiB file cached.</p>
+<p>The price is everything the page cache did for free:</p>
+<ul>
+<li><strong>Alignment.</strong> <code>open(2)</code> warns that buffers, lengths and offsets may need alignment, and that the rules vary by filesystem and kernel. A misaligned request may fail with <code>EINVAL</code> or silently fall back to buffered I/O. Since Linux 6.1, <code>statx</code> with <code>STATX_DIOALIGN</code> reports a file's requirements. The lab used 4&nbsp;KiB-aligned buffers from <code>posix_memalign</code>.</li>
+<li><strong>No readahead and no write-behind.</strong> Every read waits for the device unless the program reads ahead itself. Every write waits for the device to accept it: 27.9&nbsp;&micro;s here, against 1.2 for a buffered write.</li>
+<li><strong>Still not durable.</strong> Without <code>O_DSYNC</code> or an <code>fsync</code>, the data can sit in the device's cache and the file's metadata in the page cache. InnoDB, whose default <code>innodb_flush_method</code> on Linux in MySQL 8.4 is <code>O_DIRECT</code> where supported, still calls <code>fsync</code> on its data and log files.</li>
+<li><strong>Don't mix.</strong> <code>open(2)</code> asks programs not to mix <code>O_DIRECT</code> with buffered I/O or <code>mmap</code> on the same file: coherence between the two is expensive, and overlapping I/O can see stale data.</li>
+</ul>
+<div class="tradeoff"><table><thead><tr><th></th><th>Buffered I/O through the page cache</th><th><code>O_DIRECT</code></th></tr></thead><tbody>
+<tr><td>Who caches</td><td>The kernel, shared by every process and reclaimed under pressure.</td><td>The program, in memory it sizes and evicts itself.</td></tr>
+<tr><td>Small writes</td><td>Return at memory speed; write-back batches them.</td><td>Each one waits for the device.</td></tr>
+<tr><td>Durability</td><td><code>fsync</code> / <code>fdatasync</code> required.</td><td>Still required: <code>O_DSYNC</code> or <code>fsync</code>.</td></tr>
+<tr><td>Fits</td><td>Almost every program. PostgreSQL reads and writes its data files through the page cache.</td><td>Engines with their own buffer pool and I/O scheduling: InnoDB by default, and other engines that manage their own cache.</td></tr>
+<tr><td>Memory accounting</td><td>Cached pages count against a container's memory, but are reclaimable.</td><td>Only the program's buffers count.</td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Why would a database bypass the page cache, and does <code>O_DIRECT</code> mean the write is on disk?&rdquo; It bypasses the cache to avoid holding every hot page twice and to control eviction and write ordering itself. And no: <code>O_DIRECT</code> only skips the kernel's copy. The device may still hold the data in a volatile cache, and metadata such as a new file size is not committed, so the engine still needs <code>O_DSYNC</code> or <code>fsync</code>. A strong answer adds the costs: alignment rules (<code>STATX_DIOALIGN</code>), no kernel readahead, and every write waiting on the device. Asynchronous submission, the subject of <code>io_uring</code> in L17, is how engines hide that wait.</p></div></section>
+
+<section id="s7"><div class="steptag"><b>07</b> The trade-off</div><h2>Group commit and the write-ahead log</h2>
+<p>If every commit costs one flush of about 70 to 600&nbsp;&micro;s, a single log can commit at most a few thousand transactions a second, however fast the CPU. Yet databases commit hundreds of thousands. The trick is that a flush costs about the same whether it carries one record or a hundred: what the device charges for is the flush, not the bytes. So a database lets transactions that commit at about the same time share one flush. Each transaction appends its record to the log in memory, one flush covers all of them, and each client is answered only after the flush that covers its record has returned. This is <strong>group commit</strong>.</p>
+<p>Experiment 6 wrote 8,192 records of 128 bytes into a preallocated log, calling <code>fdatasync</code> after every <var>k</var> records:</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 330" role="img" aria-label="Static log-scale bar chart of durable 128-byte records per second against records per fdatasync, from the lab. One record per fdatasync: 7,907 records a second, 126.5 microseconds each. Four: 54,670 a second, 18.3 microseconds. Sixteen: 180,874, 5.5 microseconds. Sixty-four: 666,904, 1.5 microseconds. Two hundred and fifty-six: 1,408,498, 0.7 microseconds. The flush rate itself stayed between 5,502 and 13,667 a second, so throughput grew because each flush carried more records">
+<text class="lbl-xs" x="20" y="18">DURABLE RECORDS PER SECOND · 128-byte records, preallocated log · §08, experiment 6</text>
+<g stroke="#E3DBCB"><line x1="200" y1="30" x2="200" y2="236"/><line x1="290" y1="30" x2="290" y2="236"/><line x1="380" y1="30" x2="380" y2="236"/><line x1="470" y1="30" x2="470" y2="236"/><line x1="560" y1="30" x2="560" y2="236"/></g>
+<g class="lbl-xs" text-anchor="middle"><text x="200" y="250">1k/s</text><text x="290" y="250">10k/s</text><text x="380" y="250">100k/s</text><text x="470" y="250">1M/s</text><text x="560" y="250">10M/s</text></g>
+<g class="lbl-sm"><text x="20" y="52">1 per fdatasync</text><text x="20" y="92">4 per fdatasync</text><text x="20" y="132">16 per fdatasync</text><text x="20" y="172">64 per fdatasync</text><text x="20" y="212">256 per fdatasync</text></g>
+<rect x="200" y="40" width="80.8" height="16" fill="#B0532F"/><text class="lbl-xs" x="288" y="52">7,907/s · 126.5 µs per record</text>
+<rect x="200" y="80" width="156.4" height="16" fill="#C98A2B"/><text class="lbl-xs" x="364" y="92">54,670/s · 18.3 µs</text>
+<rect x="200" y="120" width="203.2" height="16" fill="#4A7BA6"/><text class="lbl-xs" x="411" y="132">180,874/s · 5.5 µs</text>
+<rect x="200" y="160" width="254.2" height="16" fill="#1F4E79"/><text class="lbl-xs" x="462" y="172">666,904/s · 1.5 µs</text>
+<rect x="200" y="200" width="283.4" height="16" fill="#69B34C"/><text class="lbl-xs" x="491" y="212">1,408,498/s · 0.7 µs</text>
+<rect x="20" y="266" width="640" height="56" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="286">fdatasync calls per second stayed within 5,502–13,667 throughout: the flush is the unit of cost.</text>
+<text x="34" y="304">Batching 256 records into one flush made each record 178 times cheaper; each one waited for its batch.</text></g>
+</svg></div><figcaption>FIG. 6 — durability is paid per flush, not per byte; sharing one flush among many commits is how a log reaches millions of durable records a second.</figcaption></figure>
+<p>One record per flush gave 7,907 durable records a second, 126.5&nbsp;&micro;s each. Sixteen per flush gave 180,874. With 256 per flush, 1.4 million a second, 0.7&nbsp;&micro;s each. The flush rate stayed within a factor of three of where it started, while records per second rose 178-fold. The price is latency: a record that arrives just after a flush starts waits for the next one.</p>
+<p>Every durable system exposes this choice as a setting, and each value is a decision about which crash can lose what:</p>
+<div class="tradeoff"><table><thead><tr><th>System</th><th>Setting (default first)</th><th>When the log is flushed</th><th>What a crash can lose</th></tr></thead><tbody>
+<tr><td>PostgreSQL 19</td><td><code>synchronous_commit = on</code></td><td>Before the commit is reported.</td><td>Nothing that was reported committed.</td></tr>
+<tr><td></td><td><code>synchronous_commit = off</code></td><td>In the background, by the WAL writer.</td><td>An operating system or database crash can lose up to three times <code>wal_writer_delay</code> of reported commits, 600&nbsp;ms by default. The database stays consistent, as if they had aborted.</td></tr>
+<tr><td></td><td><code>commit_delay</code>, default 0</td><td>After a short wait, so that more commits share the flush.</td><td>Nothing extra. It trades latency for throughput, and waits only when at least <code>commit_siblings</code> transactions are active.</td></tr>
+<tr><td>MySQL 8.4 InnoDB</td><td><code>innodb_flush_log_at_trx_commit = 1</code></td><td>Written and flushed at each commit.</td><td>Nothing committed: the setting required for full ACID compliance.</td></tr>
+<tr><td></td><td><code>= 2</code></td><td>Written to the OS at each commit, flushed about once a second.</td><td>About a second of commits, if the machine goes down: the log already reached the page cache.</td></tr>
+<tr><td></td><td><code>= 0</code></td><td>Written and flushed about once a second.</td><td>About a second of commits, in any crash, the server's own included.</td></tr>
+<tr><td>Redis AOF</td><td><code>appendfsync everysec</code></td><td><code>fsync</code> once a second, in a background thread.</td><td>About one second of writes.</td></tr>
+<tr><td></td><td><code>always</code></td><td>Before replying; a batch of clients' commands shares one <code>fsync</code>.</td><td>Nothing acknowledged; &ldquo;very very slow&rdquo;, in the documentation's words.</td></tr>
+<tr><td></td><td><code>no</code></td><td>Whenever the kernel writes back.</td><td>Whatever write-back had not reached; the documentation says Linux normally flushes every 30 seconds.</td></tr>
+</tbody></table></div>
+<p>The pattern under all of them is the same, and it is what makes a write-ahead log the standard design. Append the change to a sequential, preallocated log, flush that log at the commit point, and apply the change to the real data files later, in the background, with no <code>fsync</code> on the commit path. After a crash, replay the log from the last checkpoint. The data files can then be written lazily through the page cache, and only one sequential file pays for durability on every commit.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;An <code>fsync</code> on your disk takes half a millisecond. How can the database commit 50,000 transactions a second, and what does <code>synchronous_commit = off</code> really risk?&rdquo; Group commit: many transactions append to the WAL and share one flush, and each client waits only for the flush that covers its record. 50,000 commits a second then needs only a few thousand flushes. <code>synchronous_commit = off</code> stops waiting for the flush. A crash of the database or the machine can then lose the last few hundred milliseconds of commits that clients were told succeeded, up to three times <code>wal_writer_delay</code>, but the database restarts consistent, as though those transactions had aborted. A strong answer contrasts that with turning <code>fsync</code> off, which PostgreSQL warns can cause unrecoverable corruption.</p></div></section>
+
+<section id="s8"><div class="steptag"><b>08</b> Build</div><h2>Eight experiments, one power switch</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Docker · Debian 13 · GCC 14.2 · e2fsprogs · dmsetup · util-linux</span></div><div class="wbody">
+<div class="wname">Buffer a write, cut the power, break a sector, and time every kind of flush</div><p class="wprompt"><code>dur.c</code> holds the experiments:</p>
+<ul>
+<li>a process crash with data in stdio versus the page cache;</li>
+<li>the file operations whose survival is tested, and the power cut itself;</li>
+<li>a write-back error under two open descriptors;</li>
+<li>timings for every way to write 4&nbsp;KiB;</li>
+<li>group commit;</li>
+<li>dirty-page throttling;</li>
+<li>cold and warm reads.</li>
+</ul>
+<p><code>l16-lab.sh</code> runs each one in a fresh container. The power cuts and the bad sector need <code>--privileged</code>: they build a throwaway 64&nbsp;MiB ext4 filesystem on a loop device inside the container, and a device-mapper device for the bad sector, and remove them before exiting. Timings use a named Docker volume, ext4 on the VM's own disk, which the script deletes at the end. No sysctl is changed.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running, predict:</p>
+<ul>
+<li>which of <code>fprintf</code> and <code>write</code> survives <code>SIGKILL</code>;</li>
+<li>for each power cut, A to G, whether the file is missing, empty, old or new;</li>
+<li>what the second <code>fsync</code> returns after a failed write-back, and what the disk holds;</li>
+<li>how much more a durable append costs than a durable overwrite;</li>
+<li>how many records per second one flush per record allows;</li>
+<li>the peak dirty memory in a 512&nbsp;MiB container.</li>
+</ul></div><div class="ws"><span class="wsk">2 · Run</span><p>Put the three files in one folder and run <code>sh l16-lab.sh</code>. It takes about 40 seconds once the image is built.</p></div><div class="ws"><span class="wsk">3 · Read the evidence</span><p>For each result, name the layer that held the data at the moment it mattered: the program's buffer, a dirty page, the journal's running transaction, the device, or the medium.</p></div></div>
+<p class="codetag">dockerfile · Dockerfile.l16</p>
+<pre class="code"><code>FROM debian:13
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends gcc libc6-dev e2fsprogs dmsetup util-linux procps &amp;&amp; rm -rf /var/lib/apt/lists/*
+WORKDIR /work</code></pre>
+<p class="codetag">c · dur.c</p>
+<pre class="code"><code>/* dur.c: where a write lives, what it costs to make it durable, and what a crash keeps.
+   ./dur layers FILE            stdio buffer vs write(), then SIGKILL: what survives a process crash
+   ./dur put FILE TEXT none|fsync          create FILE holding TEXT, with or without fsync
+   ./dur replace DIR NAME TEXT bare|file|full   write NAME.tmp, rename it over NAME:
+                                bare = no fsync, file = fsync(tmp), full = fsync(tmp) + fsync(DIR)
+   ./dur crash MNT              shut the filesystem down without flushing anything: a power cut
+   ./dur show FILE              print size and contents after remount
+   ./dur fsyncerr FILE BREAK HEAL   overwrite a block, let BREAK fail the disk under it, fsync twice
+   ./dur lat DIR                latency of write, fsync, fdatasync, O_DSYNC and O_DIRECT, 4 KiB each
+   ./dur group DIR              durable 128-byte records per second, one fdatasync per k records
+   ./dur dirty DIR MIB          buffered write of MIB MiB, sampling this cgroup's dirty pages
+   ./dur cache DIR              cold vs warm reads, and what O_DIRECT leaves in the page cache */
+#define _GNU_SOURCE
+#include &lt;errno.h&gt;
+#include &lt;fcntl.h&gt;
+#include &lt;linux/types.h&gt;
+#include &lt;signal.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/ioctl.h&gt;
+#include &lt;sys/mman.h&gt;
+#include &lt;sys/stat.h&gt;
+#include &lt;sys/wait.h&gt;
+#include &lt;time.h&gt;
+#include &lt;unistd.h&gt;
+
+#define EXT4_IOC_SHUTDOWN _IOR('X', 125, __u32)   /* the same number as XFS_IOC_GOINGDOWN */
+#define EXT4_GOING_FLAGS_NOLOGFLUSH 0x2           /* abort the journal, flush nothing */
+
+static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &amp;t); return t.tv_sec + t.tv_nsec / 1e9; }
+static void die(const char *what) { perror(what); exit(1); }
+static int cmp(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x &gt; y) - (x &lt; y); }
+static void report(const char *label, double *us, int n) {
+    qsort(us, n, sizeof *us, cmp);
+    printf("  %-38s median %9.1f us   p99 %9.1f us   (n=%d)\n", label, us[n / 2], us[n * 99 / 100], n);
+}
+static long fsize(const char *path) { struct stat st; return stat(path, &amp;st) ? -1 : (long)st.st_size; }
+
+/* ---- 1 · a process crash: the stdio buffer dies with the process, the page cache does not ---- */
+static void layers(const char *file) {
+    for (int mode = 0; mode &lt; 2; mode++) {
+        unlink(file);
+        pid_t pid = fork();
+        if (pid == 0) {
+            if (mode == 0) { FILE *f = fopen(file, "w"); fprintf(f, "order 1001 accepted\n"); }   /* sits in stdio's buffer */
+            else { int fd = open(file, O_WRONLY | O_CREAT, 0644); if (write(fd, "order 1001 accepted\n", 20) != 20) _exit(1); }
+            raise(SIGKILL);                                                  /* crash before exit() can flush */
+        }
+        waitpid(pid, NULL, 0);
+        printf("  %-34s then SIGKILL: the file holds %ld bytes\n",
+               mode ? "write(fd, 20 bytes)" : "fprintf(f, 20 bytes), no fflush", fsize(file));
+    }
+}
+
+/* ---- 2 · power cuts ---- */
+static void put(const char *file, const char *text, const char *mode) {
+    int fd = open(file, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd &lt; 0) die("open");
+    if (write(fd, text, strlen(text)) != (ssize_t)strlen(text)) die("write");
+    if (!strcmp(mode, "fsync") &amp;&amp; fsync(fd)) die("fsync");
+    close(fd);
+}
+static void replace(const char *dir, const char *name, const char *text, const char *mode) {
+    char tmp[512], dst[512];
+    snprintf(tmp, sizeof tmp, "%s/%s.tmp", dir, name); snprintf(dst, sizeof dst, "%s/%s", dir, name);
+    put(tmp, text, strcmp(mode, "bare") ? "fsync" : "none");
+    if (rename(tmp, dst)) die("rename");
+    if (!strcmp(mode, "full")) {
+        int d = open(dir, O_RDONLY | O_DIRECTORY);
+        if (d &lt; 0 || fsync(d)) die("fsync(dir)");
+        close(d);
+    }
+}
+static void crash(const char *mnt) {
+    int fd = open(mnt, O_RDONLY);
+    __u32 flags = EXT4_GOING_FLAGS_NOLOGFLUSH;
+    if (fd &lt; 0 || ioctl(fd, EXT4_IOC_SHUTDOWN, &amp;flags)) die("EXT4_IOC_SHUTDOWN");
+}
+static void show(const char *file) {
+    char buf[64] = ""; int fd = open(file, O_RDONLY);
+    if (fd &lt; 0) { printf("%s: missing\n", strrchr(file, '/') + 1); return; }
+    ssize_t n = read(fd, buf, sizeof buf - 1); close(fd);
+    if (n &gt; 0 &amp;&amp; buf[n - 1] == '\n') buf[n - 1] = 0;
+    printf("%s: %ld bytes \"%s\"\n", strrchr(file, '/') + 1, fsize(file), buf);
+}
+
+/* ---- 3 · a write-back error: fsync reports it once ---- */
+static void fsyncerr(const char *file, const char *brk, const char *heal) {
+    int a = open(file, O_RDWR), b = open(file, O_RDONLY);
+    char blk[4096], got[8] = "";
+    memset(blk, '2', sizeof blk);
+    if (pwrite(a, blk, sizeof blk, 0) != sizeof blk) die("pwrite");
+    printf("  pwrite(a, \"2222...\", 4096) at offset 0: ok, the page is dirty; the disk still holds \"1111...\"\n");
+    if (system(brk)) {}
+    int r = fsync(a);  printf("  fsync(a), first call:                 %2d %s\n", r, r ? strerror(errno) : "");
+    r = fsync(a);      printf("  fsync(a), second call:                %2d %s\n", r, r ? strerror(errno) : "");
+    r = fsync(b);      printf("  fsync(b), opened before the error:    %2d %s\n", r, r ? strerror(errno) : "");
+    int c = open(file, O_RDONLY);
+    r = fsync(c);      printf("  fsync(c), opened after it was seen:   %2d %s\n", r, r ? strerror(errno) : "");
+    if (pread(a, got, 4, 0) != 4) die("pread");
+    printf("  read through the page cache:          \"%.4s...\"\n", got);
+    if (system(heal)) {}
+    posix_fadvise(a, 0, 0, POSIX_FADV_DONTNEED);                       /* the page is clean now: it can be dropped */
+    memset(got, 0, sizeof got);
+    if (pread(a, got, 4, 0) != 4) die("pread");
+    printf("  disk healed, cached page dropped, read: \"%.4s...\"  the second write is gone\n", got);
+}
+
+/* ---- 4 · latency of each way to write 4 KiB ---- */
+enum { BLK = 4096, PRE = 2048 };              /* 2,048 blocks = 8 MiB */
+static void *aligned(void) { void *p; if (posix_memalign(&amp;p, BLK, BLK)) die("posix_memalign"); memset(p, 'w', BLK); return p; }
+static void prealloc(const char *path) {       /* real zeros, then fsync: the blocks exist and are written */
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644); void *z = aligned(); memset(z, 0, BLK);
+    for (int i = 0; i &lt; PRE; i++) if (write(fd, z, BLK) != BLK) die("write");
+    if (fsync(fd)) die("fsync");
+    close(fd); free(z);
+}
+static void run(const char *label, const char *path, int flags, int append, int sync, int n) {
+    int fd = open(path, O_WRONLY | O_CREAT | flags | (append ? O_TRUNC : 0), 0644);
+    if (fd &lt; 0) die(label);
+    void *buf = aligned(); double *us = malloc(n * sizeof *us);
+    for (int i = 0; i &lt; n; i++) {
+        off_t off = append ? (off_t)i * BLK : (off_t)(i % PRE) * BLK;
+        double t = now();
+        if (pwrite(fd, buf, BLK, off) != BLK) die("pwrite");
+        if (sync == 1 &amp;&amp; fsync(fd)) die("fsync");
+        if (sync == 2 &amp;&amp; fdatasync(fd)) die("fdatasync");
+        us[i] = (now() - t) * 1e6;
+    }
+    report(label, us, n); close(fd); free(buf); free(us);
+}
+static void lat(const char *dir) {
+    char app[512], pre[512];
+    snprintf(app, sizeof app, "%s/append.dat", dir); snprintf(pre, sizeof pre, "%s/prealloc.dat", dir);
+    prealloc(pre);
+    run("append, write() only", app, 0, 1, 0, 4000);
+    run("append, write() + fsync()", app, 0, 1, 1, 1000);
+    run("append, write() + fdatasync()", app, 0, 1, 2, 1000);
+    run("overwrite, write() + fsync()", pre, 0, 0, 1, 1000);
+    run("overwrite, write() + fdatasync()", pre, 0, 0, 2, 1000);
+    run("overwrite, O_DSYNC", pre, O_DSYNC, 0, 0, 1000);
+    run("overwrite, O_DIRECT, no sync", pre, O_DIRECT, 0, 0, 1000);
+    run("overwrite, O_DIRECT | O_DSYNC", pre, O_DIRECT | O_DSYNC, 0, 0, 1000);
+}
+
+/* ---- 5 · group commit ---- */
+static void group(const char *dir) {
+    char wal[512]; snprintf(wal, sizeof wal, "%s/wal.dat", dir);
+    prealloc(wal);
+    char rec[128]; memset(rec, 'r', sizeof rec);
+    int ks[] = {1, 4, 16, 64, 256};
+    for (int j = 0; j &lt; 5; j++) {
+        int k = ks[j], fd = open(wal, O_WRONLY), n = 8192, syncs = 0;
+        double t = now();
+        for (int i = 0; i &lt; n; i++) {
+            if (pwrite(fd, rec, sizeof rec, (off_t)i * sizeof rec) != sizeof rec) die("pwrite");
+            if ((i + 1) % k == 0) { if (fdatasync(fd)) die("fdatasync"); syncs++; }
+        }
+        double s = now() - t;
+        printf("  %3d records per fdatasync: %8.0f durable records/s, %6.0f fdatasync/s, %7.1f us per record\n",
+               k, n / s, syncs / s, s / n * 1e6);
+        close(fd);
+    }
+}
+
+/* ---- 6 · dirty pages and throttling, inside a memory-limited container ---- */
+static long memstat(const char *key) {
+    FILE *f = fopen("/sys/fs/cgroup/memory.stat", "r"); char k[64]; long v, out = -1;
+    while (f &amp;&amp; fscanf(f, "%63s %ld", k, &amp;v) == 2) if (!strcmp(k, key)) out = v;
+    if (f) fclose(f);
+    return out;
+}
+static void dirty(const char *dir, int mib) {
+    char path[512], lim[64] = "?"; snprintf(path, sizeof path, "%s/big.dat", dir);
+    FILE *m = fopen("/sys/fs/cgroup/memory.max", "r"); if (m &amp;&amp; fscanf(m, "%63s", lim) != 1) {} if (m) fclose(m);
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    char *buf = malloc(1 &lt;&lt; 20); memset(buf, 'd', 1 &lt;&lt; 20);
+    long peak = 0; double t0 = now(), seg = t0;
+    printf("  memory.max = %s\n", lim);
+    for (int i = 1; i &lt;= mib; i++) {
+        if (write(fd, buf, 1 &lt;&lt; 20) != 1 &lt;&lt; 20) die("write");
+        long d = memstat("file_dirty"); if (d &gt; peak) peak = d;
+        if (i % 256 == 0) {
+            double t = now();
+            printf("    MiB %4d-%4d written at %5.0f MiB/s; file_dirty now %4ld MiB\n", i - 255, i, 256 / (t - seg), d &gt;&gt; 20);
+            seg = t;
+        }
+    }
+    double t = now(); if (fsync(fd)) die("fsync");
+    printf("    all %d MiB of write() calls: %.2f s; peak file_dirty %ld MiB; the final fsync: %.0f ms\n",
+           mib, t - t0, peak &gt;&gt; 20, (now() - t) * 1e3);
+    close(fd); unlink(path);
+}
+
+/* ---- 7 · the page cache on the read side, and O_DIRECT ---- */
+static long cached(int fd, size_t len) {
+    void *p = mmap(NULL, len, PROT_READ, MAP_SHARED, fd, 0); size_t pages = len / 4096; long n = 0;
+    unsigned char *v = malloc(pages); mincore(p, len, v);
+    for (size_t i = 0; i &lt; pages; i++) n += v[i] &amp; 1;
+    munmap(p, len); free(v); return n;
+}
+static double randread(int fd, int n, unsigned seed) {          /* median of n random 4 KiB reads, in us */
+    double *us = malloc(n * sizeof *us), med; char *buf = malloc(BLK);
+    srand(seed);
+    for (int i = 0; i &lt; n; i++) {
+        off_t off = (off_t)(rand() % 65536) * BLK; double t = now();
+        if (pread(fd, buf, BLK, off) != BLK) die("pread");
+        us[i] = (now() - t) * 1e6;
+    }
+    qsort(us, n, sizeof *us, cmp); med = us[n / 2]; free(us); free(buf); return med;
+}
+static void cache(const char *dir) {
+    char path[512]; snprintf(path, sizeof path, "%s/cache.dat", dir);
+    size_t len = 256u &lt;&lt; 20;
+    int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644); char *buf = malloc(1 &lt;&lt; 20); memset(buf, 'c', 1 &lt;&lt; 20);
+    for (int i = 0; i &lt; 256; i++) if (write(fd, buf, 1 &lt;&lt; 20) != 1 &lt;&lt; 20) die("write");
+    printf("  after a buffered write of 256 MiB: %6ld of 65536 pages in the page cache\n", cached(fd, len));
+    if (fsync(fd)) die("fsync");
+    posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
+    printf("  after fsync + POSIX_FADV_DONTNEED: %6ld pages\n", cached(fd, len));
+    posix_fadvise(fd, 0, 0, POSIX_FADV_RANDOM);                     /* no readahead: one page per miss */
+    double cold = randread(fd, 2000, 7);
+    printf("  2,000 random 4 KiB reads, cold:    median %6.1f us; now %ld pages cached\n", cold, cached(fd, len));
+    double warm = randread(fd, 2000, 7);
+    printf("  the same 2,000 reads again, warm:  median %6.1f us\n", warm);
+    close(fd); unlink(path);
+    int d = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_DIRECT, 0644); void *a = aligned();
+    for (int i = 0; i &lt; 16384; i++) if (write(d, a, BLK) != BLK) die("write O_DIRECT");
+    close(d); d = open(path, O_RDONLY);
+    printf("  after writing 64 MiB with O_DIRECT: %ld of 16384 pages in the page cache\n", cached(d, 64u &lt;&lt; 20));
+    close(d); unlink(path);
+}
+
+int main(int argc, char **argv) {
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    const char *cmd = argc &gt; 1 ? argv[1] : "";
+    if (!strcmp(cmd, "layers") &amp;&amp; argc &gt; 2) layers(argv[2]);
+    else if (!strcmp(cmd, "put") &amp;&amp; argc &gt; 4) put(argv[2], argv[3], argv[4]);
+    else if (!strcmp(cmd, "replace") &amp;&amp; argc &gt; 5) replace(argv[2], argv[3], argv[4], argv[5]);
+    else if (!strcmp(cmd, "crash") &amp;&amp; argc &gt; 2) crash(argv[2]);
+    else if (!strcmp(cmd, "show") &amp;&amp; argc &gt; 2) show(argv[2]);
+    else if (!strcmp(cmd, "fsyncerr") &amp;&amp; argc &gt; 4) fsyncerr(argv[2], argv[3], argv[4]);
+    else if (!strcmp(cmd, "lat") &amp;&amp; argc &gt; 2) lat(argv[2]);
+    else if (!strcmp(cmd, "group") &amp;&amp; argc &gt; 2) group(argv[2]);
+    else if (!strcmp(cmd, "dirty") &amp;&amp; argc &gt; 3) dirty(argv[2], atoi(argv[3]));
+    else if (!strcmp(cmd, "cache") &amp;&amp; argc &gt; 2) cache(argv[2]);
+    else { fprintf(stderr, "usage: see the comment at the top of dur.c\n"); return 1; }
+    return 0;
+}</code></pre>
+<p class="codetag">sh · l16-lab.sh</p>
+<pre class="code"><code>#!/bin/sh
+# l16-lab.sh: build dur.c, then run each experiment in a fresh container.
+# Experiments 3 and 4 need --privileged: they build a 64 MiB ext4 filesystem on a
+# loop device (and, for 4, a device-mapper device) inside the container, cut its
+# power with EXT4_IOC_SHUTDOWN, and detach everything before they exit. Timings run
+# on a named volume, ext4 on the Docker VM's disk, which the script removes at the end.
+set -u
+docker build -q -t osn-l16 -f Dockerfile.l16 . &gt;/dev/null
+docker volume create osn-l16-vol &gt;/dev/null
+run() { docker run --rm -v "$PWD":/work -w /work "$@"; }
+run osn-l16 sh -c 'uname -r; gcc --version | head -1; ldd --version | head -1
+                   dpkg-query -W -f "\${Package} \${Version}\n" e2fsprogs dmsetup util-linux
+                   gcc -O2 -Wall -Wextra dur.c -o dur'
+
+echo "## 1 · a process crash: which buffer dies with the process"
+run --tmpfs /data osn-l16 ./dur layers /data/orders.log
+
+echo "## 2 · the write-back knobs on this VM, and the test filesystem's mount options"
+run --privileged osn-l16 sh -c 'for k in dirty_background_ratio dirty_ratio dirty_expire_centisecs dirty_writeback_centisecs; do
+    echo "  vm.$k = $(cat /proc/sys/vm/$k)"; done
+  truncate -s 64M /tmp/img; L=$(losetup --find --show /tmp/img); mkfs.ext4 -q -b 4096 $L; mkdir -p /mnt/t; mount $L /mnt/t
+  echo "  the VM disk vda: rotational $(cat /sys/block/vda/queue/rotational), write cache \"$(cat /sys/block/vda/queue/write_cache)\""
+  echo "  ext4 on $L: $(tr "\n" " " &lt; /proc/fs/ext4/$(basename $L)/options | grep -o "commit=[0-9]*\|data=[a-z]*\|auto_da_alloc\|barrier" | tr "\n" " ")"
+  umount /mnt/t; losetup -d $L'
+
+echo "## 3 · power cuts: write, maybe fsync, cut the power, remount, look"
+run --privileged osn-l16 sh -c '
+  fresh() { truncate -s 64M /tmp/img; L=$(losetup --find --show /tmp/img); mkfs.ext4 -q -b 4096 $L
+            mkdir -p /mnt/t; mount -o "${1:-defaults}" $L /mnt/t; }
+  cut()   { ./dur crash /mnt/t; umount /mnt/t; mount $L /mnt/t; printf "    after the cut and remount, "; ./dur show /mnt/t/$1
+            printf "    names in the directory: %s\n" "$(ls /mnt/t | grep -v lost | tr "\n" " ")"
+            umount /mnt/t; losetup -d $L; }
+  echo "  A  new file, write() only, power cut at once";            fresh; ./dur put /mnt/t/order "order 1001" none; cut order
+  echo "  B  new file, write() only, power cut 6 s later";          fresh; ./dur put /mnt/t/order "order 1001" none; sleep 6; cut order
+  echo "  C  new file, write() + fsync(), power cut at once";       fresh; ./dur put /mnt/t/order "order 1001" fsync; cut order
+  for opt in defaults noauto_da_alloc; do
+  echo "  D  replace by rename, no fsync at all, cut at once ($opt)"
+     fresh $opt; ./dur put /mnt/t/config "v1 old" fsync; sync; ./dur replace /mnt/t config "v2 new" bare; cut config
+  echo "  E  replace by rename, no fsync at all, cut 6 s later ($opt)"
+     fresh $opt; ./dur put /mnt/t/config "v1 old" fsync; sync; ./dur replace /mnt/t config "v2 new" bare; sleep 6; cut config
+  done
+  echo "  F  fsync(tmp), rename, no fsync(dir), cut at once"
+     fresh; ./dur put /mnt/t/config "v1 old" fsync; sync; ./dur replace /mnt/t config "v2 new" file; cut config
+  echo "  G  fsync(tmp), rename, fsync(dir), cut at once"
+     fresh; ./dur put /mnt/t/config "v1 old" fsync; sync; ./dur replace /mnt/t config "v2 new" full; cut config'
+
+echo "## 4 · a write-back error: what fsync reports, and when"
+run --privileged -e DM_DISABLE_UDEV=1 osn-l16 sh -c '
+  truncate -s 64M /tmp/img; L=$(losetup --find --show /tmp/img); N=$(blockdev --getsz $L)
+  dmsetup create disk --table "0 $N linear $L 0"; mkfs.ext4 -q -b 4096 /dev/mapper/disk; mkdir -p /mnt/t; mount /dev/mapper/disk /mnt/t
+  head -c 4096 /dev/zero | tr "\0" "1" &gt; /mnt/t/data; sync
+  B=$(( $(filefrag -v /mnt/t/data | awk "NR==4 {sub(/\.\..*/, \"\", \$4); print \$4}") * 8 ))
+  echo "  /mnt/t/data: one 4 KiB block, sectors $B to $((B + 7)) of the device"
+  cat &gt; /tmp/break &lt;&lt;EOF
+dmsetup suspend --nolockfs --noflush disk
+dmsetup load disk --table "0 $B linear $L 0
+$B 8 error
+$((B + 8)) $((N - B - 8)) linear $L $((B + 8))"
+dmsetup resume disk
+echo "  the disk now fails exactly those 8 sectors: dmsetup table shows \$(dmsetup table disk | sed -n 2p)"
+EOF
+  printf "dmsetup suspend --nolockfs --noflush disk\ndmsetup load disk --table \"0 %s linear %s 0\"\ndmsetup resume disk\n" $N $L &gt; /tmp/heal
+  ./dur fsyncerr /mnt/t/data "sh /tmp/break" "sh /tmp/heal"
+  dmesg | grep -E "I/O error|Buffer I/O" | tail -2 | sed "s/^\[[ 0-9.]*\]/  kernel:/"
+  umount /mnt/t; dmsetup remove disk; losetup -d $L'
+
+echo "## 5 · what each way of writing 4 KiB costs, on the VM's ext4 disk"
+run -v osn-l16-vol:/vol osn-l16 sh -c 'df -T /vol | awk "NR==2 {print \"  /vol: \" \$2 \" on \" \$1}"; ./dur lat /vol'
+
+echo "## 6 · group commit: one fdatasync per k records"
+run -v osn-l16-vol:/vol osn-l16 ./dur group /vol
+
+echo "## 7 · 1 GiB of buffered writes: dirty pages, throttling and the final fsync"
+run -v osn-l16-vol:/vol osn-l16 ./dur dirty /vol 1024
+run --memory=512m -v osn-l16-vol:/vol osn-l16 ./dur dirty /vol 1024
+
+echo "## 8 · reads from the page cache, and O_DIRECT around it"
+run -v osn-l16-vol:/vol osn-l16 ./dur cache /vol
+
+docker volume rm osn-l16-vol &gt;/dev/null</code></pre>
+<p class="codetag">output from the verification run</p>
+<pre class="code"><code>6.10.14-linuxkit
+gcc (Debian 14.2.0-19) 14.2.0
+ldd (Debian GLIBC 2.41-12+deb13u5) 2.41
+dmsetup 2:1.02.205-2
+e2fsprogs 1.47.2-3+b12
+util-linux 2.41.5-0+deb13u1
+## 1 · a process crash: which buffer dies with the process
+  fprintf(f, 20 bytes), no fflush    then SIGKILL: the file holds 0 bytes
+  write(fd, 20 bytes)                then SIGKILL: the file holds 20 bytes
+## 2 · the write-back knobs on this VM, and the test filesystem's mount options
+  vm.dirty_background_ratio = 10
+  vm.dirty_ratio = 20
+  vm.dirty_expire_centisecs = 3000
+  vm.dirty_writeback_centisecs = 1500
+  the VM disk vda: rotational 1, write cache "write back"
+  ext4 on /dev/loop0: barrier auto_da_alloc commit=5 data=ordered 
+## 3 · power cuts: write, maybe fsync, cut the power, remount, look
+  A  new file, write() only, power cut at once
+    after the cut and remount, order: missing
+    names in the directory: 
+  B  new file, write() only, power cut 6 s later
+    after the cut and remount, order: 0 bytes ""
+    names in the directory: order 
+  C  new file, write() + fsync(), power cut at once
+    after the cut and remount, order: 10 bytes "order 1001"
+    names in the directory: order 
+  D  replace by rename, no fsync at all, cut at once (defaults)
+    after the cut and remount, config: 6 bytes "v1 old"
+    names in the directory: config 
+  E  replace by rename, no fsync at all, cut 6 s later (defaults)
+    after the cut and remount, config: 6 bytes "v2 new"
+    names in the directory: config 
+  D  replace by rename, no fsync at all, cut at once (noauto_da_alloc)
+    after the cut and remount, config: 6 bytes "v1 old"
+    names in the directory: config 
+  E  replace by rename, no fsync at all, cut 6 s later (noauto_da_alloc)
+    after the cut and remount, config: 0 bytes ""
+    names in the directory: config 
+  F  fsync(tmp), rename, no fsync(dir), cut at once
+    after the cut and remount, config: 6 bytes "v1 old"
+    names in the directory: config config.tmp 
+  G  fsync(tmp), rename, fsync(dir), cut at once
+    after the cut and remount, config: 6 bytes "v2 new"
+    names in the directory: config 
+## 4 · a write-back error: what fsync reports, and when
+  /mnt/t/data: one 4 KiB block, sectors 16776 to 16783 of the device
+  pwrite(a, "2222...", 4096) at offset 0: ok, the page is dirty; the disk still holds "1111..."
+  the disk now fails exactly those 8 sectors: dmsetup table shows 16776 8 error 
+  fsync(a), first call:                 -1 Input/output error
+  fsync(a), second call:                 0 
+  fsync(b), opened before the error:    -1 Input/output error
+  fsync(c), opened after it was seen:    0 
+  read through the page cache:          "2222..."
+  disk healed, cached page dropped, read: "1111..."  the second write is gone
+  kernel: EXT4-fs warning (device dm-0): ext4_end_bio:342: I/O error 10 writing to inode 13 starting block 2097)
+  kernel: Buffer I/O error on device dm-0, logical block 2097
+## 5 · what each way of writing 4 KiB costs, on the VM's ext4 disk
+  /vol: ext4 on /dev/vda1
+  append, write() only                   median       1.2 us   p99      29.4 us   (n=4000)
+  append, write() + fsync()              median     611.8 us   p99    8291.3 us   (n=1000)
+  append, write() + fdatasync()          median     443.0 us   p99    1331.8 us   (n=1000)
+  overwrite, write() + fsync()           median      84.8 us   p99     687.2 us   (n=1000)
+  overwrite, write() + fdatasync()       median      72.3 us   p99     119.3 us   (n=1000)
+  overwrite, O_DSYNC                     median      72.5 us   p99     113.2 us   (n=1000)
+  overwrite, O_DIRECT, no sync           median      27.9 us   p99      68.9 us   (n=1000)
+  overwrite, O_DIRECT | O_DSYNC          median      67.6 us   p99     122.8 us   (n=1000)
+## 6 · group commit: one fdatasync per k records
+    1 records per fdatasync:     7907 durable records/s,   7907 fdatasync/s,   126.5 us per record
+    4 records per fdatasync:    54670 durable records/s,  13667 fdatasync/s,    18.3 us per record
+   16 records per fdatasync:   180874 durable records/s,  11305 fdatasync/s,     5.5 us per record
+   64 records per fdatasync:   666904 durable records/s,  10420 fdatasync/s,     1.5 us per record
+  256 records per fdatasync:  1408498 durable records/s,   5502 fdatasync/s,     0.7 us per record
+## 7 · 1 GiB of buffered writes: dirty pages, throttling and the final fsync
+  memory.max = max
+    MiB    1- 256 written at   684 MiB/s; file_dirty now  256 MiB
+    MiB  257- 512 written at   892 MiB/s; file_dirty now  512 MiB
+    MiB  513- 768 written at   128 MiB/s; file_dirty now  508 MiB
+    MiB  769-1024 written at    72 MiB/s; file_dirty now  488 MiB
+    all 1024 MiB of write() calls: 6.20 s; peak file_dirty 536 MiB; the final fsync: 607 ms
+  memory.max = 536870912
+    MiB    1- 256 written at   865 MiB/s; file_dirty now   47 MiB
+    MiB  257- 512 written at  1066 MiB/s; file_dirty now   72 MiB
+    MiB  513- 768 written at   966 MiB/s; file_dirty now   17 MiB
+    MiB  769-1024 written at   946 MiB/s; file_dirty now   70 MiB
+    all 1024 MiB of write() calls: 1.07 s; peak file_dirty 77 MiB; the final fsync: 180 ms
+## 8 · reads from the page cache, and O_DIRECT around it
+  after a buffered write of 256 MiB:  65536 of 65536 pages in the page cache
+  after fsync + POSIX_FADV_DONTNEED:      0 pages
+  2,000 random 4 KiB reads, cold:    median   30.6 us; now 1969 pages cached
+  the same 2,000 reads again, warm:  median    0.7 us
+  after writing 64 MiB with O_DIRECT: 0 of 16384 pages in the page cache</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li>Data in stdio's buffer dies with the process; data passed to <code>write()</code> does not.</li>
+<li>Without <code>fsync</code>, a new file is missing or empty after a cut; with it, intact.</li>
+<li>A bare rename gives the old version when cut at once. Cut later, it gives the new version under ext4's default and an empty file under <code>noauto_da_alloc</code>. Without <code>fsync(dir)</code> the rename is lost; with it, the new version is in place.</li>
+<li>The first <code>fsync</code> after a write-back error returns <code>EIO</code> and the second 0; a descriptor open before the error also gets <code>EIO</code>; the disk keeps the old data.</li>
+<li>Durable appends cost several times more than durable overwrites; <code>O_DSYNC</code> matches <code>fdatasync</code>; <code>O_DIRECT</code> without a sync is fast and not durable.</li>
+<li>Records per second grow almost in proportion to records per <code>fdatasync</code>.</li>
+<li>Dirty memory levels off far lower in a memory-limited container, and the final <code>fsync</code> takes longer when more is dirty.</li>
+<li>A buffered write leaves the file cached, <code>POSIX_FADV_DONTNEED</code> drops it once clean, and an <code>O_DIRECT</code> write leaves nothing cached.</li>
+</ul>
+<p>Six details need the lab's context:</p>
+<ul>
+<li><strong>The power cut</strong> is <code>EXT4_IOC_SHUTDOWN</code> with <code>EXT4_GOING_FLAGS_NOLOGFLUSH</code>: ext4 aborts its journal and refuses further writes, so the running transaction and every dirty page are lost, as in a power failure. Transactions committed before the cut had been written to the loop device with the journal's cache flushes, so they count as on disk. What it does not simulate is a drive that acknowledges a flush it has not performed; no filesystem can protect against that.</li>
+<li><strong>Timing-dependent cases.</strong> Cases B and E rely on the journal's 5-second commit having happened and on write-back, every 15 seconds on this VM with a 30-second expiry, not yet having reached the data. A cut 6 seconds after the writes satisfies both.</li>
+<li><strong>The bad sector</strong> is a device-mapper table that maps 8 sectors to the built-in <code>error</code> target and the rest linearly to the loop device. The table is swapped with <code>--nolockfs --noflush</code> so that the suspend itself does not write the dirty page early.</li>
+<li><strong>The disk.</strong> The timings are for ext4 on a virtual disk that is a file on the Mac. So is the cold read in experiment 8: 30.6&nbsp;&micro;s, where L02's uncached flash read on the same kind of disk was 135&nbsp;&micro;s. Read the ratios; measure absolute numbers on your own hardware.</li>
+<li><strong>Variable results.</strong> Throughput in experiment 7 varied between runs. Two reruns took 1.12 and 1.87&nbsp;s without a limit, with final <code>fsync</code>s of 242 and 622&nbsp;ms, and 1.15 and 1.53&nbsp;s with the limit, with 161 and 225&nbsp;ms. The dirty peaks did not vary: 536 and 538&nbsp;MiB without a limit, 76 and 77&nbsp;MiB with it.</li>
+<li><strong>The write-back interval</strong> of 1,500 centiseconds is Docker Desktop's VM setting. The kernel default is 500.</li>
+</ul>
+<p><strong>Local verification:</strong> the script above was run unchanged on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64, 4&nbsp;KiB pages) on 6 December 2026, and the listing is that run's output. Only the 6.10 kernel was measured. For 6.18.66 and 7.3.7, the behaviour was checked against the documentation and source listed below:</p>
+<ul>
+<li>the write-back defaults and the free-run line;</li>
+<li>the shutdown flags;</li>
+<li>ext4's data modes, commit interval and <code>auto_da_alloc</code>;</li>
+<li>write-back error reporting.</li>
+</ul></div></div>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;A write goes through layers. write() copies it into the page cache and marks the page dirty, so it survives my process crashing but not the kernel or the power. In my lab, data left in stdio's buffer was gone after SIGKILL, and data passed to write() wasn't. The kernel writes dirty pages back when they are 30 seconds old, when dirty memory passes 10% of available memory, or when I call fsync. Above a line halfway to dirty_ratio it throttles writers to disk speed, and in a container those limits follow the container's memory: 77 MiB of dirty pages at most in a 512 MiB container.</p>
+<p>fsync writes the file's data and metadata and flushes the drive's cache; fdatasync skips metadata a read doesn't need. Appends cost far more than overwrites, because the size and block map change and the journal must commit: 612 against 72 microseconds in my lab. That's why logs are preallocated.</p>
+<p>Names are metadata too. In my power-cut lab, a new file without fsync was missing or empty, and a rename after fsyncing only the file was lost. The recipe is: write a temp file, fsync it, rename, fsync the directory.</p>
+<p>If fsync fails, the data is gone. Linux reports the error once per open file and marks the pages clean, so the retry returns 0. I'd crash and recover from the log, as PostgreSQL does. To make durability affordable, I'd batch: one fdatasync per 256 records gave 1.4 million durable records a second against 7,900 for one per record.&rdquo;</p>
+<p class="plain">Follow-ups: stdio buffers vs the page cache, close and exit not flushing, the four write-back triggers and the free-run line, dirty limits per cgroup, the batch job that slows its neighbours, fsync vs fdatasync vs O_DSYNC vs sync_file_range, the drive's volatile cache and FUA, preallocation and <code>wal_init_zero</code>, fallocate's unwritten extents, the journal and <code>data=ordered</code>, delayed allocation and zero-length files, <code>auto_da_alloc</code>, the rename recipe and <code>fsync(dir)</code>, errseq and the second fsync, <code>data_sync_retry</code>, O_DIRECT and its alignment, double buffering, group commit, <code>synchronous_commit</code>, <code>innodb_flush_log_at_trx_commit</code> and <code>appendfsync</code>.</p></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b><p>Run <code>l16-lab.sh</code>. Then, on a Linux host you use:</p>
+<ul>
+<li>Read <code>Dirty:</code> and <code>Writeback:</code> in <code>/proc/meminfo</code> while copying a large file, and again a minute later.</li>
+<li>Read <code>file_dirty</code> and <code>file_writeback</code> in a container's <code>memory.stat</code> under the same load.</li>
+<li>List the host's <code>vm.dirty_*</code> settings and a filesystem's options in <code>/proc/fs/ext4/*/options</code> or <code>/proc/mounts</code>.</li>
+<li>Check whether a disk reports a volatile cache with <code>cat /sys/block/*/queue/write_cache</code>.</li>
+<li>Count a database's flushes with <code>strace -f -c -e trace=fsync,fdatasync -p PID</code> for ten seconds under load, and compare with its commits per second.</li>
+</ul></div>
+<div class="rung"><b>Diagnose · 15 minutes</b><p>Three reports. For each, name the layer, the evidence that proves it, and the fix.</p>
+<ol type="a">
+<li>After a hypervisor crash, several services' YAML configuration files are present but 0 bytes long. A tool had rewritten them a few seconds before the crash, by writing a temporary file and renaming it over the old one.</li>
+<li>A Go service writes uploads to disk, calls <code>Sync()</code> and returns 200. During a storage incident the logs showed <code>sync: input/output error</code> once per file, followed by a successful retry. A week later some uploads read back as older versions.</li>
+<li>p99 latency of an API that writes one small audit line per request, with <code>fdatasync</code>, triples every night while a backup job writes a 200&nbsp;GB archive to the same volume.</li>
+</ol></div>
+<div class="rung"><b>Design · 25 minutes</b><p>Design the storage path of a small queue service. It appends messages to a log on local disk, must never lose an acknowledged message on a power cut, and must sustain 50,000 messages a second on a disk where one <code>fdatasync</code> takes 400&nbsp;&micro;s. Decide:</p>
+<ul>
+<li>the log's file layout and how it is preallocated;</li>
+<li>when a producer is acknowledged, and how many messages share a flush;</li>
+<li>how segments are created, sealed and deleted durably, directories included;</li>
+<li>what happens when <code>fdatasync</code> fails;</li>
+<li>whether to use <code>O_DIRECT</code>, and how the service limits its dirty memory inside a container.</li>
+</ul></div>
+</div><div class="callout tip"><span class="k">Practise the arithmetic</span>
+<ul>
+<li><strong>The flush ceiling.</strong> One flush per commit at 126.5&nbsp;&micro;s caps a log at about 1&nbsp;/&nbsp;126.5&nbsp;&micro;s &asymp; 7,900 commits a second, the lab's 7,907. At 400&nbsp;&micro;s, it is 2,500.</li>
+<li><strong>Batch size for a target.</strong> 50,000 messages a second at 2,500 flushes a second needs at least 20 messages per flush. Each message then waits up to one flush interval, 400&nbsp;&micro;s, plus its own flush.</li>
+<li><strong>The loss window without <code>fsync</code>.</strong> A dirty page is written back once it is older than 30&nbsp;s, at a flusher wake-up every 5&nbsp;s: up to about 35&nbsp;s of writes at risk by default, and up to 45&nbsp;s on a VM that wakes every 15.</li>
+<li><strong>The free-run line.</strong> Halfway between the background ratio and <code>dirty_ratio</code>: (10% + 20%) / 2 = 15% of available memory. For a 512&nbsp;MiB container, 76.8&nbsp;MiB; the lab peaked at 77.</li>
+<li><strong>Durable append vs overwrite.</strong> 612 against 72&nbsp;&micro;s: preallocating the log makes each durable commit about 8.5 times cheaper on this disk.</li>
+</ul></div></section>
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>write() reaches memory, not disk</b><span>stdio data died with SIGKILL; write() data survived it, and was missing after a power cut.</span></div>
+<div class="tk"><span class="num">02</span><b>Age, volume, throttle, fsync</b><span>Dirty pages go out after 30 s, past 10%, or on request; writers are paced above the 15% line, 77 MiB in a 512 MiB container.</span></div>
+<div class="tk"><span class="num">03</span><b>Appends cost a journal commit</b><span>Durable append 612 µs, durable overwrite 72: preallocate the log and use fdatasync.</span></div>
+<div class="tk"><span class="num">04</span><b>Names need fsync too</b><span>tmp, fsync, rename, fsync(dir). Skipping steps gave a missing file, a 0-byte file and a lost rename.</span></div>
+<div class="tk"><span class="num">05</span><b>A failed fsync is data loss</b><span>EIO once per open file, then 0, with the old data on disk. Crash and replay the log; never retry.</span></div>
+<div class="tk"><span class="num">06</span><b>Pay per flush, so share it</b><span>1 record per fdatasync: 7,907/s. 256 per fdatasync: 1.4 million/s. That is group commit.</span></div>
+</div></section>
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. A service writes a record and replies to the client. Which failures can lose the record if it used <code>fprintf</code> without <code>fflush</code>, <code>write()</code>, or <code>write()</code> followed by <code>fdatasync()</code>?</summary><p>With <code>fprintf</code> and no flush, the record is in the process's stdio buffer, so any crash of the process loses it. In the lab, <code>SIGKILL</code> left 0 bytes.</p><p>With <code>write()</code>, it is a dirty page in the kernel. It survives a process crash (20 bytes in the lab) but not a kernel crash or power cut until write-back reaches it, normally within about 35 seconds. The lab's unsynced new file was missing after a cut.</p><p>With <code>fdatasync()</code> returning success, the data and the metadata needed to read it are on stable storage and the drive's cache has been flushed, so only media failure loses it. If the record created a new file, the directory also needs an <code>fsync</code>.</p></details>
+<details class="self-test-question"><summary>2. Name the triggers that make the kernel write dirty pages, and explain why a container limited to 512&nbsp;MiB never had more than 77&nbsp;MiB of dirty pages.</summary><p>Age: pages dirty longer than <code>dirty_expire_centisecs</code> (30&nbsp;s) are written when the flushers wake, every <code>dirty_writeback_centisecs</code> (5&nbsp;s by default). Volume: past <code>dirty_background_ratio</code> (10% of available memory) the flushers write in the background. An explicit request: <code>fsync</code>, <code>fdatasync</code>, <code>sync</code>. And throttling: above a free-run line halfway between the background ratio and <code>dirty_ratio</code> (20%), <code>balance_dirty_pages()</code> makes writers sleep.</p><p>In cgroup&nbsp;v2 those ratios apply to the cgroup's own available memory, and the stricter of the global and per-cgroup limits is enforced. Halfway between 10% and 20% of 512&nbsp;MiB is 76.8&nbsp;MiB, so the writer was paced from there on.</p></details>
+<details class="self-test-question"><summary>3. Why did a durable 4&nbsp;KiB append cost 612&nbsp;&micro;s while a durable overwrite cost 72, and why does <code>fdatasync</code> not help the append?</summary><p>An append grows the file and allocates a block. Both are metadata that a later read needs, so both <code>fsync</code> and <code>fdatasync</code> must commit them through ext4's journal, which costs another write and flush on top of the data.</p><p>An overwrite of an already-written block changes no size or allocation. <code>fdatasync</code> then writes only the data and flushes the drive's cache. <code>fsync</code> does the same unless the modification time changed, which showed up as its 687&nbsp;&micro;s p99.</p><p>Logs are therefore preallocated with real zeros, as PostgreSQL does with <code>wal_init_zero</code>. Space reserved by <code>fallocate</code> is unwritten, and the first write into it is a metadata change again.</p></details>
+<details class="self-test-question"><summary>4. Give the durable recipe for replacing a file, and say what each of the lab's broken variants left behind after a power cut.</summary><p>Write <code>name.tmp</code> in the same directory, <code>fsync</code> it, <code>rename</code> it over <code>name</code>, then <code>fsync</code> the directory. After the cut, the new contents were in place (case G).</p><p>Broken variants:</p><ul><li>No <code>fsync</code> at all, cut at once: the old file, because the rename had not been committed (D).</li><li>No <code>fsync</code>, cut 6&nbsp;s later: the new file under ext4's default <code>auto_da_alloc</code>, but 0 bytes with <code>noauto_da_alloc</code>. The rename had been committed and the data never written (E).</li><li><code>fsync</code> on the temporary file only: the old file, with the new copy stranded as <code>config.tmp</code>. The rename came after the only commit (F).</li></ul></details>
+<details class="self-test-question"><summary>5. <code>fsync</code> returns <code>EIO</code>; the program retries and gets 0. Is the data on disk? What does Linux do, and what should the program do?</summary><p>No. Linux records the write-back error with <code>errseq_t</code> and reports it once to each open file description that was open when it happened, including ones that never wrote. The failed pages are marked clean, so the retry has nothing to write and returns 0. In the lab, the disk still held the old <code>1</code>s while the cache served the new <code>2</code>s, until the page was dropped.</p><p>The program must treat everything written since the last successful <code>fsync</code> as lost. It should rewrite it from a durable source or crash and recover from its log. PostgreSQL's default, <code>data_sync_retry = off</code>, does exactly that with a PANIC and WAL replay.</p></details>
+<details class="self-test-question"><summary>6. What does group commit change, and what do <code>synchronous_commit = off</code>, <code>innodb_flush_log_at_trx_commit = 2</code> and <code>appendfsync everysec</code> each risk?</summary><p>Group commit lets many commits share one flush, because the flush, not the bytes, is the cost. In the lab, 1 record per <code>fdatasync</code> gave 7,907 durable records a second, and 256 per <code>fdatasync</code> gave 1.4 million. Each commit waits only for the flush that covers it.</p><ul><li><code>synchronous_commit = off</code> replies before the WAL flush. An operating system or database crash can lose up to three times <code>wal_writer_delay</code> of reported commits, about 600&nbsp;ms by default, but the database stays consistent.</li><li><code>innodb_flush_log_at_trx_commit = 2</code> writes the log to the OS at each commit and flushes it about once a second. The log is already in the page cache, so it is a crash of the machine that can lose about a second.</li><li><code>appendfsync everysec</code>, Redis's default, can lose about a second of writes on a power cut.</li></ul></details>
+</section>
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li>Durability calls (man-pages 6.19):
+<ul>
+<li><a href="https://man7.org/linux/man-pages/man2/fsync.2.html">fsync(2)</a>: data, metadata and the disk cache; <code>fdatasync</code> and the size example; the directory entry; <code>EIO</code> reported to every file description since Linux 4.13; <code>ENOSPC</code>.</li>
+<li><a href="https://man7.org/linux/man-pages/man2/open.2.html">open(2)</a>: <code>O_SYNC</code> and <code>O_DSYNC</code> as <code>fsync</code> and <code>fdatasync</code> after each write; <code>O_DIRECT</code>, its alignment rules, <code>STATX_DIOALIGN</code> since 6.1, and not mixing it with buffered I/O or <code>mmap</code>.</li>
+<li><a href="https://man7.org/linux/man-pages/man2/close.2.html">close(2)</a>: a successful close does not mean the data is on disk.</li>
+<li><a href="https://man7.org/linux/man-pages/man2/sync_file_range.2.html">sync_file_range(2)</a>: no metadata, no cache flush, &ldquo;extremely dangerous&rdquo;.</li>
+<li><a href="https://man7.org/linux/man-pages/man2/posix_fadvise.2.html">posix_fadvise(2)</a> and <a href="https://man7.org/linux/man-pages/man2/mincore.2.html">mincore(2)</a>, used by the lab.</li>
+</ul></li>
+<li>The page cache and write-back (docs.kernel.org):
+<ul>
+<li><a href="https://docs.kernel.org/admin-guide/sysctl/vm.html">Documentation for /proc/sys/vm</a>: the <code>dirty_*</code> settings and &ldquo;available memory&rdquo;.</li>
+<li><a href="https://docs.kernel.org/admin-guide/cgroup-v2.html">Control Group v2</a>: the Writeback section, dirty ratios per memory cgroup, and <code>file_dirty</code> and <code>file_writeback</code> in <code>memory.stat</code>.</li>
+<li><a href="https://docs.kernel.org/block/writeback_cache_control.html">Explicit volatile write back cache control</a>: <code>REQ_PREFLUSH</code>, <code>REQ_FUA</code>, and devices without a volatile cache.</li>
+<li><a href="https://github.com/torvalds/linux/blob/v6.18/mm/page-writeback.c">mm/page-writeback.c, Linux 6.18</a>: the defaults (10, 20, 500, 3000) and <code>dirty_freerun_ceiling</code>.</li>
+</ul></li>
+<li>ext4 and crashes:
+<ul>
+<li><a href="https://docs.kernel.org/admin-guide/ext4.html">ext4 General Information</a>: <code>data=ordered</code>, <code>writeback</code> and <code>journal</code> (deprecated, removal planned for January 2028), <code>commit=5</code>, <code>delalloc</code>, <code>auto_da_alloc</code>, <code>barrier</code>.</li>
+<li><a href="https://github.com/torvalds/linux/blob/v6.18/fs/ext4/ioctl.c">fs/ext4/ioctl.c, Linux 6.18</a>: <code>ext4_force_shutdown</code>; and <a href="https://github.com/torvalds/linux/blob/v6.18/include/uapi/linux/ext4.h">include/uapi/linux/ext4.h</a>: <code>EXT4_IOC_SHUTDOWN</code> and the <code>EXT4_GOING_FLAGS_*</code>.</li>
+</ul></li>
+<li>Write-back errors:
+<ul>
+<li><a href="https://docs.kernel.org/filesystems/vfs.html">Overview of the Linux Virtual File System</a>: &ldquo;Handling errors during writeback&rdquo;.</li>
+<li><a href="https://docs.kernel.org/core-api/errseq.html">The errseq_t datatype</a>: per-observer error cursors and the &ldquo;seen&rdquo; flag.</li>
+<li><a href="https://www.postgresql.org/docs/current/runtime-config-error-handling.html">PostgreSQL 19: Error Handling</a>: <code>data_sync_retry</code>.</li>
+</ul></li>
+<li>How databases use it:
+<ul>
+<li><a href="https://www.postgresql.org/docs/current/runtime-config-wal.html">PostgreSQL 19: Write Ahead Log</a>: <code>wal_sync_method</code> (<code>fdatasync</code> on Linux), <code>wal_init_zero</code>, <code>synchronous_commit</code>, <code>commit_delay</code>, <code>full_page_writes</code>, and the <code>fsync</code> warning.</li>
+<li><a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-parameters.html">MySQL 8.4: InnoDB startup options and system variables</a>: <code>innodb_flush_log_at_trx_commit</code>, <code>innodb_flush_method</code>, <code>innodb_use_fdatasync</code>.</li>
+<li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/">Redis persistence</a>: <code>appendfsync</code> and group commit under <code>always</code>.</li>
+</ul></li>
+<li>Tools: <a href="https://man7.org/linux/man-pages/man8/dmsetup.8.html">dmsetup(8)</a>, <a href="https://man7.org/linux/man-pages/man8/losetup.8.html">losetup(8)</a>, <a href="https://man7.org/linux/man-pages/man8/filefrag.8.html">filefrag(8)</a>.</li>
+<li><a href="https://www.kernel.org/">Linux Kernel Archives</a>: stable 7.3.7 and longterm 6.18.66 on 6 December 2026.</li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-15-files-file-descriptors-and-pipes.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="lesson-18-layers-and-encapsulation.html">Next &rarr;</a></nav>
+<footer>LESSON 16 &middot; THE PAGE CACHE, FSYNC &amp; DURABILITY &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+
+
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+  var SVGNS='http://www.w3.org/2000/svg';
+
+  /* steps that only change some fields: carry the rest over from the step before */
+  function _carry(base, raw, fresh){
+    var out=[], cur={}, k;
+    for(k in base) cur[k]=base[k];
+    raw.forEach(function(r){
+      fresh.forEach(function(f){ cur[f]=''; });
+      for(k in r) cur[k]=r[k];
+      var copy={}; for(k in cur) copy[k]=cur[k];
+      out.push(copy);
+    });
+    return out;
+  }
+
+  /* FIG 2 — one file's pages between the process, the page cache and the disk */
+  var PC_CACHE={'.':['#FDFBF6','#D2C7B0'],'C':['#A9CF95','none'],'D':['#C98A2B','none'],'W':['#4A7BA6','none']};
+  var PC_DISK={'o':['#E3ECF4','#4A7BA6'],'n':['#69B34C','none']};
+  makeStepper(_g('fig-cache'), _carry(
+    {cs:'........', d:'oooooooo', m:0, on:[], p1:'', p2:'', p3:'', p4:'', k1:'', k2:'', dk1:'every page of the file', dk2:'', l1:''},
+    [
+    {text:'A read of page 0 misses: the kernel allocates a page, fills it from the disk, then copies it to the process. The process waited for the device.',
+     active:['pc-proc','pc-cache','pc-disk'], cs:'C.......', on:['pc-rd','pc-out'],
+     p1:'read(fd, 4 KiB)', p2:'page 0 not cached:', p3:'waits for the disk', k1:'miss: allocate, fill from disk', k2:'page 0 now cached, clean', dk2:'the version on disk',
+     t:'A read miss goes to the disk', a:'The page is allocated in the page cache and filled by a read from the device.', b:'Only then is it copied into the process\'s buffer.', c:'With readahead off, each miss costs one device read.',
+     l1:'2,000 random 4 KiB reads, cold:    median   30.6 us'},
+    {text:'Reading page 0 again finds it in the cache: no device, just a copy from kernel memory. That is the whole point of the page cache.',
+     active:['pc-proc','pc-cache'], on:['pc-out'],
+     p1:'read(fd, 4 KiB)', p2:'page 0 is cached:', p3:'a memory copy', k1:'hit: copy out, nothing else', k2:'',
+     t:'A read hit never touches the disk', a:'The kernel copies the cached page into the buffer and returns.', b:'Every process reading this file shares the same cached pages.', c:'Clean cached pages are free to drop: the disk holds the same bytes.',
+     l1:'the same 2,000 reads again, warm:  median    0.7 us'},
+    {text:'write() copies into pages 1 and 2, marks them dirty and returns. The disk still holds the old bytes, and nothing has been sent to it yet.',
+     active:['pc-proc','pc-cache','pc-disk'], cs:'CDD.....', on:['pc-in'], m:1,
+     p1:'write(fd, 8 KiB)', p2:'returns at once', p3:'', k1:'pages 1, 2 dirty: newer than disk', k2:'', dk2:'still the old pages 1, 2',
+     t:'A buffered write only dirties memory', a:'write() copies into the page cache, marks the pages dirty and returns.', b:'The process now trusts the kernel to write them later.', c:'Survives the process crashing; a power cut erases it.',
+     l1:'append, write() only                   median       1.2 us'},
+    {text:'More writes dirty more pages. Nothing goes to the disk yet: the flushers write a page once it has been dirty for 30 s, checked every 5 s by default.',
+     active:['pc-proc','pc-cache','pc-disk'], cs:'CDDDDDD.', on:['pc-in'], m:6,
+     p1:'write(), write(), …', p2:'each returns at once', k1:'six dirty pages, none written', k2:'the oldest: dirty for seconds',
+     t:'Dirty pages wait for their age', a:'Flusher threads wake every dirty_writeback_centisecs: 500 (5 s) by default.', b:'They write pages dirty for longer than dirty_expire_centisecs: 3000 (30 s).', c:'Until then a power cut loses every one of these pages.',
+     l1:'vm.dirty_expire_centisecs = 3000 · vm.dirty_writeback_centisecs = 1500 (this VM)'},
+    {text:'Dirty memory passes the background threshold, 10% of available memory. Flusher threads start writing pages back while the writer carries on.',
+     active:['pc-cache','pc-disk'], cs:'CCCWWDDD', d:'onnooooo', on:['pc-in','pc-wb'], m:12,
+     p1:'write() continues', p2:'unaware', k1:'1, 2 written: clean again', k2:'3, 4 being written', dk2:'pages 1, 2 now new',
+     t:'Past the background threshold: write-back starts', a:'vm.dirty_background_ratio, 10% of free plus reclaimable memory.', b:'The flushers write in the background; write() still returns at memory speed.', c:'A written page becomes clean, and could now be dropped.',
+     l1:'vm.dirty_background_ratio = 10 · vm.dirty_ratio = 20'},
+    {text:'The writer outruns the disk and dirty memory passes the free-run line, halfway to dirty_ratio. Now each write() sleeps a little, so the writer runs at disk speed.',
+     active:['pc-proc','pc-cache','pc-disk'], cs:'CCCWWDDD', on:['pc-in','pc-wb'], m:15.5,
+     p1:'write()', p2:'paused by the kernel', p4:'balance_dirty_pages()', k1:'dirty pages held near the line', k2:'',
+     t:'Throttling: writers wait for the disk', a:'Below (background + dirty_ratio) / 2 a writer is never slowed: the free-run line.', b:'Above it, balance_dirty_pages() sleeps each writer in proportion.', c:'In a memory cgroup the ratios apply to the cgroup\'s own memory.',
+     l1:'peak file_dirty: 536 MiB without a limit, 77 MiB in a 512 MiB container'},
+    {text:'fsync() writes every dirty page of this file, waits for them, commits the inode\'s metadata and flushes the drive\'s cache. Then it returns, and every page is clean.',
+     active:['pc-proc','pc-cache','pc-disk'], cs:'CCCCCCCC', d:'onnnnnnn', on:['pc-wb'], m:0,
+     p1:'fsync(fd)', p2:'waits: data,', p3:'metadata, cache flush', p4:'', k1:'every page clean', k2:'', dk2:'pages 1–7 new, durable',
+     t:'fsync: now, for this file, and wait', a:'Writes the file\'s dirty pages and waits for them to finish.', b:'Commits the inode\'s changes through the journal, then flushes the device\'s cache.', c:'The more is dirty when it is called, the longer it takes.',
+     l1:'1 GiB, then fsync: 607 ms with ~500 MiB dirty, 180 ms with ~70 MiB'},
+    {text:'Clean pages can be dropped whenever memory is needed, and read again later. Dirty pages cannot: they must be written first, which is why reclaim can stall on write-back (L12).',
+     active:['pc-cache','pc-disk'], cs:'........', on:[], m:0,
+     p1:'', p2:'', p3:'', k1:'clean pages dropped', k2:'read again from disk if needed', dk2:'the only copy now',
+     t:'Clean pages are free memory in waiting', a:'Reclaim, or POSIX_FADV_DONTNEED, drops clean pages at once.', b:'A dirty page must be written back before its memory can be reused.', c:'free shows the cache as used; "available" counts it as reclaimable.',
+     l1:'after fsync + POSIX_FADV_DONTNEED:      0 pages'}
+    ], ['p1','p2','p3','p4','path','reject']), function(index, s){
+    for(var k=0;k<8;k++){ var cc=PC_CACHE[s.cs.charAt(k)]||PC_CACHE['.'], dd=PC_DISK[s.d.charAt(k)]||PC_DISK['o'];
+      var r=_g('pc-c'+k); r.style.fill=cc[0]; r.style.stroke=cc[1];
+      var b=_g('pc-d'+k); b.style.fill=dd[0]; b.style.stroke=dd[1]; }
+    ['pc-in','pc-out','pc-wb','pc-rd'].forEach(function(id){ _g(id).style.opacity=(s.on||[]).indexOf(id)!==-1?'1':'0'; });
+    _g('pc-meter').setAttribute('width', String(s.m*16));
+    _g('pc-meter').style.fill = s.m>=15 ? '#B0532F' : '#C98A2B';
+    _g('pc-p1').textContent=s.p1; _g('pc-p2').textContent=s.p2; _g('pc-p3').textContent=s.p3; _g('pc-p4').textContent=s.p4;
+    _g('pc-k1').textContent=s.k1; _g('pc-k2').textContent=s.k2; _g('pc-dk1').textContent=s.dk1; _g('pc-dk2').textContent=s.dk2;
+    _g('pc-t').textContent=s.t; _g('pc-1').textContent=s.a; _g('pc-2').textContent=s.b; _g('pc-3').textContent=s.c;
+    _g('pc-lk').textContent=s.l1?'FROM THE LAB':''; _g('pc-l1').textContent=s.l1;
+  });
+
+  /* FIG 4 — power cuts on ext4 */
+  var CR_KIND={call:['#E9EFF5','#1F4E79'], wait:['#ECF1E1','#5C7A2E'], cut:['#F6E7DE','#B0532F']};
+  var CR_BOX={good:'node-g', old:'node-a', lost:'node-r'};
+  makeStepper(_g('fig-crash'), _carry(
+    {k:[], d1:'', d2:'', d3:'', d4:'', j1:'', j2:'', j3:'', j4:'', j5:'', a1:'', a2:'', a3:'', a4:'', box:'good', l2:''},
+    [
+    {text:'Case A. A new file is written with write() alone and the power is cut at once. After remount the file does not exist.',
+     case_:'A · new file, write() only, cut at once', k:[['write(order)','call'],['power cut','cut']],
+     d1:'open(order, O_CREAT)', d2:'write(10 bytes)', d3:'close()', d4:'',
+     j1:'committed: nothing new', j2:'running transaction:', j3:'  create "order"', j4:'dirty page: 10 bytes', j5:'→ both abandoned',
+     a1:'order: missing', a2:'', a3:'names: (none)', a4:'', box:'lost',
+     t:'A: an unsynced creation can vanish', a:'The directory entry was only in the journal\'s running transaction.', b:'The cut abandoned it, and the data was only a dirty page.', c:'Replay found nothing to restore: the file never existed on disk.',
+     l1:'A  new file, write() only, power cut at once', l2:'   after the cut and remount, order: missing'},
+    {text:'Case B. The same, but the power is cut 6 seconds later. The 5-second commit has recorded the new file, but its data was never written: 0 bytes.',
+     case_:'B · new file, write() only, cut 6 s later', k:[['write(order)','call'],['wait 6 s','wait'],['power cut','cut']],
+     j1:'committed at 5 s:', j2:'  create "order", size 0', j3:'dirty page: 10 bytes,', j4:'  no block allocated yet', j5:'→ the data abandoned',
+     a1:'order: 0 bytes', a2:'', a3:'names: order', a4:'the zero-length file', box:'lost',
+     t:'B: a committed name is not committed data', a:'The journal committed the creation on its 5-second timer.', b:'Delayed allocation had not given the data a block; write-back waits 30 s.', c:'So the file came back, empty. This is the classic zero-length file.',
+     l1:'B  new file, write() only, power cut 6 s later', l2:'   after the cut and remount, order: 0 bytes ""'},
+    {text:'Case C. write() then fsync() on the new file, then the cut. Name, size and data all came back.',
+     case_:'C · new file, write() + fsync(), cut at once', k:[['write(order)','call'],['fsync(order)','call'],['power cut','cut']],
+     d3:'fsync(fd) → 0', d4:'close()',
+     j1:'fsync wrote the data,', j2:'then committed the running', j3:'  transaction: create, size,', j4:'  block map', j5:'nothing left in memory',
+     a1:'order: 10 bytes', a2:'"order 1001"', a3:'names: order', a4:'', box:'good',
+     t:'C: fsync kept the data, and here the name', a:'fsync wrote the data, then committed the transaction holding the creation.', b:'On ext4 that covered the directory entry too; fsync(2) does not promise it,', c:'and asks for an fsync of the directory as well.',
+     l1:'C  new file, write() + fsync(), power cut at once', l2:'   after the cut and remount, order: 10 bytes "order 1001"'},
+    {text:'Case D. config holds "v1 old", synced. A new version is written to config.tmp and renamed over config, with no fsync, and the power is cut at once. The old file remains.',
+     case_:'D · replace by rename, no fsync, cut at once', k:[['write tmp','call'],['rename','call'],['power cut','cut']],
+     d1:'write(config.tmp, "v2 new")', d2:'rename(config.tmp,', d3:'       config)', d4:'',
+     j1:'committed: config = "v1 old"', j2:'running transaction:', j3:'  create tmp, rename', j4:'dirty page: "v2 new"', j5:'→ all abandoned',
+     a1:'config: 6 bytes', a2:'"v1 old"', a3:'names: config', a4:'the rename never happened', box:'old',
+     t:'D: cut early, a bare rename is simply lost', a:'Neither the rename nor the new data reached the disk.', b:'The old file is intact: a safe outcome, though the update is gone.', c:'The danger is a cut after the rename commits and before the data is written.',
+     l1:'D  replace by rename, no fsync at all, cut at once (defaults)', l2:'   after the cut and remount, config: 6 bytes "v1 old"'},
+    {text:'Case E, ext4 defaults. The same replace, cut 6 seconds later, after the rename was committed. ext4\'s auto_da_alloc noticed replace-by-rename and wrote the new data first: "v2 new".',
+     case_:'E · replace by rename, no fsync, cut 6 s later (defaults)', k:[['write tmp','call'],['rename','call'],['wait 6 s','wait'],['power cut','cut']],
+     j1:'auto_da_alloc saw a rename', j2:'  over an existing file:', j3:'  data forced out first,', j4:'then committed at 5 s:', j5:'  the rename',
+     a1:'config: 6 bytes', a2:'"v2 new"', a3:'names: config', a4:'saved by a heuristic', box:'good',
+     t:'E, default: a heuristic covers the missing fsync', a:'auto_da_alloc detects replace-by-rename and replace-by-truncate,', b:'and writes the new file\'s data before the rename commits.', c:'The ext4 guide calls it a workaround; POSIX promises nothing of the kind.',
+     l1:'E  replace by rename, no fsync at all, cut 6 s later (defaults)', l2:'   after the cut and remount, config: 6 bytes "v2 new"'},
+    {text:'Case E with noauto_da_alloc. The rename was committed at 5 seconds, but the new file\'s data was still a dirty page with no block. After the cut, config is 0 bytes.',
+     case_:'E · the same, mounted with noauto_da_alloc', k:[['write tmp','call'],['rename','call'],['wait 6 s','wait'],['power cut','cut']],
+     j1:'committed at 5 s:', j2:'  create tmp, size 0;', j3:'  rename over config', j4:'dirty page: "v2 new",', j5:'  no block → abandoned',
+     a1:'config: 0 bytes', a2:'""', a3:'names: config', a4:'old and new both gone', box:'lost',
+     t:'E, without the heuristic: an empty config', a:'The name now points at the new inode, whose data never reached the disk.', b:'The old inode was freed by the rename. Both versions are gone.', c:'This is what a missing fsync before rename does on a filesystem without the heuristic.',
+     l1:'E  replace by rename, no fsync at all, cut 6 s later (noauto_da_alloc)', l2:'   after the cut and remount, config: 0 bytes ""'},
+    {text:'Case F. fsync(config.tmp), then rename, but no fsync of the directory, then the cut. The rename was lost: config is old, and the new version sits in config.tmp.',
+     case_:'F · fsync(tmp), rename, no fsync(dir), cut at once', k:[['write tmp','call'],['fsync(tmp)','call'],['rename','call'],['power cut','cut']],
+     d1:'write(config.tmp, "v2 new")', d2:'fsync(tmp) → 0', d3:'rename(config.tmp, config)', d4:'reports: saved',
+     j1:'fsync committed: tmp and', j2:'  its data', j3:'running transaction:', j4:'  the rename', j5:'→ abandoned',
+     a1:'config: "v1 old"', a2:'config.tmp: "v2 new"', a3:'names: config config.tmp', a4:'the update silently undone', box:'old',
+     t:'F: fsync(file) does not make the rename durable', a:'The rename came after the only commit, so it was still in memory at the cut.', b:'The program had already reported the new configuration as saved.', c:'After the cut it runs the old one, with the new copy stranded under .tmp.',
+     l1:'F  fsync(tmp), rename, no fsync(dir), cut at once', l2:'   names in the directory: config config.tmp'},
+    {text:'Case G. fsync(config.tmp), rename, fsync of the directory, then the cut. The new version is in place, under its name, and nothing is stranded.',
+     case_:'G · fsync(tmp), rename, fsync(dir), cut at once', k:[['write tmp','call'],['fsync(tmp)','call'],['rename','call'],['fsync(dir)','call'],['power cut','cut']],
+     d1:'write(config.tmp, "v2 new")', d2:'fsync(tmp) → 0', d3:'rename(config.tmp, config)', d4:'fsync(dirfd) → 0',
+     j1:'fsync(tmp) committed the', j2:'  new file and its data;', j3:'fsync(dir) committed the', j4:'  rename', j5:'nothing left in memory',
+     a1:'config: 6 bytes', a2:'"v2 new"', a3:'names: config', a4:'the recipe that survives', box:'good',
+     t:'G: the recipe that survives a cut at any moment', a:'Before the rename: the data is on disk under the temporary name.', b:'After fsync(dir): the rename is too. At no point can the name reach empty data.', c:'Write tmp, fsync tmp, rename, fsync the directory, then report success.',
+     l1:'G  fsync(tmp), rename, fsync(dir), cut at once', l2:'   after the cut and remount, config: 6 bytes "v2 new"'}
+    ], ['path','reject']), function(index, s){
+    _g('cr-case').textContent=s.case_;
+    for(var i=0;i<6;i++){ var g=_g('cr-k'+i), ch=s.k[i];
+      g.style.opacity=ch?'1':'0';
+      if(ch){ var col=CR_KIND[ch[1]]; var r=g.querySelector('rect'); r.style.fill=col[0]; r.style.stroke=col[1]; r.style.strokeWidth='2';
+        var t=g.querySelector('text'); t.textContent=ch[0]; t.style.fill=col[1];
+        var ln=g.querySelector('path'); if(ln) ln.style.opacity=(s.k[i+1]?'1':'0'); } }
+    ['d1','d2','d3','d4','j1','j2','j3','j4','j5','a1','a2','a3','a4'].forEach(function(k){ _g('cr-'+k).textContent=s[k]; });
+    _g('cr-abox').setAttribute('class', CR_BOX[s.box]);
+    _g('cr-t').textContent=s.t; _g('cr-1').textContent=s.a; _g('cr-2').textContent=s.b; _g('cr-3').textContent=s.c;
+    _g('cr-l1').textContent=s.l1; _g('cr-l2').textContent=s.l2;
+  });
+</script></body></html>
