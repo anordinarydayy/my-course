@@ -1,0 +1,1315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept 17 — I/O Models: Blocking, Non-Blocking, epoll &amp; io_uring (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 4</div>
+<div class="brandtitle">I/O Models: Blocking, Non-Blocking, <code>epoll</code> &amp; <code>io_uring</code></div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>Ten thousand idle clients</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>What blocking means</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>A thread per connection</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>select, poll and epoll ▸</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>Level and edge triggering ▸</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>The event loop</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>io_uring: completions</span></a></li>
+<li><a href="#s7"><span class="n">07</span><span>Build: seven experiments</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">17</span><span>Concept &middot; Core &middot; Phase 4 &middot; OS &amp; Networking</span></div>
+<h1>I/O Models: Blocking, Non-Blocking, <code>epoll</code> &amp; <code>io_uring</code></h1><p class="lede">A thread that calls <code>read()</code> on a socket with nothing in it stops until a byte arrives, so a thread can wait for one thing at a time. A server with ten thousand connections either keeps ten thousand threads asleep, or uses one thread that asks the kernel which connections are ready and never waits anywhere else. This chapter measures both on the same 10,000 connections. It shows why <code>poll</code> slows down as descriptors pile up while <code>epoll</code> does not, and how edge-triggered mode strands a request in a socket buffer. It shows what one blocking call does to every other client of an event loop, and why waking eight processes for one connection was common enough to get its own flag. Then it turns to <code>io_uring</code>, which replaces &ldquo;tell me when I can read&rdquo; with &ldquo;read this and tell me when it is done&rdquo;, and works on files, where <code>epoll</code> cannot.</p><div class="disclaimer"><strong>Original study chapter &middot; Concept.</strong> Kernel behaviour targets <strong>Linux 7.3.7 stable</strong> and <strong>6.18 LTS</strong> (6.18.66), checked on 6 December 2026 against kernel.org and docs.kernel.org: the <code>kernel</code> sysctls (<code>io_uring_disabled</code>) and the x86 kernel-stack notes. The man pages are man-pages 6.19: <code>epoll</code>, <code>epoll_ctl</code>, <code>select</code>, <code>open</code>, <code>connect</code> and <code>pthread_create</code>, with <code>io_uring</code>(7) and <code>io_uring_prep_multishot_accept</code>(3) from liburing. Runtime and server behaviour follows the libuv v1.x, nginx, Redis and Docker documentation, and Go's <code>runtime/netpoll_epoll.go</code>. The lab uses Debian 13 user space (GCC 14.2, glibc 2.41, liburing 2.9, strace 6.13) in Docker 28.4's <code>6.10.14-linuxkit</code> kernel on an Apple M1 Pro with 8 CPUs. Every listing and number comes from one run of the &sect;07 script, except where other runs are quoted to show variation. Contains <strong>six original SVG figures, two interactive</strong>. L05 covers threads and context switches, L06 signals in an event loop, L15 descriptors and <code>RLIMIT_NOFILE</code>, L16 the page cache behind file reads, L21 sockets, and L24 <code>SO_REUSEPORT</code>.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>Ten thousand idle clients</h2>
+<p>A notification service keeps one long-lived connection open to every signed-in user and pushes a message down it now and then. The first version starts a thread for each connection, and each thread sits in a blocking <code>read()</code>. At ten thousand users its container is near its memory limit, although the connections are idle and the service holds almost no data. Sending one byte to everyone takes ten thousand context switches.</p>
+<p>The rewrite uses one thread and <code>epoll</code>. Memory drops sevenfold, and two new bugs appear. Some large messages from clients are never answered until the same client sends something else. And whenever one request does a slow lookup, every connection on the server stalls for as long as that request takes.</p>
+<p>The lab reproduced each of these on TCP loopback:</p>
+<ul>
+<li>10,000 idle connections with a thread each: <strong>10,001 threads</strong>, 81&nbsp;MiB resident, 80,630&nbsp;MiB of virtual address space, and <strong>375&nbsp;MiB</strong> charged to the container, 156&nbsp;MiB of it kernel stacks. With one <code>epoll</code> loop: 1 thread, 1&nbsp;MiB resident, <strong>53&nbsp;MiB</strong> for the container. Echoing one byte on every connection cost <strong>10,001</strong> context switches against 204.</li>
+<li>Edge-triggered <code>epoll</code>, with a handler that reads 1,000 bytes per event: of 3,000 bytes that arrived, 1,000 were read and <strong>2,000 sat unread</strong> while <code>epoll_wait</code> slept.</li>
+<li>One 100&nbsp;ms blocking call inside the loop made another client's ping take <strong>101.9&nbsp;ms</strong>. With the call moved to a thread, the slowest ping took 3.9&nbsp;ms.</li>
+</ul>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>A blocking call parks the calling thread until the kernel can complete it, so one thread can wait for only one thing. To serve many connections with few threads:</strong></p>
+<ul>
+<li>every socket is non-blocking, so a call that cannot complete returns <code>EAGAIN</code> instead of waiting;</li>
+<li>the thread sleeps in exactly one place, a call that waits on all of them at once: <code>epoll_wait</code>;</li>
+<li>a handler consumes the readiness it was given; in edge-triggered mode, that means until <code>EAGAIN</code>;</li>
+<li>work that cannot be made non-blocking, such as regular-file I/O, <code>getaddrinfo</code> or a long computation, runs on other threads or through <code>io_uring</code>, never in the loop.</li>
+</ul></div>
+<p>The chapter starts with what &ldquo;blocking&rdquo; means for each call, and what a thread per connection costs. Then it covers <code>select</code>, <code>poll</code> and <code>epoll</code>, the two trigger modes, and the event loop built on them, including the thundering herd. It ends with <code>io_uring</code>. L16 followed a file's data down to the disk. This chapter is about waiting: for sockets, for pipes, and for the disk itself.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The model</div><h2>What blocking means</h2>
+<p>Every I/O call has two parts: <strong>waiting</strong> until the kernel can do it, and <strong>doing</strong> it. A <code>read()</code> on a socket waits until data has arrived in the socket's receive queue, then copies it into your buffer. A <code>write()</code> waits until the send queue has room, then copies into it. On a <strong>blocking</strong> descriptor, the default, the thread sleeps through the waiting part. On a <strong>non-blocking</strong> one, opened or switched with <code>O_NONBLOCK</code>, a call that would have to wait returns <code>-1</code> with <code>errno</code> set to <code>EAGAIN</code> at once.</p>
+<p>Experiment 1 shows the difference on one TCP connection:</p>
+<ul>
+<li>A blocking <code>read()</code>, with the peer writing 200&nbsp;ms later, returned after 201.1&nbsp;ms. The same call on a non-blocking socket returned <code>EAGAIN</code> after 3.5&nbsp;&micro;s.</li>
+<li>A non-blocking <code>accept()</code> with no pending connection returned <code>EAGAIN</code>.</li>
+<li>Writing to a peer that never reads, the kernel accepted 2,654,208 bytes, split between the sender's send queue and the receiver's receive queue, and then returned <code>EAGAIN</code>. Made blocking with a 200&nbsp;ms send timeout, the same <code>write()</code> waited 204&nbsp;ms and gave up.</li>
+</ul>
+<div class="tradeoff"><table><thead><tr><th>Call</th><th>Waits while&hellip;</th><th>On a non-blocking descriptor</th></tr></thead><tbody>
+<tr><td><code>read</code>, <code>recv</code></td><td>the receive queue is empty and the peer has not closed</td><td><code>EAGAIN</code>; a return of 0 still means end of stream</td></tr>
+<tr><td><code>write</code>, <code>send</code></td><td>the send queue is full: the peer reads slower than you write</td><td>a short count if some fitted, else <code>EAGAIN</code>; keep the rest and write it later</td></tr>
+<tr><td><code>accept</code></td><td>no completed connection is queued (L22)</td><td><code>EAGAIN</code></td></tr>
+<tr><td><code>connect</code></td><td>the handshake is in progress</td><td><code>EINPROGRESS</code>; wait for the socket to become writable, then read <code>SO_ERROR</code></td></tr>
+<tr><td><code>read</code> on a regular file</td><td>the page is not cached and must come from the disk (L16)</td><td>no effect: <code>open(2)</code> says <code>O_NONBLOCK</code> &ldquo;has no effect for regular files and block devices&rdquo;</td></tr>
+</tbody></table></div>
+<p>Four models follow from where the waiting happens:</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 446" role="img" aria-label="Static figure comparing four ways to wait for one read. 1, blocking: the thread sleeps inside read until data arrives, then the kernel copies it and read returns; one thread per connection; in the lab a blocking read waited 201.1 milliseconds for a peer that wrote after 200. 2, non-blocking: read returns EAGAIN again and again until data arrives, then copies; a loop of retries burns CPU; in the lab EAGAIN came back in 3.5 microseconds. 3, multiplexing: the thread sleeps in epoll_wait on all its descriptors at once; when one is ready it calls read, which copies; this is readiness notification, and in the lab one wait cost 0.25 to 0.37 microseconds whether 10 or 100,000 descriptors were watched. 4, completion: the thread submits a read through io_uring and is free to do other work; the kernel performs the read into the buffer and posts a completion; in the lab 64 reads in flight gave 231,564 reads a second against 29,552 one at a time. Readiness models tell you a call would not block and you still make it; the completion model performs the call and tells you the result">
+<text class="lbl-xs" x="20" y="18">FOUR WAYS TO WAIT FOR ONE READ · time runs left to right · lab numbers from §07, experiments 1, 3 and 7</text>
+<g><text class="lbl" x="20" y="62">1 · blocking</text><text class="lbl-xs" x="20" y="80">read() on a blocking fd</text><text class="lbl-xs" x="20" y="94">a thread per connection</text>
+<rect x="200" y="46" width="328" height="24" rx="4" fill="#F6E7DE" stroke="#B0532F"/><text class="lbl-xs" x="210" y="62">thread asleep inside read(): no data yet</text>
+<rect x="530" y="46" width="50" height="24" rx="4" fill="#1F4E79"/><text class="lbl-xs" x="555" y="62" text-anchor="middle" style="fill:#fff">copy</text><text class="lbl-xs" x="588" y="62">returns n</text>
+<line x1="530" y1="40" x2="530" y2="76" stroke="#5C7A2E" stroke-width="2"/><text class="lbl-xs t-olive" x="530" y="88" text-anchor="middle">data arrives</text>
+<text class="lbl-xs t-blue" x="200" y="108">lab: blocked 201.1 ms for a peer that wrote after 200 ms</text></g>
+<g><text class="lbl" x="20" y="152">2 · non-blocking</text><text class="lbl-xs" x="20" y="170">read() with O_NONBLOCK</text><text class="lbl-xs" x="20" y="184">retried in a loop</text>
+<g style="font-size:9px"><rect x="200" y="136" width="42" height="24" rx="4" fill="#F6ECD8" stroke="#C98A2B"/><text class="lbl-xs" x="221" y="152" text-anchor="middle" style="font-size:9px">EAGAIN</text>
+<rect x="246" y="136" width="42" height="24" rx="4" fill="#F6ECD8" stroke="#C98A2B"/><text class="lbl-xs" x="267" y="152" text-anchor="middle" style="font-size:9px">EAGAIN</text>
+<rect x="292" y="136" width="42" height="24" rx="4" fill="#F6ECD8" stroke="#C98A2B"/><text class="lbl-xs" x="313" y="152" text-anchor="middle" style="font-size:9px">EAGAIN</text>
+<rect x="338" y="136" width="42" height="24" rx="4" fill="#F6ECD8" stroke="#C98A2B"/><text class="lbl-xs" x="359" y="152" text-anchor="middle" style="font-size:9px">EAGAIN</text>
+<rect x="384" y="136" width="42" height="24" rx="4" fill="#F6ECD8" stroke="#C98A2B"/><text class="lbl-xs" x="405" y="152" text-anchor="middle" style="font-size:9px">EAGAIN</text>
+<rect x="430" y="136" width="42" height="24" rx="4" fill="#F6ECD8" stroke="#C98A2B"/><text class="lbl-xs" x="451" y="152" text-anchor="middle" style="font-size:9px">EAGAIN</text>
+<rect x="476" y="136" width="42" height="24" rx="4" fill="#F6ECD8" stroke="#C98A2B"/><text class="lbl-xs" x="497" y="152" text-anchor="middle" style="font-size:9px">EAGAIN</text></g>
+<rect x="530" y="136" width="50" height="24" rx="4" fill="#1F4E79"/><text class="lbl-xs" x="555" y="152" text-anchor="middle" style="fill:#fff">copy</text><text class="lbl-xs" x="588" y="152">returns n</text>
+<text class="lbl-xs t-blue" x="200" y="190">lab: EAGAIN in 3.5 µs; retrying in a loop burns a CPU</text></g>
+<g><text class="lbl" x="20" y="234">3 · multiplexing</text><text class="lbl-xs" x="20" y="252">epoll_wait() on many fds</text><text class="lbl-xs" x="20" y="266">readiness: you still read</text>
+<rect x="200" y="218" width="306" height="24" rx="4" fill="#F6E7DE" stroke="#B0532F"/><text class="lbl-xs" x="210" y="234">asleep in epoll_wait() on every fd at once</text>
+<rect x="508" y="218" width="20" height="24" rx="4" fill="#69B34C"/>
+<rect x="530" y="218" width="50" height="24" rx="4" fill="#1F4E79"/><text class="lbl-xs" x="555" y="234" text-anchor="middle" style="fill:#fff">read()</text><text class="lbl-xs" x="588" y="234">returns n</text>
+<text class="lbl-xs t-olive" x="518" y="258" text-anchor="middle">ready</text>
+<text class="lbl-xs t-blue" x="200" y="276">lab: one wait 0.25–0.37 µs, for 10 or for 100,000 fds</text></g>
+<g><text class="lbl" x="20" y="320">4 · completion</text><text class="lbl-xs" x="20" y="338">io_uring: submit, then reap</text><text class="lbl-xs" x="20" y="352">the kernel does the read</text>
+<rect x="200" y="304" width="44" height="24" rx="4" fill="#1F4E79"/><text class="lbl-xs" x="222" y="320" text-anchor="middle" style="fill:#fff;font-size:9px">submit</text>
+<rect x="248" y="304" width="278" height="24" rx="4" fill="#EAF3E4" stroke="#69B34C"/><text class="lbl-xs" x="258" y="320">thread free: other work, more submits</text>
+<rect x="530" y="304" width="50" height="24" rx="4" fill="#ECE7F4" stroke="#6E59A5"/><text class="lbl-xs t-violet" x="555" y="320" text-anchor="middle">kernel</text><text class="lbl-xs" x="588" y="320">CQE: done</text>
+<text class="lbl-xs t-blue" x="200" y="362">lab: 64 reads in flight, 231,564 reads/s; one at a time, 29,552</text></g>
+<rect x="20" y="380" width="640" height="56" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="401">Readiness (1–3): the kernel says a call would not block now; your thread makes the call and copies.</text>
+<text x="34" y="420">Completion (4): the kernel makes the call and reports the result; the data is already in your buffer.</text></g>
+</svg></div><figcaption>FIG. 1 — blocking, non-blocking and multiplexing all leave the copy to your thread; only the completion model hands the whole operation to the kernel.</figcaption></figure>
+<p>Non-blocking calls alone solve nothing: a loop that retries <code>read()</code> on ten thousand sockets burns a CPU finding most of them empty. They are useful together with a call that sleeps until one of many descriptors is ready, which is model 3. Model 4 goes one step further: the program never asks whether a call would block, because the kernel makes the call itself.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;What is the difference between non-blocking I/O and asynchronous I/O? Is <code>epoll</code> asynchronous?&rdquo;</p>
+<ul>
+<li><strong>Non-blocking</strong> means a call returns at once instead of waiting. When it succeeds, your thread still did the work: the <code>read()</code> copied the bytes.</li>
+<li><strong>Asynchronous</strong>, or completion-based, means you hand the whole operation to the kernel and learn later that it is finished: <code>io_uring</code> on Linux, IOCP on Windows.</li>
+<li><code>epoll</code> is neither. It is <strong>readiness notification</strong>: it tells you which non-blocking calls would now succeed, and you make them yourself.</li>
+</ul>
+<p>The follow-up is regular files. A local file is always &ldquo;ready&rdquo; to the readiness APIs, and <code>O_NONBLOCK</code> does not stop a read from waiting for the disk. That is why event loops send file I/O to a thread pool (&sect;05) or use <code>io_uring</code> (&sect;06).</p></div></section>
+
+<section id="s2"><div class="steptag"><b>02</b> The trade-off</div><h2>A thread per connection</h2>
+<p>In 1999 Dan Kegel's page &ldquo;The C10K problem&rdquo; opened with &ldquo;It's time for web servers to handle ten thousand clients simultaneously&rdquo;, and surveyed how. The lab's 10,000 connections are that problem. The simplest server accepts a connection and starts a thread to serve it with ordinary blocking calls. The kernel's scheduler does the multiplexing: a thread whose socket has no data sleeps, and a thread whose socket has data is woken. The code reads top to bottom, with no state machines and no callbacks. The question is what each sleeping thread costs.</p>
+<p>Experiment 2 held 10,000 idle TCP connections open, in two containers that differ only in the server's model. It then sent one byte down every connection and waited for every echo:</p>
+<div class="vs"><div class="col"><h4>A thread per connection</h4><ul><li>10,001 threads.</li><li>VmSize 80,630&nbsp;MiB: each thread reserves an 8&nbsp;MiB stack of address space.</li><li>VmRSS 81&nbsp;MiB: about 8&nbsp;KiB of each stack is actually touched.</li><li>Container memory 375&nbsp;MiB, of which <code>kernel_stack</code> 156&nbsp;MiB: 16&nbsp;KiB per thread.</li><li>Echo round: 156.1&nbsp;ms, <strong>10,001</strong> voluntary context switches.</li></ul></div><div class="col"><h4>One <code>epoll</code> loop</h4><ul><li>1 thread.</li><li>VmSize 2&nbsp;MiB.</li><li>VmRSS 1&nbsp;MiB: per connection, only the descriptor and its epoll entry, both kernel memory.</li><li>Container memory 53&nbsp;MiB, <code>kernel_stack</code> 0&nbsp;MiB. Most of it is the 20,000 sockets, both ends, present in both containers.</li><li>Echo round: 69.5&nbsp;ms, <strong>204</strong> voluntary context switches.</li></ul></div></div>
+<p>Each number has a cause:</p>
+<ul>
+<li><strong>Virtual stacks.</strong> <code>pthread_create(3)</code> says the stack-size resource limit sets the default thread stack size, and the container's was 8&nbsp;MiB. 10,000 of them reserve 78&nbsp;GiB of address space. It costs nothing until touched, but it is why a 32-bit process ran out of threads long before it ran out of memory.</li>
+<li><strong>Kernel stacks.</strong> Every thread also has a kernel stack for its system calls: 16&nbsp;KiB on this arm64 kernel, and 4&nbsp;&times;&nbsp;4&nbsp;KiB pages on x86-64 per the kernel's documentation. It never appears in RSS, but it is charged to the container's memory cgroup, where it can trigger an <code>OOMKilled</code> (L14).</li>
+<li><strong>Wake-ups.</strong> To echo one byte on each connection, each of 10,000 threads was woken, ran briefly and went back to sleep: one voluntary context switch each. The loop handled many ready sockets per wake-up. Its count varied across three runs, 3, 38 and 204, against 10,001 every time.</li>
+</ul>
+<p>The round times varied more, 156 to 290&nbsp;ms with threads and 56 to 79&nbsp;ms with the loop across the three runs, but the loop was faster each time. L05 measured what each of those switches costs.</p>
+<p>A thread per connection is still the right model in many places: a few hundred connections, a database driver that only blocks, or requests that are mostly CPU work. Two runtimes give you its programming model on top of the event-loop machinery. Go parks a goroutine that would block, and its netpoller registers every socket with <code>epoll</code>. Java's virtual threads do the same for blocking socket calls (L05).</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Threads are cheap now. Why not one per connection?&rdquo; Cheap is relative to what each connection does. For 10,000 mostly idle connections, the lab paid 156&nbsp;MiB of kernel stacks and 81&nbsp;MiB of user stacks to hold nothing, plus a context switch for every message. A strong answer gives the limits that bite first:</p>
+<ul>
+<li>the container's memory limit, through kernel stacks that do not show in RSS;</li>
+<li>the cgroup's <code>pids.max</code> and the system's <code>kernel.threads-max</code>, since threads count as tasks (L31);</li>
+<li>scheduler and cache churn when thousands of threads wake for small amounts of work.</li>
+</ul>
+<p>It then names the middle ground: a small pool of threads, each running its own event loop, one per core.</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> The mechanism</div><h2>select, poll and epoll ▸</h2>
+<p>All three let one thread sleep until any of many descriptors is ready. They differ in what is passed to the kernel on each call, and so in how their cost grows.</p>
+<ul>
+<li><strong><code>select</code></strong> takes three bitmaps, for read, write and exceptions, each <code>FD_SETSIZE</code> bits long: 1024. Its man page is blunt: it can monitor only descriptors numbered below 1024, &ldquo;an unreasonably low limit for many modern applications&rdquo;, and setting a higher one is undefined behaviour. The bitmaps are overwritten with the result, so the program rebuilds them before every call.</li>
+<li><strong><code>poll</code></strong> takes an array of <code>struct pollfd</code>, one per descriptor, with no numbering limit. The whole array still goes to the kernel on every call. The kernel checks every entry and puts the thread on every descriptor's wait queue. On wake-up it checks them all again and takes the thread off every queue.</li>
+<li><strong><code>epoll</code></strong> keeps the set inside the kernel between calls. <code>epoll_create1</code> makes an instance, <code>epoll_ctl</code> adds, changes or removes one descriptor at a time, and <code>epoll_wait</code> sleeps until something is ready. In the man page's words, the instance holds two lists: the <strong>interest list</strong> of registered descriptors, and the <strong>ready list</strong>, &ldquo;dynamically populated by the kernel as a result of I/O activity&rdquo;.</li>
+</ul>
+<figure><div class="blueprint stepper" id="fig-epoll"><svg viewBox="0 0 680 420" role="img" aria-label="Interactive figure of an epoll instance between a process and five sockets, with the lab's numbers. Steps: epoll_create1 makes an instance with an empty interest list and an empty ready list, itself a file descriptor. epoll_ctl adds five sockets to the interest list, each registration hooking a callback onto the socket; in the lab, 10,000 additions took 5.4 milliseconds. epoll_wait finds the ready list empty and the thread sleeps without scanning anything. Data arrives on fd 7: the socket's wake-up runs epoll's callback, which appends fd 7 to the ready list and wakes the thread. epoll_wait returns one event, for fd 7, and its cost depends on the ready events, not the watched ones: 0.37 microseconds with 10,000 idle pipes, where poll took 487.3. The handler reads 1,000 of 3,000 bytes; in the default level-triggered mode fd 7 stays reportable and the next epoll_wait returns it again. For comparison, poll passes and checks the whole set on every call: 8,057.7 microseconds with 100,000 pipes. Finally, closing fd 7 removes it from the interest list only when no other descriptor shares its open file description; otherwise remove it with EPOLL_CTL_DEL">
+<text class="lbl-xs" x="20" y="18">ONE EPOLL INSTANCE, FIVE SOCKETS · numbers from §07, experiments 2, 3 and 4</text>
+<g class="st" id="ep-proc"><rect class="node-b" x="20" y="34" width="176" height="150" rx="8"/><text class="lbl" x="32" y="56">your process</text>
+<text id="ep-p1" class="wire-mono t-blue" x="32" y="84"></text><text id="ep-p2" class="lbl-xs" x="32" y="106"></text><text id="ep-p3" class="lbl-xs" x="32" y="122"></text><text id="ep-p4" class="lbl-xs t-rust" x="32" y="166"></text></g>
+<g class="st" id="ep-inst"><rect class="node-o" x="214" y="34" width="268" height="150" rx="8"/><text class="lbl" x="226" y="56">epoll instance</text><text class="lbl-xs" x="356" y="56">in the kernel</text>
+<text class="lbl-xs" x="226" y="76">interest list</text>
+<g id="ep-i0"><rect x="226" y="82" width="44" height="24" rx="4"/><text class="lbl-xs" x="248" y="98" text-anchor="middle">fd 5</text></g>
+<g id="ep-i1"><rect x="276" y="82" width="44" height="24" rx="4"/><text class="lbl-xs" x="298" y="98" text-anchor="middle">fd 6</text></g>
+<g id="ep-i2"><rect x="326" y="82" width="44" height="24" rx="4"/><text class="lbl-xs" x="348" y="98" text-anchor="middle">fd 7</text></g>
+<g id="ep-i3"><rect x="376" y="82" width="44" height="24" rx="4"/><text class="lbl-xs" x="398" y="98" text-anchor="middle">fd 8</text></g>
+<g id="ep-i4"><rect x="426" y="82" width="44" height="24" rx="4"/><text class="lbl-xs" x="448" y="98" text-anchor="middle">fd 9</text></g>
+<text class="lbl-xs" x="226" y="124">ready list</text>
+<g id="ep-r"><rect x="326" y="130" width="44" height="24" rx="4" fill="#69B34C"/><text class="lbl-xs" x="348" y="146" text-anchor="middle" style="fill:#fff">fd 7</text></g>
+<text id="ep-k1" class="lbl-xs t-olive" x="226" y="174"></text></g>
+<g class="st" id="ep-socks"><rect class="node-g" x="500" y="34" width="160" height="150" rx="8"/><text class="lbl" x="512" y="56">sockets</text>
+<text id="ep-s0" class="lbl-xs" x="512" y="80"></text><text id="ep-s1" class="lbl-xs" x="512" y="100"></text><text id="ep-s2" class="lbl-xs" x="512" y="120"></text><text id="ep-s3" class="lbl-xs" x="512" y="140"></text><text id="ep-s4" class="lbl-xs" x="512" y="160"></text></g>
+<path id="ep-call" class="flow" d="M196 84 H210" marker-end="url(#arrow)"/>
+<path id="ep-ret" class="flow" d="M214 142 H200" marker-end="url(#arrow)"/>
+<path id="ep-cb" class="flow" d="M500 118 H486" marker-end="url(#arrow)"/>
+<text class="lbl-xs" x="20" y="206">ONE WAIT COSTS</text><text id="ep-cost" class="wire-mono" x="120" y="206"></text>
+<rect x="20" y="222" width="640" height="190" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="ep-t" class="lbl" x="36" y="248"></text>
+<text id="ep-1" class="lbl-sm" x="36" y="274"></text>
+<text id="ep-2" class="lbl-sm" x="36" y="296"></text>
+<text id="ep-3" class="lbl-sm" x="36" y="318"></text>
+<text id="ep-lk" class="lbl-xs" x="36" y="352"></text>
+<text id="ep-l1" class="wire-mono t-blue" style="white-space:pre" x="36" y="374"></text>
+<text id="ep-l2" class="wire-mono t-blue" style="white-space:pre" x="36" y="394"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 2 — interactive: <code>epoll</code> pays for each descriptor once, at <code>epoll_ctl</code>, and for each event once, when it happens; <code>epoll_wait</code> only collects the ready list.</figcaption></figure>
+<p>Experiment 3 measured one wait with N idle pipes and one ready pipe, for N from 10 to 100,000:</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 394" role="img" aria-label="Static log-scale bar chart of the median time for one wait call with N idle pipes and one ready pipe, from the lab. 10 pipes: select 0.5 microseconds, poll 0.5, epoll_wait 0.25. 100 pipes: select 3.2, poll 3.2, epoll_wait 0.25. 1,000 pipes: select impossible because the highest descriptor was 2001, above FD_SETSIZE of 1024; poll 36.2; epoll_wait 0.25. 10,000 pipes: poll 487.3, epoll_wait 0.37. 100,000 pipes: poll 8,057.7 microseconds, epoll_wait 0.33. poll grows in proportion to the descriptors watched, about 50 to 80 nanoseconds each; epoll_wait stays flat">
+<text class="lbl-xs" x="20" y="18">ONE WAIT, N IDLE PIPES + 1 READY · median per call · §07, experiment 3</text>
+<g stroke="#E3DBCB"><line x1="200" y1="28" x2="200" y2="312"/><line x1="284" y1="28" x2="284" y2="312"/><line x1="368" y1="28" x2="368" y2="312"/><line x1="452" y1="28" x2="452" y2="312"/><line x1="536" y1="28" x2="536" y2="312"/><line x1="620" y1="28" x2="620" y2="312"/></g>
+<g class="lbl-xs" text-anchor="middle"><text x="200" y="326">0.1 µs</text><text x="284" y="326">1 µs</text><text x="368" y="326">10 µs</text><text x="452" y="326">100 µs</text><text x="536" y="326">1 ms</text><text x="620" y="326">10 ms</text></g>
+<g class="lbl-sm"><text x="20" y="56">10 pipes</text><text x="20" y="112">100 pipes</text><text x="20" y="168">1,000 pipes</text><text x="20" y="224">10,000 pipes</text><text x="20" y="280">100,000 pipes</text></g>
+<g class="lbl-xs"><text x="120" y="45">select</text><text x="120" y="59">poll</text><text x="120" y="73">epoll_wait</text>
+<text x="120" y="101">select</text><text x="120" y="115">poll</text><text x="120" y="129">epoll_wait</text>
+<text x="120" y="157">select</text><text x="120" y="171">poll</text><text x="120" y="185">epoll_wait</text>
+<text x="120" y="213">select</text><text x="120" y="227">poll</text><text x="120" y="241">epoll_wait</text>
+<text x="120" y="269">select</text><text x="120" y="283">poll</text><text x="120" y="297">epoll_wait</text></g>
+<rect x="200" y="36" width="58.7" height="11" fill="#C98A2B"/><text class="lbl-xs" x="265" y="45">0.5</text>
+<rect x="200" y="50" width="58.7" height="11" fill="#B0532F"/><text class="lbl-xs" x="265" y="59">0.5</text>
+<rect x="200" y="64" width="33.4" height="11" fill="#69B34C"/><text class="lbl-xs" x="240" y="73">0.25</text>
+<rect x="200" y="92" width="126.4" height="11" fill="#C98A2B"/><text class="lbl-xs" x="333" y="101">3.2</text>
+<rect x="200" y="106" width="126.4" height="11" fill="#B0532F"/><text class="lbl-xs" x="333" y="115">3.2</text>
+<rect x="200" y="120" width="33.4" height="11" fill="#69B34C"/><text class="lbl-xs" x="240" y="129">0.25</text>
+<text class="lbl-xs t-rust" x="206" y="157">impossible: the highest fd was 2001, FD_SETSIZE is 1024</text>
+<rect x="200" y="162" width="214.9" height="11" fill="#B0532F"/><text class="lbl-xs" x="421" y="171">36.2</text>
+<rect x="200" y="176" width="33.4" height="11" fill="#69B34C"/><text class="lbl-xs" x="240" y="185">0.25</text>
+<text class="lbl-xs t-rust" x="206" y="213">impossible</text>
+<rect x="200" y="218" width="309.8" height="11" fill="#B0532F"/><text class="lbl-xs" x="516" y="227">487.3</text>
+<rect x="200" y="232" width="47.7" height="11" fill="#69B34C"/><text class="lbl-xs" x="254" y="241">0.37</text>
+<text class="lbl-xs t-rust" x="206" y="269">impossible</text>
+<rect x="200" y="274" width="412.1" height="11" fill="#B0532F"/><text class="lbl-xs" x="619" y="283">8,058</text>
+<rect x="200" y="288" width="43.6" height="11" fill="#69B34C"/><text class="lbl-xs" x="250" y="297">0.33</text>
+<rect x="20" y="338" width="640" height="48" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="357">poll: about 50–80 ns for every descriptor watched, on every call, ready or not.</text>
+<text x="34" y="374">epoll_wait: flat from 10 to 100,000. Registration moved to epoll_ctl: 53.6 ms for 100,000.</text></g>
+</svg></div><figcaption>FIG. 3 — <code>poll</code>'s cost grows with what you watch; <code>epoll_wait</code>'s with what is ready.</figcaption></figure>
+<p>At 10 descriptors the three were within a fraction of a microsecond. At 10,000, one <code>poll</code> took 487&nbsp;&micro;s, so a server that wakes a thousand times a second would spend half a CPU just asking which socket was ready. <code>epoll_wait</code> stayed between 0.25 and 0.37&nbsp;&micro;s throughout. The work did not disappear: <code>epoll_ctl</code> paid about half a microsecond per descriptor to register, 53.6&nbsp;ms for 100,000, once per connection rather than once per wait.</p>
+<p>Other systems split the same way. BSD and macOS have <code>kqueue</code>, a registered-interest design like <code>epoll</code>. Windows offers IOCP, a completion model like <code>io_uring</code>. Portable libraries such as libuv, Tokio's mio and Python's <code>selectors</code> wrap whichever the platform has.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Why is <code>epoll</code> faster than <code>poll</code>? Is it O(1)?&rdquo; <code>poll</code> hands the kernel the whole set on every call, and the kernel checks each descriptor and hooks a wait onto each. <code>epoll</code> registers each descriptor once. Then the descriptor's own wake-up puts it on a ready list, so <code>epoll_wait</code> costs in proportion to the events it returns. The man page claims only that it &ldquo;scales well to large numbers of watched file descriptors&rdquo;, and the lab shows what that means: flat from 10 to 100,000.</p>
+<p>A strong answer adds where <code>poll</code> is fine, which is a handful of descriptors. It also adds that <code>epoll</code> is not free for short-lived connections: each one costs an <code>epoll_ctl</code> to add it, and often one to remove it. The usual follow-up is where to see the watched set: <code>/proc/PID/fdinfo/N</code> for the epoll descriptor lists every one.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> Failure and recovery</div><h2>Level and edge triggering ▸</h2>
+<p><code>epoll</code> can report readiness in two ways. <strong>Level-triggered</strong>, the default, reports a descriptor on every <code>epoll_wait</code> for as long as it is readable or writable. The man page calls <code>epoll</code> in this mode &ldquo;simply a faster <code>poll</code>&rdquo;. <strong>Edge-triggered</strong>, requested with <code>EPOLLET</code>, reports only changes: new data arriving, or room appearing in the send queue. If the handler leaves data behind and waits again, nothing changes, so nothing is reported. The man page's own example ends with the wait that &ldquo;might block indefinitely&rdquo;.</p>
+<p>Experiment 4 sent 3,000 bytes in one write to a socket whose handler reads 1,000 bytes per event:</p>
+<figure><div class="blueprint stepper" id="fig-trigger"><svg viewBox="0 0 680 452" role="img" aria-label="Interactive figure comparing level-triggered and edge-triggered epoll on one socket each, with the lab's results. 3,000 bytes arrive and both modes report EPOLLIN. Each handler reads 1,000 bytes and waits again. Level-triggered reports the socket again because it is still readable, three wake-ups in all, and reads all 3,000 bytes. Edge-triggered reports nothing, because no new data arrived, and epoll_wait times out with 2,000 bytes unread. One more byte arriving is a new edge: one more event, one more 1,000-byte read, and 1,001 bytes still unread. Reading until EAGAIN fixes it: one wake-up reads all 3,000 bytes. EPOLLONESHOT reports once and then disarms the socket until EPOLL_CTL_MOD re-arms it, after which the remaining data is reported at once. Finally, draining one busy socket completely can starve the others, so the epoll man page suggests reading up to a budget and keeping a ready list of your own, round robin">
+<text class="lbl-xs" x="20" y="18">ONE SOCKET EACH, A HANDLER THAT READS 1,000 BYTES PER EVENT · §07, experiment 4</text>
+<g class="st" id="tr-lt"><rect class="node-b" x="20" y="30" width="640" height="122" rx="8"/><text id="tr-ln" class="lbl" x="32" y="52"></text>
+<text class="lbl-xs" x="32" y="84">queued</text>
+<rect id="tr-lq0" x="80" y="70" width="48" height="22" rx="3"/><rect id="tr-lq1" x="132" y="70" width="48" height="22" rx="3"/><rect id="tr-lq2" x="184" y="70" width="48" height="22" rx="3"/><rect id="tr-lq3" x="236" y="70" width="12" height="22" rx="3"/>
+<g id="tr-lc0"><rect x="276" y="68" width="92" height="26" rx="5"/><text class="lbl-xs" x="322" y="85" text-anchor="middle"></text></g>
+<g id="tr-lc1"><rect x="372" y="68" width="92" height="26" rx="5"/><text class="lbl-xs" x="418" y="85" text-anchor="middle"></text></g>
+<g id="tr-lc2"><rect x="468" y="68" width="92" height="26" rx="5"/><text class="lbl-xs" x="514" y="85" text-anchor="middle"></text></g>
+<g id="tr-lc3"><rect x="564" y="68" width="92" height="26" rx="5"/><text class="lbl-xs" x="610" y="85" text-anchor="middle"></text></g>
+<text id="tr-ls" class="lbl-sm" x="32" y="120"></text><text id="tr-ls2" class="lbl-xs" x="32" y="140"></text></g>
+<g class="st" id="tr-et"><rect class="node-o" x="20" y="162" width="640" height="122" rx="8"/><text id="tr-en" class="lbl" x="32" y="184"></text>
+<text class="lbl-xs" x="32" y="216">queued</text>
+<rect id="tr-eq0" x="80" y="202" width="48" height="22" rx="3"/><rect id="tr-eq1" x="132" y="202" width="48" height="22" rx="3"/><rect id="tr-eq2" x="184" y="202" width="48" height="22" rx="3"/><rect id="tr-eq3" x="236" y="202" width="12" height="22" rx="3"/>
+<g id="tr-ec0"><rect x="276" y="200" width="92" height="26" rx="5"/><text class="lbl-xs" x="322" y="217" text-anchor="middle"></text></g>
+<g id="tr-ec1"><rect x="372" y="200" width="92" height="26" rx="5"/><text class="lbl-xs" x="418" y="217" text-anchor="middle"></text></g>
+<g id="tr-ec2"><rect x="468" y="200" width="92" height="26" rx="5"/><text class="lbl-xs" x="514" y="217" text-anchor="middle"></text></g>
+<g id="tr-ec3"><rect x="564" y="200" width="92" height="26" rx="5"/><text class="lbl-xs" x="610" y="217" text-anchor="middle"></text></g>
+<text id="tr-es" class="lbl-sm" x="32" y="252"></text><text id="tr-es2" class="lbl-xs" x="32" y="272"></text></g>
+<rect x="20" y="296" width="640" height="148" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="tr-t" class="lbl" x="36" y="322"></text>
+<text id="tr-1" class="lbl-sm" x="36" y="346"></text>
+<text id="tr-2" class="lbl-sm" x="36" y="368"></text>
+<text id="tr-3" class="lbl-sm" x="36" y="390"></text>
+<text id="tr-lk" class="lbl-xs" x="36" y="416"></text>
+<text id="tr-l1" class="wire-mono t-blue" style="white-space:pre" x="36" y="434"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 4 — interactive: level-triggered reports a state, edge-triggered a change; an edge-triggered handler that stops before <code>EAGAIN</code> strands the rest.</figcaption></figure>
+<p>The results:</p>
+<ul>
+<li><strong>Level-triggered</strong>: 3 wake-ups, 3,000 bytes read, 0 left. Slow, but correct.</li>
+<li><strong>Edge-triggered, 1,000 per event</strong>: 1 wake-up, 1,000 bytes read, and <code>epoll_wait</code> timed out with <strong>2,000 bytes unread</strong>. That is the hung request from &sect;00. One more byte from the client produced one more event and one more 1,000-byte read, leaving 1,001 unread.</li>
+<li><strong>Edge-triggered, read until <code>EAGAIN</code></strong>: 1 wake-up, 3,000 bytes, 0 left. This is the man page's rule: use edge-triggered mode only &ldquo;with nonblocking file descriptors&rdquo; and &ldquo;by waiting for an event only after <code>read(2)</code> or <code>write(2)</code> return <code>EAGAIN</code>&rdquo;. A blocking descriptor would hang on the final read instead.</li>
+<li><strong><code>EPOLLONESHOT</code></strong>: one event, then nothing while 2,000 bytes waited, until <code>EPOLL_CTL_MOD</code> re-armed it and the next wait returned at once.</li>
+</ul>
+<div class="vs"><div class="col"><h4>Level-triggered (default)</h4><ul><li>Forgiving: data left behind is reported again.</li><li>Writes need care. A socket with room in its send queue is writable almost all the time, so <code>EPOLLOUT</code> must be added only while output is pending, and removed afterwards, at one <code>epoll_ctl</code> each way.</li><li>A listening socket that cannot be accepted from, for example after <code>EMFILE</code>, is reported on every wait: the 100% CPU loop of L15.</li></ul></div><div class="col"><h4>Edge-triggered (<code>EPOLLET</code>)</h4><ul><li>Each change is reported once, so a socket can be registered once for both <code>EPOLLIN</code> and <code>EPOLLOUT</code> and never modified. Go's netpoller does exactly this.</li><li>Every handler must read, write or accept until <code>EAGAIN</code>, and must remember unfinished work itself.</li><li>Draining one fast socket to the end can starve the others. The man page suggests your own ready list, served round robin, with a budget per turn.</li></ul></div></div>
+<p>With several threads waiting on one epoll instance, the modes also differ in who wakes. The man page notes that when an edge-triggered descriptor becomes ready, &ldquo;just one of the threads (or processes) is awoken&rdquo;. <code>EPOLLONESHOT</code> adds a guarantee: no second thread is handed the same connection until the first re-arms it, so two threads never read one socket at once.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Edge-triggered or level-triggered: which would you use, and what is the classic edge-triggered bug?&rdquo; The bug is a handler that reads once, or reads a fixed amount, and returns to <code>epoll_wait</code> with data still queued. No new edge comes, so the connection sits until the client happens to send more. In the lab, 2,000 of 3,000 bytes sat unread. The fix is non-blocking sockets and loops that run until <code>EAGAIN</code>, plus a per-connection budget so one busy client cannot starve the rest.</p>
+<p>A strong answer states the trade-off. Level-triggered is easier to get right and is what most libraries default to. Edge-triggered saves <code>epoll_ctl</code> calls and repeated wake-ups, at the price of correctness depending on every handler. <code>EPOLLONESHOT</code> is the tool for handing one connection to one worker thread at a time.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> The pattern</div><h2>The event loop</h2>
+<p>An <strong>event loop</strong> is a thread that repeats three steps forever. It waits in <code>epoll_wait</code>, with a timeout set to when the next timer is due. It runs the handler for each ready descriptor. Then it runs the timers that have come due. Each handler is a small state machine: read what is there, parse what is complete, write what fits, and remember the rest for the next event. nginx runs one such loop in each worker process, typically one per CPU (<code>worker_processes auto</code>). Node.js runs one, through libuv. Redis serves every client from one, and its documentation describes the design as &ldquo;mostly single threaded&rdquo;, with all requests &ldquo;served sequentially&rdquo;.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 420" role="img" aria-label="Static figure of an event loop and its thread pool, with the lab's stall results. The loop: epoll_wait with a timeout equal to the next timer, sleeping until a descriptor is ready; then run the handler of each ready descriptor, which reads until EAGAIN, parses and writes what fits; then run the timers that are due; and back to epoll_wait. Work that would block, such as regular-file I/O, getaddrinfo or CPU-heavy code, is handed to a thread pool, libuv's has 4 threads by default; when it finishes it wakes the loop through an eventfd or pipe that the loop watches. The rule: nothing in the loop may block, every descriptor is non-blocking and the only sleep is epoll_wait. From the lab: a 100 millisecond blocking call inside the loop made another client's slowest ping take 101.9 milliseconds, median 0.07; moved to a worker thread, the slowest ping took 3.9 milliseconds, median 0.17">
+<text class="lbl-xs" x="20" y="18">ONE EVENT LOOP AND ITS ESCAPE HATCH · lab numbers from §07, experiment 6</text>
+<rect class="node-b" x="40" y="34" width="300" height="52" rx="8"/><text class="lbl" x="54" y="56">epoll_wait(ep, ev, 64, timeout)</text><text class="lbl-xs" x="54" y="74">sleeps until an fd is ready or a timer is due</text>
+<rect class="node-o" x="40" y="114" width="300" height="52" rx="8"/><text class="lbl" x="54" y="136">run each ready fd's handler</text><text class="lbl-xs" x="54" y="154">read to EAGAIN, parse, write what fits</text>
+<rect class="node-v" x="40" y="194" width="300" height="52" rx="8"/><text class="lbl" x="54" y="216">run the timers that are due</text><text class="lbl-xs" x="54" y="234">timeouts, keepalives, retries</text>
+<path class="flow" d="M190 86 V110" marker-end="url(#arrow)"/><path class="flow" d="M190 166 V190" marker-end="url(#arrow)"/>
+<path class="flow" d="M40 220 H24 V60 H36" marker-end="url(#arrow)"/>
+<rect class="node-g" x="420" y="104" width="240" height="96" rx="8"/><text class="lbl" x="434" y="126">thread pool</text><text class="lbl-xs" x="434" y="146">regular-file reads and writes</text><text class="lbl-xs" x="434" y="162">getaddrinfo, CPU-heavy code</text><text class="lbl-xs" x="434" y="178">libuv: 4 threads by default</text>
+<path class="flow" d="M340 140 H416" marker-end="url(#arrow)"/><text class="lbl-xs t-blue" x="348" y="132">hand off</text>
+<path class="flow-g" d="M540 104 V60 H344" marker-end="url(#arrow)"/><text class="lbl-xs t-green" x="372" y="52">done: write to an eventfd the loop watches</text>
+<rect x="20" y="262" width="640" height="34" rx="8" fill="#F6E7DE" stroke="#B0532F"/>
+<text class="lbl-sm" x="34" y="284" style="fill:#B0532F">THE RULE: nothing in the loop may block. Every fd non-blocking; the only sleep is epoll_wait.</text>
+<text class="lbl-xs" x="20" y="320">CLIENT B'S PING, EVERY 2 ms, WHILE CLIENT A'S REQUEST NEEDS A 100 ms CALL · slowest of 200</text>
+<g stroke="#E3DBCB"><line x1="250" y1="330" x2="250" y2="388"/><line x1="350" y1="330" x2="350" y2="388"/><line x1="450" y1="330" x2="450" y2="388"/><line x1="550" y1="330" x2="550" y2="388"/></g>
+<text class="lbl-xs" x="20" y="348">the call inside the loop</text><rect x="250" y="338" width="356.7" height="14" fill="#B0532F"/><text class="lbl-xs" x="612" y="349">101.9 ms</text>
+<text class="lbl-xs" x="20" y="374">the call on a worker thread</text><rect x="250" y="364" width="13.7" height="14" fill="#69B34C"/><text class="lbl-xs" x="270" y="375">3.9 ms</text>
+<g class="lbl-xs" text-anchor="middle"><text x="250" y="402">0</text><text x="350" y="402">~29 ms</text><text x="450" y="402">~57 ms</text><text x="550" y="402">~86 ms</text></g>
+<text class="lbl-xs" x="20" y="414">medians 0.07 and 0.17 ms: the loop is fast until one handler is not</text>
+</svg></div><figcaption>FIG. 5 — the loop is only as fast as its slowest handler; anything that can wait goes to a thread, and comes back as an event.</figcaption></figure>
+<p>Experiment 6 is that rule broken. One client pinged the loop every 2&nbsp;ms while another sent a request whose handler made a 100&nbsp;ms blocking call, standing in for a synchronous file read, a DNS lookup or a slow computation. The ping that arrived during the call waited for all of it: 101.9&nbsp;ms against a median of 0.07. With the call moved to a worker thread that wrote its reply when done, the slowest ping took 3.9&nbsp;ms. Other runs gave 100.4 to 109.2&nbsp;ms inside the loop and 3.2 to 10.6&nbsp;ms on a thread. Pings of a few milliseconds appeared in both modes; they come from the Docker VM's scheduling, not from the call. In a real server every connection on that loop would have waited, not one.</p>
+<p>That is why event-loop runtimes keep thread pools beside the loop. libuv runs &ldquo;all file system operations, as well as <code>getaddrinfo</code> and <code>getnameinfo</code> requests&rdquo; on a pool whose default size is 4, settable with <code>UV_THREADPOOL_SIZE</code> up to 1024. So in Node.js, five slow file reads or DNS lookups at once leave the fifth waiting for a free thread, while the loop stays responsive. nginx has a <code>thread_pool</code>, 32 threads by default, for reading and sending files &ldquo;without blocking worker processes&rdquo;. Redis's documentation warns that because it is single threaded, a slow command makes &ldquo;all the other clients&rdquo; wait, and it moves its <code>fdatasync</code> to a background thread.</p>
+<p>Three more parts complete a loop:</p>
+<ul>
+<li><strong>Output buffers and backpressure.</strong> A non-blocking <code>write()</code> may take only part of a response. The loop keeps the rest, waits for <code>EPOLLOUT</code>, and stops reading from a client whose unsent output passes a limit. Otherwise a slow reader makes the server buffer without bound (L30).</li>
+<li><strong>Timers.</strong> The <code>epoll_wait</code> timeout is the time until the earliest timer, so idle timeouts and retries need no extra thread. <code>timerfd</code> turns a timer into a descriptor if you prefer events.</li>
+<li><strong>Signals and other threads.</strong> A handler or worker wakes a sleeping loop by writing to an <code>eventfd</code> or a pipe that the loop watches (L06).</li>
+</ul>
+<p><strong>Several loops, one port.</strong> To use every core, servers run one loop per CPU, and all of them must accept connections from one port. If each worker's epoll instance watches the same listening socket, one new connection wakes every worker: the <strong>thundering herd</strong>. Experiment 5 had 8 processes, each with its own epoll, watching one listening socket. One connection woke all 8 in every trial. One to four of them returned from <code>epoll_wait</code>, one accepted, and the rest got <code>EAGAIN</code>. The others were woken, found the connection gone when <code>epoll_wait</code> re-checked the socket, and went back to sleep. With <code>EPOLLEXCLUSIVE</code>, added in Linux 4.5 &ldquo;for avoiding thundering herd problems&rdquo;, exactly one process woke in every trial, and seven slept through.</p>
+<div class="tradeoff"><table><thead><tr><th>Way to share a port</th><th>Who wakes for one connection</th><th>Notes</th></tr></thead><tbody>
+<tr><td>one listening socket in every worker's epoll</td><td>every worker: 8 of 8 in the lab</td><td>Wasted wake-ups; mostly harmless at low rates, costly with many workers.</td></tr>
+<tr><td>the same, with <code>EPOLLEXCLUSIVE</code></td><td>one or more: 1 of 8 in every trial</td><td>nginx says <code>accept_mutex</code>, its older fix, is unnecessary with <code>EPOLLEXCLUSIVE</code>; it has been off by default since 1.11.3.</td></tr>
+<tr><td><code>SO_REUSEPORT</code>, a listening socket per worker</td><td>the worker whose socket the kernel chose</td><td>The kernel spreads connections by a hash of the 4-tuple; a busy worker still gets its share (L24).</td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;How do nginx, Node.js and Redis serve thousands of connections with one thread, and what breaks it?&rdquo; Each runs an event loop: non-blocking sockets, one <code>epoll_wait</code> for all of them, and short handlers. What breaks it is anything that blocks or runs long in a handler, because every connection on that loop waits. In the lab, one 100&nbsp;ms call delayed another client's ping by 101.9&nbsp;ms. Examples are a synchronous file read, a DNS lookup through <code>getaddrinfo</code>, a <code>KEYS *</code> in Redis, or a CPU-heavy JSON parse in Node.</p>
+<p>A strong answer adds the escape hatches, which are thread pools and <code>io_uring</code>, and how to spot the problem. Event-loop lag is a metric worth exporting. The usual follow-up is the thundering herd: <code>EPOLLEXCLUSIVE</code> or <code>SO_REUSEPORT</code>.</p></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> The trade-off</div><h2><code>io_uring</code>: completions instead of readiness</h2>
+<p>Readiness has two limits. It does not work for regular files: <code>O_NONBLOCK</code> has no effect on them, and <code>epoll_ctl</code> refuses them with <code>EPERM</code>, which its man page gives for &ldquo;a regular file or a directory&rdquo;. And every operation is still one system call: an <code>epoll_wait</code>, then a <code>read</code>, then a <code>write</code>. <code>io_uring</code>, merged in Linux 5.1 in 2019, removes both.</p>
+<p>A program and the kernel share two ring buffers in memory. The program writes <strong>submission queue entries</strong> (SQEs) into one: &ldquo;read 4&nbsp;KiB from fd 5 at offset X into this buffer&rdquo;. One <code>io_uring_enter</code> call hands the kernel any number of them. The kernel performs each operation, inline if it can or in the background if it must wait, and writes one <strong>completion queue entry</strong> (CQE) per request into the other ring, holding the result. Completions can arrive in any order. With <code>IORING_SETUP_SQPOLL</code>, a kernel thread polls the submission ring, and the program can submit without any system call at all. Multishot requests go further: since 5.19, one accept SQE produces a CQE for every new connection.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 430" role="img" aria-label="Static figure of io_uring's two rings and the lab's results. The process fills submission queue entries, each describing a read of a file descriptor into a buffer at an offset, then calls io_uring_enter once for the whole batch. The kernel takes the entries, performs each read inline if the data is cached or on the device otherwise, and posts one completion queue entry per request with the result in bytes. The process reaps completions from the shared completion ring without a system call. From the lab, 20,000 random 4 KiB reads with O_DIRECT: pread one at a time ran at 29,552 reads a second, 33.8 microseconds each, with 20,000 system calls; io_uring with up to 64 queued ran at 231,564 reads a second with 690 submit-and-wait calls. The same reads from a fully cached file: 1.3 microseconds each with pread and 65,536 calls, 1.0 microseconds with io_uring and 1,024 calls. Under Docker's default seccomp profile, io_uring_setup failed with Operation not permitted">
+<text class="lbl-xs" x="20" y="18">io_uring: TWO RINGS IN SHARED MEMORY · lab numbers from §07, experiment 7</text>
+<rect class="node-b" x="20" y="34" width="190" height="186" rx="8"/><text class="lbl" x="32" y="56">your process</text>
+<text class="lbl-xs" x="32" y="82">1 · fill SQEs:</text><text class="wire-mono t-blue" x="32" y="100">read(fd, buf, off)</text>
+<text class="lbl-xs" x="32" y="126">2 · one io_uring_enter</text><text class="lbl-xs" x="32" y="140">    for the whole batch</text>
+<text class="lbl-xs" x="32" y="174">4 · reap CQEs from the</text><text class="lbl-xs" x="32" y="188">    ring: no syscall</text>
+<rect x="232" y="34" width="216" height="186" rx="8" fill="#FDFBF6" stroke="#8A7F6A" stroke-dasharray="5 4"/><text class="lbl-xs" x="244" y="52">SHARED MEMORY (mmap)</text>
+<text class="lbl-sm" x="244" y="76">submission queue</text>
+<g><rect x="244" y="84" width="22" height="26" rx="3" fill="#4A7BA6"/><rect x="269" y="84" width="22" height="26" rx="3" fill="#4A7BA6"/><rect x="294" y="84" width="22" height="26" rx="3" fill="#4A7BA6"/><rect x="319" y="84" width="22" height="26" rx="3" fill="#4A7BA6"/><rect x="344" y="84" width="22" height="26" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="369" y="84" width="22" height="26" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="394" y="84" width="22" height="26" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="419" y="84" width="22" height="26" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/></g>
+<text class="lbl-sm" x="244" y="146">completion queue</text>
+<g><rect x="244" y="154" width="22" height="26" rx="3" fill="#69B34C"/><rect x="269" y="154" width="22" height="26" rx="3" fill="#69B34C"/><rect x="294" y="154" width="22" height="26" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="319" y="154" width="22" height="26" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="344" y="154" width="22" height="26" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="369" y="154" width="22" height="26" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="394" y="154" width="22" height="26" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/><rect x="419" y="154" width="22" height="26" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/></g>
+<text class="lbl-xs" x="244" y="204">SQE: a request · CQE: its result</text>
+<rect class="node-o" x="470" y="34" width="190" height="186" rx="8"/><text class="lbl" x="482" y="56">the kernel</text>
+<text class="lbl-xs" x="482" y="82">3 · runs each request:</text><text class="lbl-xs" x="482" y="98">inline if the data is</text><text class="lbl-xs" x="482" y="112">cached, on the device</text><text class="lbl-xs" x="482" y="126">otherwise, many at once</text>
+<text class="lbl-xs" x="482" y="152">posts one CQE per SQE,</text><text class="lbl-xs" x="482" y="166">in any order</text>
+<path class="flow" d="M210 97 H240" marker-end="url(#arrow)"/><path class="flow" d="M448 97 H466" marker-end="url(#arrow)"/>
+<path class="flow-g" d="M470 167 H452" marker-end="url(#arrow)"/><path class="flow-g" d="M232 167 H214" marker-end="url(#arrow)"/>
+<text class="lbl-xs" x="20" y="246">20,000 RANDOM 4 KiB READS, O_DIRECT, FROM THE VM'S DISK · reads per second</text>
+<g stroke="#E3DBCB"><line x1="230" y1="254" x2="230" y2="304"/><line x1="330" y1="254" x2="330" y2="304"/><line x1="430" y1="254" x2="430" y2="304"/><line x1="530" y1="254" x2="530" y2="304"/></g>
+<text class="lbl-xs" x="20" y="270">pread, one at a time</text><rect x="230" y="260" width="29.6" height="14" fill="#B0532F"/><text class="lbl-xs" x="266" y="271">29,552/s · 20,000 syscalls</text>
+<text class="lbl-xs" x="20" y="294">io_uring, 64 in flight</text><rect x="230" y="284" width="231.6" height="14" fill="#69B34C"/><text class="lbl-xs" x="468" y="295">231,564/s · 690 enters</text>
+<g class="lbl-xs" text-anchor="middle"><text x="230" y="318">0</text><text x="330" y="318">100k/s</text><text x="430" y="318">200k/s</text><text x="530" y="318">300k/s</text></g>
+<rect x="20" y="332" width="640" height="88" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="352">From the page cache, 65,536 reads: pread 1.3 µs each, 65,536 syscalls; io_uring 1.0 µs, 1,024 calls.</text>
+<text x="34" y="370">On the disk, the gain is parallelism: 64 reads progress at once from one thread.</text>
+<text x="34" y="388">Docker's default seccomp profile: io_uring_setup → "Operation not permitted".</text>
+<text x="34" y="406">epoll cannot watch a regular file at all: epoll_ctl returns EPERM.</text></g>
+</svg></div><figcaption>FIG. 6 — <code>io_uring</code> batches many operations into one system call and lets them complete in parallel, on files as well as sockets.</figcaption></figure>
+<p>Experiment 7 made 20,000 random 4&nbsp;KiB reads of a 256&nbsp;MiB file with <code>O_DIRECT</code>, so that every read went to the device:</p>
+<ul>
+<li><strong>One <code>pread</code> at a time</strong>: 29,552 reads a second, 33.8&nbsp;&micro;s each, 20,000 system calls. The device served one request, then sat idle while the program issued the next.</li>
+<li><strong><code>io_uring</code> with up to 64 in flight</strong>: 231,564 reads a second, 7.8 times as many, with 690 submit-and-wait calls. By Little's law, 64 requests in flight at 231,564 a second means each spent about 276&nbsp;&micro;s in the queue. Each read was slower, but 64 progressed at once.</li>
+<li><strong>From the page cache</strong>, 65,536 reads: 1.3&nbsp;&micro;s each with <code>pread</code> and 1.0 with <code>io_uring</code>, in 1,024 calls instead of 65,536. Here the gain is fewer system calls, not parallelism.</li>
+</ul>
+<p>Run under <code>strace -c</code>, the same program made 151,072 <code>pread64</code> calls, which is 20,000 + 65,536 + 65,536 including the pass that warmed the cache, and 1,424 <code>io_uring_enter</code> calls. The disk numbers moved between runs, from 11,468 to 29,552 reads a second one at a time and from 71,335 to 231,564 with <code>io_uring</code>. <code>io_uring</code> was 6 to 13 times faster in every run, on a virtual disk that is a file on the Mac. A thread pool of 64 threads calling <code>pread</code> would also keep 64 reads in flight. <code>io_uring</code> does it from one thread, with no thread stacks and a system call per batch.</p>
+<p>The catch is security and availability. The first run of experiment 7 failed: under Docker's default seccomp profile, <code>io_uring_setup</code> returned &ldquo;Operation not permitted&rdquo;. Docker's documentation lists <code>io_uring_setup</code>, <code>io_uring_enter</code> and <code>io_uring_register</code> as &ldquo;blocked due to security vulnerabilities that can be exploited to break out of containers&rdquo;. containerd's default profile blocks them too. Google reported in 2023 that 60% of the kernel exploits submitted to its kCTF reward programme in the preceding year used <code>io_uring</code>. It disabled <code>io_uring</code> on ChromeOS and its production servers, and blocked it for Android apps. The kernel itself offers <code>kernel.io_uring_disabled</code>: 0 allows everyone, 1 only privileged processes or members of <code>io_uring_group</code>, and 2 no one. A library that uses <code>io_uring</code> must expect <code>EPERM</code> and fall back to <code>epoll</code> and a thread pool.</p>
+<div class="vs"><div class="col"><h4><code>epoll</code> + non-blocking calls</h4><ul><li>Readiness: &ldquo;this socket can be read now&rdquo;.</li><li>Sockets, pipes, <code>eventfd</code>, <code>timerfd</code>; not regular files.</li><li>One system call per operation, plus the wait.</li><li>Available everywhere Linux runs, including default container profiles.</li></ul></div><div class="col"><h4><code>io_uring</code></h4><ul><li>Completion: &ldquo;this read is done, here is the result&rdquo;.</li><li>Files, sockets and many other operations, with many in flight from one thread.</li><li>One system call per batch, or none with <code>SQPOLL</code>.</li><li>Blocked by Docker's and containerd's default seccomp profiles, and disabled in some fleets.</li></ul></div></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;What is <code>io_uring</code>, and when would you choose it over <code>epoll</code>?&rdquo; It is Linux's completion-based interface. Requests go into a submission ring shared with the kernel, results come back in a completion ring, and one <code>io_uring_enter</code> submits a whole batch. Choose it when the work is file or disk I/O, which <code>epoll</code> cannot wait on, or when system-call overhead dominates at very high request rates.</p>
+<p>A strong answer names the costs. The kernel interface is large and has been a major source of exploits, so it is blocked by default in Docker and containerd and disabled in some fleets. Many deployments therefore cannot use it, and code needs an <code>epoll</code> fallback. For ordinary network servers, <code>epoll</code> with an event loop per core is still the standard answer.</p></div></section>
+
+<section id="s7"><div class="steptag"><b>07</b> Build</div><h2>Seven experiments, one container each</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Docker · Debian 13 · GCC 14.2 · liburing 2.9 · strace</span></div><div class="wbody">
+<div class="wname">Block, poll, epoll, trigger, herd, stall, and ring: the same waits measured seven ways</div><p class="wprompt"><code>io.c</code> holds the experiments:</p>
+<ul>
+<li>blocking and non-blocking <code>read</code>, <code>accept</code> and <code>write</code>;</li>
+<li>10,000 idle connections served by a thread each or by one <code>epoll</code> loop;</li>
+<li>one wait with N idle pipes under <code>select</code>, <code>poll</code> and <code>epoll_wait</code>;</li>
+<li>level- and edge-triggered handlers, and <code>EPOLLONESHOT</code>;</li>
+<li>8 processes waiting on one listening socket, with and without <code>EPOLLEXCLUSIVE</code>;</li>
+<li>a 100&nbsp;ms blocking call inside a loop and on a thread;</li>
+<li>random reads, one <code>pread</code> at a time and 64 at a time through <code>io_uring</code>.</li>
+</ul>
+<p><code>l17-lab.sh</code> runs each one in a fresh container. Everything uses TCP loopback, pipes, or a file on a named Docker volume that the script deletes at the end. No sysctl is changed. Only experiment 7 changes a default: after showing that <code>io_uring</code> is refused, it reruns with <code>--security-opt seccomp=unconfined</code>. Do that only for a throwaway lab container.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running, predict:</p>
+<ul>
+<li>the memory and context switches of 10,000 idle threads against one loop;</li>
+<li>how one <code>poll</code> call scales from 10 to 100,000 descriptors, and one <code>epoll_wait</code>;</li>
+<li>how many of 3,000 bytes an edge-triggered handler reads if it reads 1,000 per event;</li>
+<li>how many of 8 processes one connection wakes;</li>
+<li>the slowest ping while the loop makes a 100&nbsp;ms call;</li>
+<li>how much 64 reads in flight beat one at a time.</li>
+</ul></div><div class="ws"><span class="wsk">2 · Run</span><p>Put the three files in one folder and run <code>sh l17-lab.sh</code>. It takes about a minute once the image is built.</p></div><div class="ws"><span class="wsk">3 · Read the evidence</span><p>For each result, name where the waiting happened: in a thread asleep in a call, in a scan of every descriptor, on a ready list, in a socket queue nobody read, or in the device's queue.</p></div></div>
+<p class="codetag">dockerfile · Dockerfile.l17</p>
+<pre class="code"><code>FROM debian:13
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends gcc libc6-dev liburing-dev strace procps &amp;&amp; rm -rf /var/lib/apt/lists/*
+WORKDIR /work</code></pre>
+<p class="codetag">c · io.c</p>
+<pre class="code"><code>/* io.c: how a server waits for I/O, measured on TCP loopback, pipes and a file.
+   ./io block              blocking vs non-blocking read, accept and write
+   ./io conns MODEL N      hold N idle connections, then echo 1 byte on each: MODEL = threads | epoll
+   ./io scale              one wait with N idle descriptors and 1 ready: select, poll, epoll
+   ./io trigger            level- vs edge-triggered epoll, a handler that reads 1,000 bytes per event
+   ./io herd               8 processes wait on one listening socket: who wakes, with and without EPOLLEXCLUSIVE
+   ./io stall              one blocking call inside an event loop, and the same call moved to a thread
+   ./io uring FILE         4 KiB reads: one pread at a time vs 64 in flight through io_uring */
+#define _GNU_SOURCE
+#include &lt;arpa/inet.h&gt;
+#include &lt;errno.h&gt;
+#include &lt;fcntl.h&gt;
+#include &lt;liburing.h&gt;
+#include &lt;netinet/in.h&gt;
+#include &lt;netinet/tcp.h&gt;
+#include &lt;poll.h&gt;
+#include &lt;pthread.h&gt;
+#include &lt;stdatomic.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/epoll.h&gt;
+#include &lt;sys/ioctl.h&gt;
+#include &lt;sys/resource.h&gt;
+#include &lt;sys/select.h&gt;
+#include &lt;sys/socket.h&gt;
+#include &lt;sys/wait.h&gt;
+#include &lt;time.h&gt;
+#include &lt;unistd.h&gt;
+
+static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &amp;t); return t.tv_sec + t.tv_nsec / 1e9; }
+static void die(const char *what) { perror(what); exit(1); }
+static int cmp(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x &gt; y) - (x &lt; y); }
+static void nonblock(int fd) { fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK); }
+static const char *ename(int e) { return e == EAGAIN ? "EAGAIN" : strerrorname_np(e); }
+
+static int listener(int *port, int backlog) {
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    socklen_t len = sizeof a; int l = socket(AF_INET, SOCK_STREAM, 0);
+    if (l &lt; 0 || bind(l, (struct sockaddr *)&amp;a, sizeof a) || listen(l, backlog)) die("listen");
+    getsockname(l, (struct sockaddr *)&amp;a, &amp;len); *port = ntohs(a.sin_port); return l;
+}
+static int dial(int port) {
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    int c = socket(AF_INET, SOCK_STREAM, 0), one = 1;
+    if (c &lt; 0 || connect(c, (struct sockaddr *)&amp;a, sizeof a)) die("connect");
+    setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &amp;one, sizeof one); return c;
+}
+
+/* ---- 1 · what blocking means ---- */
+static void block(void) {
+    int port, l = listener(&amp;port, 16), c = dial(port), s = accept(l, NULL, NULL); char b[65536]; double t;
+    if (fork() == 0) { usleep(200000); if (write(c, "x", 1) != 1) _exit(1); _exit(0); }
+    t = now(); ssize_t n = read(s, b, sizeof b);
+    printf("  read() on a blocking socket, the peer writes 200 ms later: returned %zd after %.1f ms\n", n, (now() - t) * 1e3);
+    wait(NULL); nonblock(s);
+    t = now(); n = read(s, b, sizeof b);
+    printf("  read() on a non-blocking socket with nothing queued:     returned %zd %s after %.1f us\n", n, ename(errno), (now() - t) * 1e6);
+    nonblock(l); t = now(); n = accept(l, NULL, NULL);
+    printf("  accept() on a non-blocking listener with no connection:  returned %zd %s after %.1f us\n", n, ename(errno), (now() - t) * 1e6);
+    int sb, rb; socklen_t len = sizeof sb; getsockopt(c, SOL_SOCKET, SO_SNDBUF, &amp;sb, &amp;len); getsockopt(s, SOL_SOCKET, SO_RCVBUF, &amp;rb, &amp;len);
+    nonblock(c); long total = 0; memset(b, 'w', sizeof b);
+    while ((n = write(c, b, sizeof b)) &gt; 0) total += n;
+    printf("  write() to a peer that never reads, non-blocking: %ld bytes accepted, then %s\n", total, ename(errno));
+    printf("    (SO_SNDBUF here %d, the peer's SO_RCVBUF %d: the bytes sit in both queues)\n", sb, rb);
+    fcntl(c, F_SETFL, fcntl(c, F_GETFL) &amp; ~O_NONBLOCK);
+    struct timeval tv = {0, 200000}; setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &amp;tv, sizeof tv);
+    t = now(); n = write(c, b, sizeof b);
+    printf("  the same write() made blocking, with a 200 ms SO_SNDTIMEO: returned %zd %s after %.1f ms\n", n, ename(errno), (now() - t) * 1e3);
+}
+
+/* ---- 2 · N idle connections: a thread each, or one epoll loop ---- */
+static atomic_long echoed;
+static void *conn_thread(void *arg) {
+    int fd = (int)(long)arg; char b;
+    while (read(fd, &amp;b, 1) == 1) { if (write(fd, &amp;b, 1) != 1) break; echoed++; }
+    close(fd); return NULL;
+}
+static long cg(const char *file, const char *key) {
+    char path[128], k[64]; long v, out = -1; snprintf(path, sizeof path, "/sys/fs/cgroup/%s", file);
+    FILE *f = fopen(path, "r");
+    if (f &amp;&amp; !key) { if (fscanf(f, "%ld", &amp;out) != 1) out = -1; }
+    else while (f &amp;&amp; fscanf(f, "%63s %ld", k, &amp;v) == 2) if (!strcmp(k, key)) out = v;
+    if (f) fclose(f);
+    return out;
+}
+static void stats(const char *model, int n) {
+    FILE *f = fopen("/proc/self/status", "r"); char line[256]; long th = 0, rss = 0, vsz = 0;
+    while (fgets(line, sizeof line, f)) { sscanf(line, "Threads: %ld", &amp;th); sscanf(line, "VmRSS: %ld", &amp;rss); sscanf(line, "VmSize: %ld", &amp;vsz); }
+    fclose(f);
+    printf("  %-7s %d idle connections: server %ld threads, VmRSS %ld MiB, VmSize %ld MiB\n", model, n, th, rss &gt;&gt; 10, vsz &gt;&gt; 10);
+    printf("          container: memory.current %ld MiB, of which kernel_stack %ld MiB, sock %ld MiB\n",
+           cg("memory.current", NULL) &gt;&gt; 20, cg("memory.stat", "kernel_stack") &gt;&gt; 20, cg("memory.stat", "sock") &gt;&gt; 20);
+}
+static void conns(const char *model, int n) {
+    int port, l = listener(&amp;port, 4096), up[2], down[2]; char x; double round;
+    if (pipe(up) || pipe(down)) die("pipe");
+    if (fork() == 0) {                                         /* the clients: n connections, one process */
+        int *c = malloc(n * sizeof *c);
+        for (int i = 0; i &lt; n; i++) c[i] = dial(port);
+        if (write(up[1], "c", 1) != 1 || read(down[0], &amp;x, 1) != 1) _exit(1);
+        double t = now();
+        for (int i = 0; i &lt; n; i++) if (write(c[i], "p", 1) != 1) _exit(1);
+        for (int i = 0; i &lt; n; i++) if (read(c[i], &amp;x, 1) != 1) _exit(1);
+        round = now() - t;
+        if (write(up[1], &amp;round, sizeof round) != sizeof round || read(down[0], &amp;x, 1) != 1) _exit(1);
+        _exit(0);
+    }
+    struct rusage r0, r1;
+    if (!strcmp(model, "threads")) {
+        for (int i = 0; i &lt; n; i++) {
+            int s = accept(l, NULL, NULL); pthread_t t;
+            if (s &lt; 0 || pthread_create(&amp;t, NULL, conn_thread, (void *)(long)s)) die("accept/pthread_create");
+            pthread_detach(t);
+        }
+        if (read(up[0], &amp;x, 1) != 1) die("read");
+        usleep(300000); stats(model, n);
+        getrusage(RUSAGE_SELF, &amp;r0);
+        if (write(down[1], "g", 1) != 1 || read(up[0], &amp;round, sizeof round) != sizeof round) die("pipe");
+        getrusage(RUSAGE_SELF, &amp;r1);
+    } else {
+        int ep = epoll_create1(0), accepted = 0, phase = 0; struct epoll_event e = {.events = EPOLLIN}, ev[256];
+        nonblock(l); e.data.fd = l; epoll_ctl(ep, EPOLL_CTL_ADD, l, &amp;e); e.data.fd = up[0]; epoll_ctl(ep, EPOLL_CTL_ADD, up[0], &amp;e);
+        while (phase &lt; 2) {
+            int k = epoll_wait(ep, ev, 256, -1);
+            for (int i = 0; i &lt; k; i++) {
+                int fd = ev[i].data.fd;
+                if (fd == l) { int s; while ((s = accept(l, NULL, NULL)) &gt;= 0) { nonblock(s); e.data.fd = s; epoll_ctl(ep, EPOLL_CTL_ADD, s, &amp;e); accepted++; } }
+                else if (fd == up[0] &amp;&amp; phase == 0) {
+                    if (read(up[0], &amp;x, 1) != 1) die("read");
+                    while (accepted &lt; n) { int s = accept(l, NULL, NULL); if (s &lt; 0) { usleep(1000); continue; }
+                                           nonblock(s); e.data.fd = s; epoll_ctl(ep, EPOLL_CTL_ADD, s, &amp;e); accepted++; }
+                    usleep(300000); stats(model, n); getrusage(RUSAGE_SELF, &amp;r0);
+                    if (write(down[1], "g", 1) != 1) die("write");
+                    phase = 1;
+                } else if (fd == up[0]) {
+                    if (read(up[0], &amp;round, sizeof round) != sizeof round) die("read");
+                    getrusage(RUSAGE_SELF, &amp;r1); phase = 2;
+                } else { char b; if (read(fd, &amp;b, 1) == 1 &amp;&amp; write(fd, &amp;b, 1) == 1) echoed++; }
+            }
+        }
+    }
+    printf("          1 byte echoed on every connection: %.1f ms; server context switches: %ld voluntary, %ld involuntary\n",
+           round * 1e3, r1.ru_nvcsw - r0.ru_nvcsw, r1.ru_nivcsw - r0.ru_nivcsw);
+    if (write(down[1], "q", 1) != 1) die("write");
+    wait(NULL);
+}
+
+/* ---- 3 · the cost of one wait, as idle descriptors pile up ---- */
+static void scale(void) {
+    int sizes[] = {10, 100, 1000, 10000, 100000};
+    printf("  FD_SETSIZE = %d: select() cannot watch a descriptor numbered %d or higher\n", FD_SETSIZE, FD_SETSIZE);
+    for (int z = 0; z &lt; 5; z++) {
+        int n = sizes[z], iters = n &lt;= 1000 ? 10000 : n &lt;= 10000 ? 2000 : 300, maxfd = 0;
+        int (*p)[2] = malloc(n * sizeof *p); struct pollfd *pf = malloc(n * sizeof *pf);
+        double *us = malloc(iters * sizeof *us); char b;
+        for (int i = 0; i &lt; n; i++) { if (pipe(p[i])) die("pipe"); pf[i] = (struct pollfd){.fd = p[i][0], .events = POLLIN}; if (p[i][0] &gt; maxfd) maxfd = p[i][0]; }
+        int ep = epoll_create1(0); double t = now();
+        for (int i = 0; i &lt; n; i++) { struct epoll_event e = {.events = EPOLLIN, .data.u32 = i}; epoll_ctl(ep, EPOLL_CTL_ADD, p[i][0], &amp;e); }
+        double reg = now() - t;
+        printf("  %6d idle pipes + 1 ready:", n);
+        if (maxfd &lt; FD_SETSIZE) {
+            fd_set all, rd; FD_ZERO(&amp;all); for (int i = 0; i &lt; n; i++) FD_SET(p[i][0], &amp;all);
+            for (int it = 0; it &lt; iters; it++) {
+                int k = (int)((long)it * 7919 % n); if (write(p[k][1], "x", 1) != 1) die("write");
+                rd = all; t = now(); select(maxfd + 1, &amp;rd, NULL, NULL, NULL); us[it] = (now() - t) * 1e6;
+                if (read(p[k][0], &amp;b, 1) != 1) die("read");
+            }
+            qsort(us, iters, sizeof *us, cmp); printf("  select %8.1f us", us[iters / 2]);
+        } else printf("  select   (fd %d)", maxfd);
+        for (int it = 0; it &lt; iters; it++) {
+            int k = (int)((long)it * 7919 % n); if (write(p[k][1], "x", 1) != 1) die("write");
+            t = now(); poll(pf, n, -1); us[it] = (now() - t) * 1e6;
+            if (read(p[k][0], &amp;b, 1) != 1) die("read");
+        }
+        qsort(us, iters, sizeof *us, cmp); printf("  poll %8.1f us", us[iters / 2]);
+        for (int it = 0; it &lt; iters; it++) {
+            int k = (int)((long)it * 7919 % n); struct epoll_event e; if (write(p[k][1], "x", 1) != 1) die("write");
+            t = now(); epoll_wait(ep, &amp;e, 1, -1); us[it] = (now() - t) * 1e6;
+            if (e.data.u32 != (unsigned)k || read(p[k][0], &amp;b, 1) != 1) die("epoll");
+        }
+        qsort(us, iters, sizeof *us, cmp); printf("  epoll_wait %5.2f us   (epoll_ctl ADD x %d: %.1f ms)\n", us[iters / 2], n, reg * 1e3);
+        for (int i = 0; i &lt; n; i++) { close(p[i][0]); close(p[i][1]); }
+        close(ep); free(p); free(pf); free(us);
+    }
+}
+
+/* ---- 4 · level- vs edge-triggered ---- */
+static void trigger_case(const char *label, unsigned flags, int drain) {
+    int port, l = listener(&amp;port, 4), c = dial(port), s = accept(l, NULL, NULL), ep = epoll_create1(0), wakes = 0, left; long got = 0;
+    char b[4000]; struct epoll_event e = {.events = EPOLLIN | flags, .data.fd = s};
+    nonblock(s); epoll_ctl(ep, EPOLL_CTL_ADD, s, &amp;e); memset(b, 'q', sizeof b);
+    if (write(c, b, 3000) != 3000) die("write");
+    usleep(20000);
+    for (int round = 0; round &lt; 2; round++) {
+        while (epoll_wait(ep, &amp;e, 1, 100) == 1) {
+            wakes++; ssize_t n;
+            do { n = read(s, b, 1000); if (n &gt; 0) got += n; } while (drain &amp;&amp; n &gt; 0);
+        }
+        ioctl(s, FIONREAD, &amp;left);
+        printf("  %-34s %s %d wake-up%s, %4ld bytes read; then epoll_wait timed out, %4d bytes unread\n",
+               round ? "" : label, round ? "after 1 more byte arrives:" : "3,000 bytes arrive:      ", wakes, wakes == 1 ? "" : "s", got, left);
+        if (flags &amp; EPOLLONESHOT &amp;&amp; round == 0) {
+            e.events = EPOLLIN | EPOLLONESHOT; epoll_ctl(ep, EPOLL_CTL_MOD, s, &amp;e);
+            int k = epoll_wait(ep, &amp;e, 1, 100);
+            printf("  %-34s after EPOLL_CTL_MOD re-arms it:  epoll_wait returned %d at once\n", "", k);
+            break;
+        }
+        if (left == 0) break;
+        if (write(c, "q", 1) != 1) die("write");
+        usleep(20000);
+    }
+    close(s); close(c); close(l); close(ep);
+}
+static void trigger(void) {
+    trigger_case("level-triggered, read 1,000:", 0, 0);
+    trigger_case("edge-triggered, read 1,000:", EPOLLET, 0);
+    trigger_case("edge-triggered, read to EAGAIN:", EPOLLET, 1);
+    trigger_case("level-triggered + EPOLLONESHOT:", EPOLLONESHOT, 0);
+}
+
+/* ---- 5 · the thundering herd on a shared listening socket ---- */
+static void herd(void) {
+    for (int excl = 0; excl &lt; 2; excl++) for (int trial = 1; trial &lt;= 3; trial++) {
+        int port, l = listener(&amp;port, 64), ready[2], res[2], K = 8, woke = 0, acc = 0, again = 0; char r;
+        if (pipe(ready) || pipe(res)) die("pipe");
+        nonblock(l);
+        for (int k = 0; k &lt; K; k++) if (fork() == 0) {
+            int ep = epoll_create1(0); struct epoll_event e = {.events = EPOLLIN | (excl ? EPOLLEXCLUSIVE : 0), .data.fd = l};
+            if (epoll_ctl(ep, EPOLL_CTL_ADD, l, &amp;e)) die("epoll_ctl");
+            if (write(ready[1], "r", 1) != 1) _exit(1);
+            struct rusage r0, r1; char out[2] = {'T', 0};
+            getrusage(RUSAGE_SELF, &amp;r0);
+            int k = epoll_wait(ep, &amp;e, 1, 500);
+            getrusage(RUSAGE_SELF, &amp;r1);
+            if (k == 1) { int s = accept(l, NULL, NULL); out[0] = s &gt;= 0 ? 'A' : errno == EAGAIN ? 'E' : '?'; }
+            out[1] = (char)(r1.ru_nvcsw - r0.ru_nvcsw);              /* times this process went to sleep inside epoll_wait */
+            if (write(res[1], out, 2) != 2) _exit(1);
+            _exit(0);
+        }
+        for (int k = 0; k &lt; K; k++) if (read(ready[0], &amp;r, 1) != 1) die("read");
+        usleep(50000);
+        int c = dial(port), resleep = 0; char out[2];
+        for (int k = 0; k &lt; K; k++) {
+            if (read(res[0], out, 2) != 2) die("read");
+            woke += out[0] != 'T'; acc += out[0] == 'A'; again += out[0] == 'E'; resleep += out[0] == 'T' &amp;&amp; out[1] &gt;= 2;
+        }
+        while (wait(NULL) &gt; 0) {}
+        printf("  %-22s trial %d: %d returned from epoll_wait (%d accepted, %d EAGAIN); %d woken and put back to sleep; %d never woken\n",
+               excl ? "EPOLLIN|EPOLLEXCLUSIVE" : "EPOLLIN", trial, woke, acc, again, resleep, K - woke - resleep);
+        close(c); close(l); close(ready[0]); close(ready[1]); close(res[0]); close(res[1]);
+    }
+}
+
+/* ---- 6 · one blocking call inside the loop ---- */
+static int slow_fd;
+static void *slow_worker(void *arg) { (void)arg; usleep(100000); if (write(slow_fd, "S", 1) != 1) {} return NULL; }
+static void stall(void) {
+    for (int offload = 0; offload &lt; 2; offload++) {
+        int port, l = listener(&amp;port, 16);
+        if (fork() == 0) {                                         /* client: B pings every 2 ms; A asks for slow work once */
+            int a = dial(port), b = dial(port), N = 200; double rtt[200], mx = 0; char x;
+            for (int i = 0; i &lt; N; i++) {
+                if (i == 50 &amp;&amp; write(a, "s", 1) != 1) _exit(1);
+                double t = now(); if (write(b, "p", 1) != 1 || read(b, &amp;x, 1) != 1) _exit(1);
+                rtt[i] = (now() - t) * 1e3; if (rtt[i] &gt; mx) mx = rtt[i]; usleep(2000);
+            }
+            if (read(a, &amp;x, 1) != 1) _exit(1);
+            qsort(rtt, N, sizeof *rtt, cmp);
+            printf("  %-38s 200 pings on B: median %.2f ms, 2nd-slowest %5.1f ms, slowest %6.1f ms\n",
+                   offload ? "the 100 ms call moved to a thread:" : "a 100 ms blocking call in the loop:", rtt[N / 2], rtt[N - 2], mx);
+            _exit(0);
+        }
+        int ep = epoll_create1(0), open_ = 0, seen = 0; struct epoll_event e = {.events = EPOLLIN, .data.fd = l}, ev[16];
+        epoll_ctl(ep, EPOLL_CTL_ADD, l, &amp;e);
+        while (seen &lt; 2 || open_ &gt; 0) {
+            int k = epoll_wait(ep, ev, 16, -1);
+            for (int i = 0; i &lt; k; i++) {
+                int fd = ev[i].data.fd; char x;
+                if (fd == l) { int s = accept(l, NULL, NULL); e.data.fd = s; epoll_ctl(ep, EPOLL_CTL_ADD, s, &amp;e); open_++; seen++; continue; }
+                if (read(fd, &amp;x, 1) != 1) { close(fd); open_--; continue; }
+                if (x == 's' &amp;&amp; !offload) { usleep(100000); if (write(fd, "S", 1) != 1) die("write"); }   /* a blocking call: 100 ms */
+                else if (x == 's') { pthread_t t; slow_fd = fd; pthread_create(&amp;t, NULL, slow_worker, NULL); pthread_detach(t); }
+                else if (write(fd, "P", 1) != 1) die("write");
+            }
+        }
+        wait(NULL); close(ep); close(l);
+    }
+}
+
+/* ---- 7 · io_uring: many reads in flight from one thread ---- */
+enum { BLK = 4096, QD = 64, NR = 20000, FILE_BLOCKS = 65536 };
+static void uring(const char *path) {
+    int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644); char *one = malloc(1 &lt;&lt; 20); memset(one, 'u', 1 &lt;&lt; 20);
+    for (int i = 0; i &lt; 256; i++) if (write(fd, one, 1 &lt;&lt; 20) != 1 &lt;&lt; 20) die("write");
+    if (fsync(fd)) die("fsync");
+    posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED); close(fd);
+    off_t *off = malloc(FILE_BLOCKS * sizeof *off); srand(17);
+    for (int i = 0; i &lt; FILE_BLOCKS; i++) off[i] = (off_t)(rand() % FILE_BLOCKS) * BLK;
+    char *buf; if (posix_memalign((void **)&amp;buf, BLK, (size_t)BLK * QD)) die("posix_memalign");
+    struct io_uring r; int e = io_uring_queue_init(QD, &amp;r, 0);
+    if (e &lt; 0) { printf("  io_uring_queue_init: %s; the io_uring part is skipped\n", strerror(-e)); return; }
+    for (int direct = 1; direct &gt;= 0; direct--) {
+        int n = direct ? NR : FILE_BLOCKS, d = open(path, O_RDONLY | (direct ? O_DIRECT : 0));
+        if (!direct) for (int i = 0; i &lt; FILE_BLOCKS; i++) if (pread(d, buf, BLK, (off_t)i * BLK) != BLK) die("warm");
+        double t = now();
+        for (int i = 0; i &lt; n; i++) if (pread(d, buf, BLK, off[i]) != BLK) die("pread");
+        double one_at_a_time = now() - t;
+        int submitted = 0, done = 0, inflight = 0, enters = 0, slots[QD], nfree = QD;
+        for (int i = 0; i &lt; QD; i++) slots[i] = i;
+        t = now();
+        while (done &lt; n) {
+            while (inflight &lt; QD &amp;&amp; submitted &lt; n) {
+                struct io_uring_sqe *sqe = io_uring_get_sqe(&amp;r); int sl = slots[--nfree];
+                io_uring_prep_read(sqe, d, buf + (size_t)sl * BLK, BLK, off[submitted++]); io_uring_sqe_set_data64(sqe, sl); inflight++;
+            }
+            if (io_uring_submit_and_wait(&amp;r, 1) &lt; 0) die("io_uring_submit_and_wait");
+            enters++;
+            struct io_uring_cqe *cqe;
+            while (io_uring_peek_cqe(&amp;r, &amp;cqe) == 0) {
+                if (cqe-&gt;res != BLK) { fprintf(stderr, "read: %d\n", cqe-&gt;res); exit(1); }
+                slots[nfree++] = (int)io_uring_cqe_get_data64(cqe); io_uring_cqe_seen(&amp;r, cqe); done++; inflight--;
+            }
+        }
+        double ring = now() - t;
+        printf("  %s random 4 KiB reads x %d:\n", direct ? "O_DIRECT, from the disk," : "buffered, all cached,", n);
+        printf("    pread, one at a time:     %6.0f ms  %8.0f reads/s  %6.1f us each, %d syscalls\n", one_at_a_time * 1e3, n / one_at_a_time, one_at_a_time / n * 1e6, n);
+        printf("    io_uring, up to %d queued: %6.0f ms  %8.0f reads/s  %6.1f us each, %d submit-and-wait calls\n", QD, ring * 1e3, n / ring, ring / n * 1e6, enters);
+        close(d);
+    }
+    io_uring_queue_exit(&amp;r); unlink(path);
+}
+
+int main(int argc, char **argv) {
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    const char *cmd = argc &gt; 1 ? argv[1] : "";
+    if (!strcmp(cmd, "block")) block();
+    else if (!strcmp(cmd, "conns") &amp;&amp; argc &gt; 3) conns(argv[2], atoi(argv[3]));
+    else if (!strcmp(cmd, "scale")) scale();
+    else if (!strcmp(cmd, "trigger")) trigger();
+    else if (!strcmp(cmd, "herd")) herd();
+    else if (!strcmp(cmd, "stall")) stall();
+    else if (!strcmp(cmd, "uring") &amp;&amp; argc &gt; 2) uring(argv[2]);
+    else { fprintf(stderr, "usage: see the comment at the top of io.c\n"); return 1; }
+    return 0;
+}</code></pre>
+<p class="codetag">sh · l17-lab.sh</p>
+<pre class="code"><code>#!/bin/sh
+# l17-lab.sh: build io.c, then run each experiment in a fresh container.
+# Everything runs on TCP loopback, pipes, or a file on a named volume (ext4 on the Docker VM's disk),
+# which the script removes at the end. Only experiment 7 changes a default: it reruns with
+# seccomp=unconfined, because Docker's default seccomp profile refuses io_uring.
+set -u
+docker build -q -t osn-l17 -f Dockerfile.l17 . &gt;/dev/null
+docker volume create osn-l17-vol &gt;/dev/null
+run() { docker run --rm -v "$PWD":/work -w /work "$@"; }
+run osn-l17 sh -c 'uname -r; gcc --version | head -1; ldd --version | head -1
+                   dpkg-query -W -f "\${Package} \${Version}\n" liburing-dev strace
+                   echo "nproc $(nproc), ulimit -n $(ulimit -n), kernel.io_uring_disabled = $(cat /proc/sys/kernel/io_uring_disabled)"
+                   gcc -O2 -Wall -Wextra io.c -o io -luring -lpthread'
+
+echo "## 1 · what blocking means: read, accept and write on TCP loopback"
+run osn-l17 ./io block
+
+echo "## 2 · 10,000 idle connections: one thread each, or one epoll loop (each in its own container)"
+run osn-l17 ./io conns threads 10000
+run osn-l17 ./io conns epoll 10000
+
+echo "## 3 · the cost of one wait as idle descriptors pile up: select, poll, epoll_wait (median per call)"
+run osn-l17 ./io scale
+
+echo "## 4 · level- vs edge-triggered: the handler reads 1,000 bytes per event"
+run osn-l17 ./io trigger
+
+echo "## 5 · the thundering herd: 8 processes, each with its own epoll, watching one listening socket"
+run osn-l17 ./io herd
+
+echo "## 6 · one blocking call inside an event loop: client B pings every 2 ms while A's request takes 100 ms"
+run osn-l17 ./io stall
+
+echo "## 7 · io_uring: first under Docker's default seccomp profile, then with seccomp=unconfined"
+run -v osn-l17-vol:/vol osn-l17 ./io uring /vol/f
+run --security-opt seccomp=unconfined -v osn-l17-vol:/vol osn-l17 ./io uring /vol/f
+echo "  the same program under strace -c, counting only the two read paths (its timings are discarded);"
+echo "  pread64 = 20,000 direct + 65,536 to warm the cache + 65,536 cached; io_uring_enter = both io_uring runs:"
+run --security-opt seccomp=unconfined -v osn-l17-vol:/vol osn-l17 sh -c \
+  'strace -f -c -U calls,name -e trace=pread64,io_uring_enter -o /tmp/st ./io uring /vol/f &gt;/dev/null
+   grep -E "pread64|io_uring_enter" /tmp/st | sed "s/^ */    /"'
+
+docker volume rm osn-l17-vol &gt;/dev/null</code></pre>
+<p class="codetag">output from the verification run</p>
+<pre class="code"><code>6.10.14-linuxkit
+gcc (Debian 14.2.0-19) 14.2.0
+ldd (Debian GLIBC 2.41-12+deb13u5) 2.41
+liburing-dev 2.9-1
+strace 6.13+ds-1
+nproc 8, ulimit -n 1048576, kernel.io_uring_disabled = 0
+## 1 · what blocking means: read, accept and write on TCP loopback
+  read() on a blocking socket, the peer writes 200 ms later: returned 1 after 201.1 ms
+  read() on a non-blocking socket with nothing queued:     returned -1 EAGAIN after 3.5 us
+  accept() on a non-blocking listener with no connection:  returned -1 EAGAIN after 34.4 us
+  write() to a peer that never reads, non-blocking: 2654208 bytes accepted, then EAGAIN
+    (SO_SNDBUF here 2626560, the peer's SO_RCVBUF 131072: the bytes sit in both queues)
+  the same write() made blocking, with a 200 ms SO_SNDTIMEO: returned -1 EAGAIN after 204.0 ms
+## 2 · 10,000 idle connections: one thread each, or one epoll loop (each in its own container)
+  threads 10000 idle connections: server 10001 threads, VmRSS 81 MiB, VmSize 80630 MiB
+          container: memory.current 375 MiB, of which kernel_stack 156 MiB, sock 0 MiB
+          1 byte echoed on every connection: 156.1 ms; server context switches: 10001 voluntary, 15 involuntary
+  epoll   10000 idle connections: server 1 threads, VmRSS 1 MiB, VmSize 2 MiB
+          container: memory.current 53 MiB, of which kernel_stack 0 MiB, sock 0 MiB
+          1 byte echoed on every connection: 69.5 ms; server context switches: 204 voluntary, 0 involuntary
+## 3 · the cost of one wait as idle descriptors pile up: select, poll, epoll_wait (median per call)
+  FD_SETSIZE = 1024: select() cannot watch a descriptor numbered 1024 or higher
+      10 idle pipes + 1 ready:  select      0.5 us  poll      0.5 us  epoll_wait  0.25 us   (epoll_ctl ADD x 10: 0.0 ms)
+     100 idle pipes + 1 ready:  select      3.2 us  poll      3.2 us  epoll_wait  0.25 us   (epoll_ctl ADD x 100: 0.2 ms)
+    1000 idle pipes + 1 ready:  select   (fd 2001)  poll     36.2 us  epoll_wait  0.25 us   (epoll_ctl ADD x 1000: 0.7 ms)
+   10000 idle pipes + 1 ready:  select   (fd 20001)  poll    487.3 us  epoll_wait  0.37 us   (epoll_ctl ADD x 10000: 5.4 ms)
+  100000 idle pipes + 1 ready:  select   (fd 200001)  poll   8057.7 us  epoll_wait  0.33 us   (epoll_ctl ADD x 100000: 53.6 ms)
+## 4 · level- vs edge-triggered: the handler reads 1,000 bytes per event
+  level-triggered, read 1,000:       3,000 bytes arrive:       3 wake-ups, 3000 bytes read; then epoll_wait timed out,    0 bytes unread
+  edge-triggered, read 1,000:        3,000 bytes arrive:       1 wake-up, 1000 bytes read; then epoll_wait timed out, 2000 bytes unread
+                                     after 1 more byte arrives: 2 wake-ups, 2000 bytes read; then epoll_wait timed out, 1001 bytes unread
+  edge-triggered, read to EAGAIN:    3,000 bytes arrive:       1 wake-up, 3000 bytes read; then epoll_wait timed out,    0 bytes unread
+  level-triggered + EPOLLONESHOT:    3,000 bytes arrive:       1 wake-up, 1000 bytes read; then epoll_wait timed out, 2000 bytes unread
+                                     after EPOLL_CTL_MOD re-arms it:  epoll_wait returned 1 at once
+## 5 · the thundering herd: 8 processes, each with its own epoll, watching one listening socket
+  EPOLLIN                trial 1: 1 returned from epoll_wait (1 accepted, 0 EAGAIN); 7 woken and put back to sleep; 0 never woken
+  EPOLLIN                trial 2: 4 returned from epoll_wait (1 accepted, 3 EAGAIN); 4 woken and put back to sleep; 0 never woken
+  EPOLLIN                trial 3: 1 returned from epoll_wait (1 accepted, 0 EAGAIN); 7 woken and put back to sleep; 0 never woken
+  EPOLLIN|EPOLLEXCLUSIVE trial 1: 1 returned from epoll_wait (1 accepted, 0 EAGAIN); 0 woken and put back to sleep; 7 never woken
+  EPOLLIN|EPOLLEXCLUSIVE trial 2: 1 returned from epoll_wait (1 accepted, 0 EAGAIN); 0 woken and put back to sleep; 7 never woken
+  EPOLLIN|EPOLLEXCLUSIVE trial 3: 1 returned from epoll_wait (1 accepted, 0 EAGAIN); 0 woken and put back to sleep; 7 never woken
+## 6 · one blocking call inside an event loop: client B pings every 2 ms while A's request takes 100 ms
+  a 100 ms blocking call in the loop:    200 pings on B: median 0.07 ms, 2nd-slowest   4.1 ms, slowest  101.9 ms
+  the 100 ms call moved to a thread:     200 pings on B: median 0.17 ms, 2nd-slowest   3.0 ms, slowest    3.9 ms
+## 7 · io_uring: first under Docker's default seccomp profile, then with seccomp=unconfined
+  io_uring_queue_init: Operation not permitted; the io_uring part is skipped
+  O_DIRECT, from the disk, random 4 KiB reads x 20000:
+    pread, one at a time:        677 ms     29552 reads/s    33.8 us each, 20000 syscalls
+    io_uring, up to 64 queued:     86 ms    231564 reads/s     4.3 us each, 690 submit-and-wait calls
+  buffered, all cached, random 4 KiB reads x 65536:
+    pread, one at a time:         84 ms    781544 reads/s     1.3 us each, 65536 syscalls
+    io_uring, up to 64 queued:     66 ms    995803 reads/s     1.0 us each, 1024 submit-and-wait calls
+  the same program under strace -c, counting only the two read paths (its timings are discarded);
+  pread64 = 20,000 direct + 65,536 to warm the cache + 65,536 cached; io_uring_enter = both io_uring runs:
+    151072 pread64
+    1424 io_uring_enter</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li>A blocking call waits as long as the peer makes it; a non-blocking one returns <code>EAGAIN</code> in microseconds.</li>
+<li>A thread per connection shows one thread, about 16&nbsp;KiB of <code>kernel_stack</code> and 8&nbsp;MiB of address space per connection, and one context switch per message. The loop shows one thread and few switches.</li>
+<li><code>select</code> stops at descriptor 1024; <code>poll</code> grows in proportion to N; <code>epoll_wait</code> stays flat.</li>
+<li>Edge-triggered with a fixed read leaves bytes unread; reading to <code>EAGAIN</code> does not.</li>
+<li>Without <code>EPOLLEXCLUSIVE</code> all 8 processes are woken; with it, one.</li>
+<li>The blocking call shows up in the other client's slowest ping, and disappears on a thread.</li>
+<li><code>io_uring</code> fails under the default seccomp profile; unconfined, it beats one-at-a-time reads several times over on the disk, and makes far fewer system calls.</li>
+</ul>
+<p>Five details need the lab's context:</p>
+<ul>
+<li><strong>Who woke.</strong> Experiment 5 counts a process as woken and put back to sleep when its count of voluntary context switches rose by 2 or more during <code>epoll_wait</code>, not 1: once to sleep, once more after a wake-up that found nothing.</li>
+<li><strong>Context switches.</strong> Experiment 2 reads <code>getrusage(RUSAGE_SELF)</code> around the echo round, which sums every thread of the server process. The clients run in a separate process and are not counted.</li>
+<li><strong>Memory.</strong> <code>memory.current</code> covers the whole container, clients included, so compare the two models rather than reading either number alone. Idle sockets hold no buffered data, so <code>sock</code> stays at 0.</li>
+<li><strong>The disk.</strong> Experiment 7 reads a file on ext4 on the Docker VM's virtual disk, itself a file on the Mac. Read the ratios and the system-call counts; measure throughput on your own hardware.</li>
+<li><strong>Variable results.</strong> Across three runs, the echo round took 156 to 290&nbsp;ms with threads and 56 to 79&nbsp;ms with the loop. The loop's context switches ranged from 3 to 204, and the disk numbers moved as listed in &sect;06. The thread counts, memory, the trigger results and the herd counts did not change.</li>
+</ul>
+<p><strong>Local verification:</strong> the script above was run unchanged on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64, 8 CPUs) on 6 December 2026, and the listing is that run's output. Only the 6.10 kernel was measured. For 6.18.66 and 7.3.7, the behaviour was checked against the documentation listed below:</p>
+<ul>
+<li>the trigger modes, <code>EPOLLONESHOT</code> and <code>EPOLLEXCLUSIVE</code>;</li>
+<li><code>select</code>'s limit;</li>
+<li><code>io_uring</code>'s rings and <code>io_uring_disabled</code>.</li>
+</ul></div></div>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;A blocking call parks the thread until the kernel can finish it, so a thread waits on one thing. A thread per connection works, but in my lab 10,000 idle connections cost 10,001 threads, 156 MiB of kernel stacks and 375 MiB for the container, against 53 MiB for one epoll loop. Echoing a byte on each took 10,001 context switches against about 200.</p>
+<p>The loop makes every socket non-blocking and sleeps only in epoll_wait. poll passes the whole set on every call, so its cost grows with what you watch: 487 microseconds at 10,000 descriptors. epoll registers each descriptor once and keeps a ready list, so epoll_wait stayed at a third of a microsecond up to 100,000. select can't go past descriptor 1024 at all.</p>
+<p>Level-triggered epoll keeps reporting a readable socket. Edge-triggered reports changes, so a handler must read until EAGAIN. In my lab, reading 1,000 bytes per event left 2,000 of 3,000 unread. Nothing may block inside the loop: one 100 ms call made another client wait 102 ms, so file I/O and DNS go to a thread pool. With one loop per core, EPOLLEXCLUSIVE or SO_REUSEPORT stops one connection from waking every worker: all 8 woke without it, one with it.</p>
+<p>io_uring is the completion model. Requests go into a shared ring, one syscall submits a batch, and it works on files: 64 reads in flight ran 7.8 times faster than one at a time. But Docker's default seccomp profile blocks it, so I'd always keep an epoll fallback.&rdquo;</p>
+<p class="plain">Follow-ups: the two halves of an I/O call, <code>EAGAIN</code> and <code>EINPROGRESS</code>, short writes, <code>O_NONBLOCK</code> on regular files, readiness vs completion, thread stacks and kernel stacks, <code>pids.max</code>, goroutines and virtual threads on a netpoller, <code>FD_SETSIZE</code>, <code>poll</code>'s per-call cost, the interest and ready lists, <code>epoll_ctl</code> cost for short connections, closing a duplicated descriptor, level vs edge, read until <code>EAGAIN</code>, starvation and budgets, <code>EPOLLOUT</code> handling, <code>EPOLLONESHOT</code>, the EMFILE spin, loop lag, thread pools in libuv and nginx, Redis's slow commands, backpressure, the thundering herd, <code>EPOLLEXCLUSIVE</code> and <code>SO_REUSEPORT</code>, <code>io_uring</code> rings, <code>SQPOLL</code>, multishot, seccomp and <code>io_uring_disabled</code>.</p></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b><p>Run <code>l17-lab.sh</code>. Then, on a Linux host you use:</p>
+<ul>
+<li>Find the epoll instance of a running nginx, Redis or Node process: <code>ls -l /proc/PID/fd | grep eventpoll</code>. Read its <code>/proc/PID/fdinfo/N</code> to see every descriptor it watches.</li>
+<li>Watch the loop for five seconds with <code>strace -f -T -e trace=epoll_wait,epoll_ctl,accept4,read,write -p PID</code>. Note how many descriptors each <code>epoll_wait</code> returns and how long it slept.</li>
+<li>Compare a thread-per-connection server's <code>Threads:</code> and <code>voluntary_ctxt_switches</code> in <code>/proc/PID/status</code> with an event-loop server's under the same load.</li>
+<li>Check <code>/proc/sys/kernel/io_uring_disabled</code>, and whether your container runtime's seccomp profile allows <code>io_uring_setup</code>.</li>
+</ul></div>
+<div class="rung"><b>Diagnose · 15 minutes</b><p>Three reports. For each, name the cause, the evidence that proves it, and the fix.</p>
+<ol type="a">
+<li>A Node.js API's p99 jumps from 5&nbsp;ms to 300&nbsp;ms whenever one admin endpoint runs. That endpoint calls <code>fs.readFileSync</code> on a 200&nbsp;MB report.</li>
+<li>A custom proxy built on edge-triggered <code>epoll</code> handles small requests perfectly, but large uploads stall until the client's keepalive ping arrives 30 seconds later.</li>
+<li>After raising a server from 2 to 32 worker processes, all sharing one listening socket, CPU use doubles at low traffic. <code>strace</code> shows most workers' <code>accept4</code> calls failing with <code>EAGAIN</code>.</li>
+</ol></div>
+<div class="rung"><b>Design · 25 minutes</b><p>Design a WebSocket gateway for 200,000 mostly idle connections on an 8-core host. Decide:</p>
+<ul>
+<li>how many threads and event loops, and how connections are spread across them;</li>
+<li>level- or edge-triggered, and how handlers read and write;</li>
+<li>output buffering per connection, and what happens when a client stops reading;</li>
+<li>timers for heartbeats and idle timeouts;</li>
+<li>where authentication lookups and logging to disk run;</li>
+<li><code>RLIMIT_NOFILE</code> and the memory budget per connection, with numbers.</li>
+</ul></div>
+</div><div class="callout tip"><span class="k">Practise the arithmetic</span>
+<ul>
+<li><strong>Kernel stacks.</strong> 16&nbsp;KiB per thread &times; 10,000 threads = 156&nbsp;MiB, the lab's <code>kernel_stack</code>. For 200,000 connections, a thread each would need about 3&nbsp;GiB of kernel stacks alone.</li>
+<li><strong>Virtual stacks.</strong> 8&nbsp;MiB &times; 10,000 = 78&nbsp;GiB of address space, the lab's VmSize of 80,630&nbsp;MiB. Cheap on 64-bit; impossible on 32-bit.</li>
+<li><strong>poll's bill.</strong> 487&nbsp;&micro;s per call at 10,000 descriptors is about 49&nbsp;ns each. At 2,000 wake-ups a second that is 0.97 seconds of CPU per second: one core spent just asking.</li>
+<li><strong>Little's law for I/O.</strong> In flight = rate &times; time in flight. 231,564 reads a second with 64 in flight means 276&nbsp;&micro;s each; to reach the same rate one at a time, each read would need to take 4.3&nbsp;&micro;s.</li>
+<li><strong>Thread-pool queueing.</strong> libuv's 4 threads and file reads of 50&nbsp;ms each: at most 80 reads a second before requests queue behind each other.</li>
+</ul></div></section>
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>Blocking parks a thread</b><span>A blocking read waited 201 ms for its peer; non-blocking returned EAGAIN in 3.5 µs.</span></div>
+<div class="tk"><span class="num">02</span><b>Threads cost even idle</b><span>10,000 connections: 10,001 threads, 156 MiB kernel stacks, 375 MiB in all, against 53 MiB for one loop.</span></div>
+<div class="tk"><span class="num">03</span><b>epoll pays once, not per wait</b><span>poll at 10,000 fds: 487 µs per call. epoll_wait: 0.25–0.37 µs from 10 to 100,000.</span></div>
+<div class="tk"><span class="num">04</span><b>Edge-triggered means drain</b><span>Reading 1,000 per event left 2,000 of 3,000 bytes stranded. Read until EAGAIN, with a budget.</span></div>
+<div class="tk"><span class="num">05</span><b>Nothing blocks in the loop</b><span>One 100 ms call made another client wait 101.9 ms; on a thread, 3.9. One connection woke 8 of 8 workers without EPOLLEXCLUSIVE.</span></div>
+<div class="tk"><span class="num">06</span><b>io_uring completes, in batches</b><span>64 reads in flight: 7.8× the rate, 690 calls instead of 20,000. Blocked by Docker's default seccomp.</span></div>
+</div></section>
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. What does a non-blocking <code>read</code>, <code>write</code>, <code>accept</code> and <code>connect</code> return when it cannot complete, and why does <code>O_NONBLOCK</code> not help with a regular file?</summary><p><code>read</code> and <code>accept</code> return <code>-1</code> with <code>EAGAIN</code>, as the lab showed in 3.5&nbsp;&micro;s. <code>write</code> returns a short count if part of the data fitted in the send queue, else <code>EAGAIN</code>; the program keeps the rest. <code>connect</code> returns <code>EINPROGRESS</code>; the socket becomes writable when the handshake finishes, and <code>SO_ERROR</code> says whether it succeeded.</p><p>For regular files, <code>open(2)</code> says the flag has no effect: a read that needs the disk waits regardless. <code>epoll_ctl</code> refuses regular files with <code>EPERM</code>. File I/O in an event loop therefore goes to a thread pool or <code>io_uring</code>.</p></details>
+<details class="self-test-question"><summary>2. Where did the 375&nbsp;MiB go when 10,000 idle connections each had a thread, and why did echoing one byte on each take 10,001 context switches?</summary><p>Each thread had a kernel stack of 16&nbsp;KiB, 156&nbsp;MiB in all, charged to the container but not in RSS. Each also had a user stack with about 8&nbsp;KiB touched, 81&nbsp;MiB of RSS. The remaining 138&nbsp;MiB covers the 20,000 sockets, which is roughly what the loop's whole container used, plus the kernel's per-thread bookkeeping. The 8&nbsp;MiB per thread of reserved stack, 80,630&nbsp;MiB of VmSize, cost address space only.</p><p>Each thread slept in its own <code>read()</code>, so each message woke a different thread, which ran and slept again: one voluntary switch per connection. The loop handled many ready sockets per <code>epoll_wait</code>.</p></details>
+<details class="self-test-question"><summary>3. Why did one <code>poll</code> call take 487&nbsp;&micro;s with 10,000 idle pipes while <code>epoll_wait</code> took 0.37, and where did <code>epoll</code> put that cost?</summary><p><code>poll</code> passes the whole array on every call. The kernel checks every descriptor and hooks the thread onto every wait queue, and after waking it checks and unhooks them all: about 49&nbsp;ns per descriptor per call.</p><p><code>epoll</code> registers each descriptor once with <code>epoll_ctl</code>, 53.6&nbsp;ms for 100,000. A descriptor's own wake-up then appends it to the instance's ready list, so <code>epoll_wait</code> only collects what is ready. <code>select</code> could not run at all beyond descriptor 1023.</p></details>
+<details class="self-test-question"><summary>4. An edge-triggered handler reads 1,000 bytes per event. 3,000 bytes arrive. What happens, and what are the two rules that fix it?</summary><p>One event, 1,000 bytes read, and the next <code>epoll_wait</code> sleeps with 2,000 bytes queued. No new data means no new edge. In the lab, one more byte from the client produced one more event and left 1,001 unread.</p><p>The epoll man page's rules: use non-blocking descriptors, and wait for an event only after <code>read</code> or <code>write</code> returned <code>EAGAIN</code>. Reading to <code>EAGAIN</code> gave 1 wake-up and all 3,000 bytes. To stop one busy connection starving the rest, cap each turn and keep your own list of connections with work left.</p></details>
+<details class="self-test-question"><summary>5. Why must nothing block inside an event loop, and how do libuv, nginx and Redis cope with work that does?</summary><p>The loop serves every connection from one thread, so any call that waits stops all of them. In the lab, a 100&nbsp;ms call delayed another client's ping by 101.9&nbsp;ms. Moved to a thread, the slowest ping was 3.9&nbsp;ms.</p><p>libuv runs file-system operations, <code>getaddrinfo</code> and <code>getnameinfo</code> on a pool of 4 threads by default (<code>UV_THREADPOOL_SIZE</code>, up to 1024). nginx has <code>thread_pool</code>, 32 threads by default, for file reads and sends. Redis serves requests sequentially and warns that a slow command makes every other client wait. It moves its <code>fdatasync</code> to a background thread.</p></details>
+<details class="self-test-question"><summary>6. What is the thundering herd on a shared listening socket, how did the lab show it, and how is it avoided? Then: why is <code>io_uring</code> not simply used everywhere?</summary><p>When every worker's epoll watches one listening socket, a new connection wakes them all, and all but one find nothing to accept. In the lab, one connection woke all 8 processes in every trial. One accepted, up to three got <code>EAGAIN</code>, and the rest re-slept inside <code>epoll_wait</code>. <code>EPOLLEXCLUSIVE</code> (Linux 4.5) woke exactly one. <code>SO_REUSEPORT</code> gives each worker its own socket instead.</p><p><code>io_uring</code> is fast and works on files: 7.8 times the random-read rate, with 690 calls instead of 20,000. But its large kernel surface has been a leading source of exploits. Docker's and containerd's default seccomp profiles block it, as the lab's <code>EPERM</code> showed. Google disabled it on ChromeOS and its servers, and <code>kernel.io_uring_disabled</code> can switch it off. Code must keep an <code>epoll</code> fallback.</p></details>
+</section>
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li>Readiness APIs (man-pages 6.19):
+<ul>
+<li><a href="https://man7.org/linux/man-pages/man7/epoll.7.html">epoll(7)</a>: the interest and ready lists, level- vs edge-triggered and the pipe example, the two rules for <code>EPOLLET</code>, <code>EPOLLONESHOT</code>, starvation, closing duplicated descriptors, and <code>/proc/PID/fdinfo</code>.</li>
+<li><a href="https://man7.org/linux/man-pages/man2/epoll_ctl.2.html">epoll_ctl(2)</a>: <code>EPOLLET</code>, <code>EPOLLONESHOT</code>, <code>EPOLLEXCLUSIVE</code> (Linux 4.5) and <code>EPERM</code> for regular files; <a href="https://man7.org/linux/man-pages/man2/epoll_wait.2.html">epoll_wait(2)</a>.</li>
+<li><a href="https://man7.org/linux/man-pages/man2/select.2.html">select(2)</a>: <code>FD_SETSIZE</code> and the advice to use <code>poll</code> or <code>epoll</code>; <a href="https://man7.org/linux/man-pages/man2/poll.2.html">poll(2)</a>.</li>
+</ul></li>
+<li>Blocking behaviour (man-pages 6.19):
+<ul>
+<li><a href="https://man7.org/linux/man-pages/man2/open.2.html">open(2)</a>: <code>O_NONBLOCK</code> and its lack of effect on regular files.</li>
+<li><a href="https://man7.org/linux/man-pages/man2/connect.2.html">connect(2)</a>: <code>EINPROGRESS</code> and <code>SO_ERROR</code>; <a href="https://man7.org/linux/man-pages/man7/socket.7.html">socket(7)</a>: <code>SO_SNDTIMEO</code>.</li>
+<li><a href="https://man7.org/linux/man-pages/man3/pthread_create.3.html">pthread_create(3)</a>: the default thread stack size from <code>RLIMIT_STACK</code>.</li>
+</ul></li>
+<li>Kernel documentation (docs.kernel.org):
+<ul>
+<li><a href="https://docs.kernel.org/arch/x86/kernel-stacks.html">Kernel stacks on x86-64</a>: <code>THREAD_SIZE</code> of four pages.</li>
+<li><a href="https://docs.kernel.org/admin-guide/sysctl/kernel.html">Documentation for /proc/sys/kernel</a>: <code>io_uring_disabled</code> and <code>io_uring_group</code>.</li>
+</ul></li>
+<li>io_uring:
+<ul>
+<li><a href="https://man7.org/linux/man-pages/man7/io_uring.7.html">io_uring(7)</a>: submission and completion rings, <code>io_uring_enter</code> batching, submission-queue polling.</li>
+<li><a href="https://man7.org/linux/man-pages/man3/io_uring_prep_multishot_accept.3.html">io_uring_prep_multishot_accept(3)</a>: multishot accept since 5.19; <a href="https://kernelnewbies.org/Linux_5.1">Kernelnewbies: Linux 5.1</a>, the release that merged <code>io_uring</code>.</li>
+<li><a href="https://docs.docker.com/engine/security/seccomp/">Docker: Seccomp security profiles</a>: <code>io_uring_*</code> blocked by default, and <code>seccomp=unconfined</code>; <a href="https://github.com/moby/moby/pull/46762">moby/moby#46762</a>.</li>
+<li><a href="https://security.googleblog.com/2023/06/learnings-from-kctf-vrps-42-linux.html">Google Security Blog, &ldquo;Learnings from kCTF VRP's 42 Linux kernel exploits submissions&rdquo;</a> (June 2023).</li>
+</ul></li>
+<li>Event loops in practice:
+<ul>
+<li><a href="https://docs.libuv.org/en/v1.x/threadpool.html">libuv: Thread pool work scheduling</a>: file-system operations and <code>getaddrinfo</code>, default size 4, <code>UV_THREADPOOL_SIZE</code>.</li>
+<li><a href="https://nginx.org/en/docs/ngx_core_module.html">nginx core module</a>: <code>worker_processes</code>, <code>worker_connections</code>, <code>accept_mutex</code> and <code>EPOLLEXCLUSIVE</code>, <code>thread_pool</code>.</li>
+<li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/">Redis: Diagnosing latency issues</a>: the single-threaded design and slow commands.</li>
+<li><a href="https://go.dev/src/runtime/netpoll_epoll.go">Go runtime/netpoll_epoll.go</a>: sockets registered with <code>EPOLLET</code>.</li>
+<li><a href="http://www.kegel.com/c10k.html">Dan Kegel, &ldquo;The C10K problem&rdquo;</a>: the 1999 survey that named the problem.</li>
+</ul></li>
+<li><a href="https://www.kernel.org/">Linux Kernel Archives</a>: stable 7.3.7 and longterm 6.18.66 on 6 December 2026.</li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-16-the-page-cache-fsync-and-durability.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="lesson-18-layers-and-encapsulation.html">Next &rarr;</a></nav>
+<footer>LESSON 17 &middot; I/O MODELS: BLOCKING, NON-BLOCKING, EPOLL &amp; IO_URING &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+
+
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+  var SVGNS='http://www.w3.org/2000/svg';
+
+  /* steps that only change some fields: carry the rest over from the step before */
+  function _carry(base, raw, fresh){
+    var out=[], cur={}, k;
+    for(k in base) cur[k]=base[k];
+    raw.forEach(function(r){
+      fresh.forEach(function(f){ cur[f]=''; });
+      for(k in r) cur[k]=r[k];
+      var copy={}; for(k in cur) copy[k]=cur[k];
+      out.push(copy);
+    });
+    return out;
+  }
+
+  /* FIG 2 — one epoll instance: interest list, ready list, and the wait */
+  var EP_SOCK=['fd 5','fd 6','fd 7','fd 8','fd 9'];
+  function _epSocks(state){ return EP_SOCK.map(function(n,i){ return n+'  '+state[i]; }); }
+  var EP_IDLE=_epSocks(['not watched','not watched','not watched','not watched','not watched']);
+  var EP_W=_epSocks(['watched, idle','watched, idle','watched, idle','watched, idle','watched, idle']);
+  makeStepper(_g('fig-epoll'), _carry(
+    {ii:'.....', rd:0, k1:'', ss:EP_IDLE, on:[], cost:'', lk:'', l1:'', l2:''},
+    [
+    {text:'epoll_create1() makes an epoll instance: a kernel object holding an interest list and a ready list, both empty. The process gets a descriptor for it.',
+     active:['ep-proc','ep-inst'], on:['ep-call'],
+     p1:'ep = epoll_create1(0)', p2:'returns a descriptor:', p3:'the instance itself', k1:'two lists, both empty', cost:'nothing to wait on yet',
+     t:'An epoll instance is a kernel object with two lists', a:'The interest list holds the descriptors registered with epoll_ctl.', b:'The ready list holds the subset that has an event waiting to be collected.', c:'The instance is a descriptor too, so it counts against RLIMIT_NOFILE (L15).',
+     lk:'TO SEE IT', l1:'ls -l /proc/PID/fd   ->   anon_inode:[eventpoll]'},
+    {text:'epoll_ctl(EPOLL_CTL_ADD) registers each socket once. Registration hooks epoll\'s callback onto the socket, so the socket itself will report its events.',
+     active:['ep-proc','ep-inst','ep-socks'], ii:'wwwww', ss:EP_W, on:['ep-call'],
+     p1:'epoll_ctl(ep, ADD,', p2:'fd, {EPOLLIN, data})', p3:'once per descriptor', k1:'each ADD hooks a callback onto the socket', cost:'paid at registration: about 0.5 µs per descriptor',
+     t:'Register once, not on every wait', a:'EPOLL_CTL_ADD puts the descriptor on the interest list and attaches epoll\'s callback', b:'to the socket\'s wait queue. The data field you pass comes back with every event.', c:'poll() and select() keep no such list: they pass the whole set on every call.',
+     lk:'FROM THE LAB', l1:'epoll_ctl ADD x 10000: 5.4 ms     epoll_ctl ADD x 100000: 53.6 ms'},
+    {text:'epoll_wait() finds the ready list empty and puts the thread to sleep. It does not look at the sockets at all: there is nothing to scan.',
+     active:['ep-proc','ep-inst'], on:['ep-call'],
+     p1:'epoll_wait(ep, ev,', p2:'64, -1)', p4:'asleep: no CPU used', k1:'ready list empty: the caller sleeps', cost:'0 descriptors scanned',
+     t:'Nothing ready: the thread sleeps', a:'epoll_wait finds the ready list empty and puts the thread to sleep on the instance.', b:'It does not look at the five sockets, or at 100,000 of them.', c:'Until a callback fires, the thread costs nothing but its stacks.',
+     l1:'epoll   10000 idle connections: server 1 threads, VmRSS 1 MiB'},
+    {text:'3,000 bytes arrive on fd 7. TCP queues them and wakes the socket\'s waiters; epoll\'s callback appends fd 7 to the ready list and wakes the sleeping thread.',
+     active:['ep-proc','ep-inst','ep-socks'], rd:1, ss:_epSocks(['watched, idle','watched, idle','3,000 B queued','watched, idle','watched, idle']), on:['ep-cb'],
+     p1:'epoll_wait(ep, ev,', p2:'64, -1)', p4:'woken by the callback', k1:'callback: fd 7 appended to the ready list', cost:'the work is done once, when the data arrives',
+     t:'An event moves one descriptor to the ready list', a:'TCP queues the bytes and wakes whatever waits on the socket.', b:'Here that is epoll\'s callback: it appends fd 7 to the ready list and wakes the thread.', c:'The work happens once per event, at the moment of the event.',
+     l1:'100000 idle pipes + 1 ready: ... epoll_wait  0.33 us'},
+    {text:'epoll_wait() returns one event: fd 7, EPOLLIN, with the data you registered. Its cost depends on how many descriptors are ready, not how many are watched.',
+     active:['ep-proc','ep-inst'], rd:1, on:['ep-ret'],
+     p1:'-> 1 event', p2:'{EPOLLIN, data: fd 7}', p3:'data says which socket', k1:'copied out: only what is ready', cost:'0.37 µs with 10,000 watched; poll took 487.3 µs',
+     t:'epoll_wait returns only what is ready', a:'It copies up to maxevents entries from the ready list into your array.', b:'Its cost follows the number ready, not the number watched.', c:'poll would have checked all 10,000 descriptors to find the same one.',
+     l1:'10000 idle pipes + 1 ready: ... poll    487.3 us  epoll_wait  0.37 us'},
+    {text:'The handler reads 1,000 of the 3,000 bytes and calls epoll_wait() again. In the default level-triggered mode fd 7 is re-checked, still readable, and returned again.',
+     active:['ep-proc','ep-inst','ep-socks'], rd:1, ss:_epSocks(['watched, idle','watched, idle','2,000 B queued','watched, idle','watched, idle']), on:['ep-ret'],
+     p1:'read(7, buf, 1000)', p2:'-> 1000', p3:'then epoll_wait again', k1:'level-triggered: fd 7 reported again', cost:'still 1 ready descriptor',
+     t:'Level-triggered: still readable, still reported', a:'By default epoll re-checks fd 7: 2,000 bytes remain, so the next wait returns it again.', b:'The lab\'s level-triggered handler woke 3 times and read all 3,000 bytes.', c:'Edge-triggered mode would report fd 7 only when new data arrives (§04).',
+     l1:'level-triggered, read 1,000:  3 wake-ups, 3000 bytes read'},
+    {text:'For comparison, poll() keeps nothing between calls. Every call copies the whole array in, checks every descriptor, and hooks a wait onto each; the next call starts over.',
+     active:['ep-proc','ep-socks'], ii:'.....', rd:0, ss:_epSocks(['checked: idle','checked: idle','checked: ready','checked: idle','checked: idle']), on:[],
+     p1:'poll(fds, 5, -1)', p2:'copies in all 5 entries', p3:'and checks every one', k1:'', cost:'5 checked per call; with 100,000 watched, 8,057.7 µs',
+     t:'poll() does all of this on every call', a:'It copies the whole array in, checks every descriptor, and hooks a wait onto each.', b:'On wake-up it checks them all again, unhooks every one, and copies the results back.', c:'So its cost grows with the number watched, ready or not: about 50–80 ns each.',
+     l1:'100000 idle pipes + 1 ready: ... poll   8057.7 us  epoll_wait  0.33 us'},
+    {text:'close(7) removes fd 7 from the interest list, but only when no other descriptor shares its open file description. After a dup() or fork(), use EPOLL_CTL_DEL first.',
+     active:['ep-proc','ep-inst','ep-socks'], ii:'ww.ww', rd:0, ss:_epSocks(['watched, idle','watched, idle','closed','watched, idle','watched, idle']), on:['ep-call'],
+     p1:'close(7)', p2:'leaves the interest list', p3:'if no other fd shares', p4:'its open file description', k1:'removed: the last reference was closed', cost:'—',
+     t:'Closing removes it, if nothing else holds the file', a:'epoll tracks the open file description, not the descriptor number (L15).', b:'If a dup() or a forked child still holds it, events can keep arriving for the closed fd.', c:'The man page\'s advice: remove it with EPOLL_CTL_DEL before it is duplicated.',
+     lk:'FROM epoll(7)', l1:'removed only after every fd that shares the open file description is closed'}
+    ], ['p1','p2','p3','p4']), function(index, s){
+    for(var i=0;i<5;i++){ var g=_g('ep-i'+i), st=s.ii.charAt(i), r=g.querySelector('rect');
+      g.style.opacity = st==='.' ? '0' : '1';
+      r.style.fill='#E9EFF5'; r.style.stroke='#1F4E79'; r.style.strokeWidth='1.5';
+      _g('ep-s'+i).textContent=s.ss[i];
+      _g('ep-s'+i).style.fill = s.ss[i].indexOf('queued')!==-1||s.ss[i].indexOf('ready')!==-1 ? '#B0532F' : '';
+    }
+    _g('ep-r').style.opacity = s.rd ? '1' : '0';
+    ['ep-call','ep-ret','ep-cb'].forEach(function(id){ _g(id).style.opacity=(s.on||[]).indexOf(id)!==-1?'1':'0'; });
+    _g('ep-p1').textContent=s.p1; _g('ep-p2').textContent=s.p2; _g('ep-p3').textContent=s.p3; _g('ep-p4').textContent=s.p4;
+    _g('ep-k1').textContent=s.k1; _g('ep-cost').textContent=s.cost;
+    _g('ep-t').textContent=s.t; _g('ep-1').textContent=s.a; _g('ep-2').textContent=s.b; _g('ep-3').textContent=s.c;
+    _g('ep-lk').textContent=s.l1?s.lk:''; _g('ep-l1').textContent=s.l1; _g('ep-l2').textContent=s.l2;
+  });
+
+  /* FIG 4 — level- vs edge-triggered, a handler that reads 1,000 bytes per event */
+  var TR_KIND={ev:['#E9EFF5','#1F4E79'], rd:['#EAF3E4','#3f7a2e'], sl:['#F6E7DE','#B0532F'], idle:['#FDFBF6','#8A7F6A'], off:['#ece8df','#5A574E'], ok:['#ECE7F4','#6E59A5']};
+  makeStepper(_g('fig-trigger'), _carry(
+    {ln:'level-triggered (default)', en:'edge-triggered (EPOLLET)', lq:'111.', eq:'111.', lc:[], ec:[], ls:'', ls2:'', es:'', es2:'', lk:'FROM THE LAB', l1:''},
+    [
+    {text:'3,000 bytes arrive in one write. The socket goes from empty to readable, which is both a level and an edge, so both modes report EPOLLIN.',
+     active:['tr-lt','tr-et'], lc:[['EPOLLIN','ev']], ec:[['EPOLLIN','ev']],
+     ls:'3,000 bytes queued: readable, so reported', es:'empty → readable: an edge, so reported',
+     t:'3,000 bytes arrive: both modes report EPOLLIN', a:'The socket went from empty to readable: a level and an edge at once.', b:'Each handler reads 1,000 bytes per event, then calls epoll_wait again.', c:'From here on, the two modes differ.',
+     l1:'client: write(c, 3,000 bytes); the server loop then runs'},
+    {text:'Each handler reads 1,000 bytes and calls epoll_wait() again. Level-triggered asks whether fd 7 is readable now; edge-triggered asks whether anything changed.',
+     lq:'.11.', eq:'.11.', lc:[['read 1,000','rd']], ec:[['read 1,000','rd']],
+     ls:'2,000 left: still readable, so reported again', es:'2,000 left: nothing changed, so no new event',
+     t:'Each handler reads 1,000 bytes and waits again', a:'Level-triggered asks: is fd 7 readable now? Yes, 2,000 bytes are queued.', b:'Edge-triggered asks: did anything change since the last report? No.', c:'Same socket, same bytes, opposite answers.'},
+    {text:'Level-triggered wakes again and reads the next 1,000. Edge-triggered sleeps in epoll_wait with 2,000 bytes unread, and the client waits for a reply that is not coming.',
+     lq:'..1.', lc:[['read 1,000','rd'],['read 1,000','rd']], ec:[['read 1,000','rd'],['asleep','sl']],
+     ls:'1,000 left: reported a third time', es:'epoll_wait sleeps with 2,000 bytes unread', es2:'the client waits for a reply that never comes',
+     t:'Edge-triggered: the wait that never ends', a:'The edge-triggered loop is back in epoll_wait, and no new data is coming.', b:'The client sent its whole request and is now waiting for the answer.', c:'This is the hang from §00: a complete request, stranded in the socket buffer.',
+     l1:'edge-triggered, read 1,000: 1 wake-up, 1000 bytes read; ... 2000 bytes unread'},
+    {text:'Level-triggered reads the last 1,000 and then sleeps, correctly: nothing is left. Edge-triggered\'s epoll_wait times out in the lab after 100 ms with 2,000 bytes still queued.',
+     lq:'....', lc:[['read 1,000','rd'],['read 1,000','rd'],['read 1,000','rd'],['asleep','idle']],
+     ls:'3 wake-ups, 3,000 read, 0 left: done', ls2:'then epoll_wait sleeps, correctly: nothing is left', es:'after 100 ms: timed out, 2,000 bytes unread', es2:'',
+     t:'Level-triggered: slow, but it cannot strand data', a:'Three wake-ups for three reads: one epoll_wait per 1,000 bytes.', b:'It cannot leave data behind, because a readable socket is always reported.', c:'The cost is extra wake-ups, and adding and removing EPOLLOUT around writes.',
+     l1:'level-triggered, read 1,000: 3 wake-ups, 3000 bytes read; ... 0 bytes unread'},
+    {text:'The client sends one more byte. New data is a new edge, so edge-triggered reports fd 7 once more; the handler reads 1,000 and stops again, leaving 1,001 bytes.',
+     active:['tr-et'], eq:'..11', ec:[['read 1,000','rd'],['asleep','sl'],['+1 B: EPOLLIN','ev'],['read 1,000','rd']],
+     es:'a new byte is a new edge: 1 more event, 1,000 more read', es2:'1,001 bytes still unread, and the wait begins again',
+     t:'A new byte is a new edge, but not a fix', a:'More data changes the socket\'s state, so edge-triggered reports it.', b:'The handler reads its 1,000 bytes and stops again: 1,001 remain.', c:'Each later message from the client frees a little of the backlog, and no more.',
+     l1:'after 1 more byte arrives: 2 wake-ups, 2000 bytes read; ... 1001 bytes unread'},
+    {text:'The fix: on each event, read until read() returns EAGAIN. One wake-up drains all 3,000 bytes, and the final EAGAIN proves the queue is empty, so waiting is now safe.',
+     active:['tr-et'], en:'edge-triggered, reading until EAGAIN', eq:'....', ec:[['EPOLLIN','ev'],['read ×3: 3,000','rd'],['read → EAGAIN','ok'],['wait','idle']],
+     es:'1 wake-up, 3,000 read, then EAGAIN: now it is safe to wait', es2:'the rule: non-blocking fds, and wait only after EAGAIN',
+     t:'The fix: read until EAGAIN, then wait', a:'One wake-up, three reads of 1,000, and a fourth read that returns EAGAIN.', b:'EAGAIN proves the queue is empty, so the next edge will be reported.', c:'On a blocking socket that fourth read would hang instead: edge-triggered needs O_NONBLOCK.',
+     l1:'edge-triggered, read to EAGAIN: 1 wake-up, 3000 bytes read; ... 0 bytes unread'},
+    {text:'EPOLLONESHOT reports fd 7 once and then disarms it, even with 2,000 bytes queued. After EPOLL_CTL_MOD re-arms it, the next epoll_wait returns at once.',
+     active:['tr-lt'], ln:'level-triggered + EPOLLONESHOT', lq:'.11.', lc:[['EPOLLIN','ev'],['read 1,000','rd'],['disarmed','off'],['MOD → EPOLLIN','ev']],
+     ls:'one event, then nothing while 2,000 bytes wait', ls2:'EPOLL_CTL_MOD re-arms it, and the next wait returns at once',
+     t:'EPOLLONESHOT: one event, then the caller re-arms', a:'After one event, epoll disables the descriptor until EPOLL_CTL_MOD.', b:'With many threads on one epoll, only one can be handling a connection at a time.', c:'The thread finishes, then re-arms; nothing is lost, since readiness is re-checked.',
+     l1:'EPOLLONESHOT: 1 wake-up, 2000 unread; after EPOLL_CTL_MOD: returned 1 at once'},
+    {text:'With several busy sockets, draining one completely can starve the others. The epoll man page suggests a ready list of your own, served round robin; a budget per turn keeps it fair.',
+     active:['tr-et'], en:'edge-triggered, several busy sockets', eq:'111.', ec:[['fd 7: budget','rd'],['fd 8: budget','rd'],['fd 9: budget','rd'],['fd 7 again','rd']],
+     es:'each turn reads up to a budget, then moves on', es2:'sockets with data left stay on the loop\'s own list, not epoll\'s',
+     t:'Draining one socket to the end can starve the rest', a:'A client that sends without pause keeps an edge-triggered reader busy indefinitely.', b:'The man page\'s fix: keep your own list of ready descriptors and serve it round robin.', c:'Read up to a budget per turn; a socket with data left stays on your list.',
+     lk:'FROM epoll(7)', l1:'draining one file means "the other files will not get processed"'}
+    ], ['ls2','es2','l1']), function(index, s){
+    function q(prefix, str){ for(var i=0;i<4;i++){ var r=_g(prefix+i), full=str.charAt(i)==='1';
+      r.style.fill = full ? '#C98A2B' : '#FDFBF6'; r.style.stroke = full ? 'none' : '#D2C7B0'; } }
+    function chips(prefix, list){ for(var i=0;i<4;i++){ var g=_g(prefix+i), ch=list[i];
+      g.style.opacity = ch ? '1' : '0';
+      if(ch){ var col=TR_KIND[ch[1]], r=g.querySelector('rect'), t=g.querySelector('text');
+        r.style.fill=col[0]; r.style.stroke=col[1]; r.style.strokeWidth='1.5'; t.textContent=ch[0]; t.style.fill=col[1]; } } }
+    q('tr-lq', s.lq); q('tr-eq', s.eq); chips('tr-lc', s.lc); chips('tr-ec', s.ec);
+    _g('tr-ln').textContent=s.ln; _g('tr-en').textContent=s.en;
+    _g('tr-ls').textContent=s.ls; _g('tr-ls2').textContent=s.ls2; _g('tr-es').textContent=s.es; _g('tr-es2').textContent=s.es2;
+    _g('tr-t').textContent=s.t; _g('tr-1').textContent=s.a; _g('tr-2').textContent=s.b; _g('tr-3').textContent=s.c;
+    _g('tr-lk').textContent=s.l1?s.lk:''; _g('tr-l1').textContent=s.l1;
+  });
+</script></body></html>
