@@ -1,0 +1,1285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lesson 31 — Namespaces &amp; cgroups: How Containers Work (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 8</div>
+<div class="brandtitle">Namespaces &amp; cgroups: How Containers Work</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>Throttled at a third of its limit</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>A container is a process</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>Namespaces, one at a time ▸</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>cgroup v2: one tree of limits</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>Why a quota throttles an idle pod ▸</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>The layered root file system</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>Containers against VMs</span></a></li>
+<li><a href="#s7"><span class="n">07</span><span>Build: a container by hand</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">31</span><span>Concept &middot; Core &middot; Phase 8 &middot; OS &amp; Networking</span></div>
+<h1>Namespaces &amp; cgroups: How Containers Work</h1><p class="lede">The kernel has no idea what a container is. A container is an ordinary process that was started with three kinds of instruction. Namespaces show it a smaller world, a cgroup rations what it may use, and an overlay of image layers gives it a different root directory. This chapter takes a running container apart into exactly those pieces, then builds one by hand from <code>unshare</code>, a cgroup directory and an overlay mount. On the way it measures the problem that surprises most teams in their first busy week: a service using a third of its CPU limit whose requests still wait out most of a 100&nbsp;ms period. It then tries <code>cpu.max.burst</code>, a larger limit and a shorter period against it. It ends with what a container does not hide, the kernel, the CPU count and the memory size, and how that differs from a virtual machine.</p><div class="disclaimer"><strong>Original study chapter &middot; Concept &middot; Core.</strong> Kernel behaviour targets <strong>Linux 7.3.8 stable</strong> and <strong>6.18 LTS</strong> (6.18.67), checked on 7 December 2026 against kernel.org, three pages on docs.kernel.org (Control Group v2, CFS Bandwidth Control, Overlay Filesystem) and the scheduler source, <code>kernel/sched/fair.c</code> at v6.10 and v6.18. The man pages are man-pages 6.19: <code>namespaces</code>(7), <code>pid_namespaces</code>(7), <code>user_namespaces</code>(7), <code>time_namespaces</code>(7), <code>pivot_root</code>(2), <code>proc_pid_status</code>(5) and <code>unshare</code>(1). Kubernetes behaviour follows the <strong>v1.37</strong> documentation. Docker's follows the <code>docker run</code> reference and its seccomp page. The lab uses Debian 13 user space (util-linux 2.41.5, BusyBox 1.37.0, GCC 14.2, iproute2 6.15.0, glibc 2.41) in Docker 28.4's <code>6.10.14-linuxkit</code> kernel on an Apple M1 Pro with 8 CPUs. Where 6.18 behaves differently from the lab's kernel, &sect;04 says so. Every listing and number comes from one run of the &sect;07 script, except where three earlier runs are quoted to show variation. Contains <strong>six original SVG figures, two interactive</strong>. L04 covers processes, L06 PID&nbsp;1 and signals, L07 CPU weights and pressure, L14 <code>memory.max</code> and the OOM killer, and L32 network namespaces and veth pairs.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>Throttled at a third of its limit</h2>
+<p>A team moves a search service into Kubernetes with <code>limits.cpu: 1</code> and <code>limits.memory: 256Mi</code>. Each request fans out to eight worker threads. Three tickets arrive in the first week:</p>
+<ul>
+<li><strong>Slow, but idle.</strong> The dashboard shows the pod using about 0.3 CPUs, well under its limit, yet the median request takes three times as long as it did on a VM. Adding replicas does not help.</li>
+<li><strong>The runtime sees the whole machine.</strong> The service logs that it found 8 CPUs and 7.6&nbsp;GiB of memory, and sizes its thread pools and caches to match.</li>
+<li><strong>The image will not shrink.</strong> A build step downloads a 256&nbsp;MiB model, uses it, and deletes it in a later step. The image is still 256&nbsp;MiB bigger than it should be.</li>
+</ul>
+<p>The lab reproduced all three:</p>
+<ul>
+<li>A test service took 40 requests, about two a second, each fanning out to 8 threads that burned 20&nbsp;ms of CPU apiece. It averaged <strong>0.32 CPUs</strong> in every configuration. With no limit, the median request took <strong>27.2&nbsp;ms</strong>. Under a one-CPU <code>cpu.max</code>, the median was <strong>83.4&nbsp;ms</strong> and the slowest 128.3&nbsp;ms, and 36 of the 40 requests were throttled. Adding a 100&nbsp;ms <code>cpu.max.burst</code> brought the median back to 27.4&nbsp;ms with no throttling.</li>
+<li>In a container started with <code>--cpus=1 --memory=256m</code>, <code>nproc</code> printed <strong>8</strong> and <code>/proc/meminfo</code> said <strong>8,025,700&nbsp;kB</strong>. Only <code>--cpuset-cpus=0,1</code> changed <code>nproc</code>, to 2.</li>
+<li>Appending one byte to a 256&nbsp;MiB file that came from an image layer copied all <strong>268,435,457 bytes</strong> into the container's writable layer, in 439&nbsp;ms. Deleting a file left a zero-size marker in the writable layer, and the original bytes stayed where they were.</li>
+</ul>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>A container is a process plus three settings the kernel keeps for it: the namespaces it sees through, the cgroup that rations it, and the mount that is its root. There is no other container object.</strong> Every surprise above follows from that:</p>
+<ul>
+<li><strong>Namespaces change what a process can see, not what it is.</strong> It still runs on the host's kernel, and anything that kernel does not put in a namespace looks the same inside as outside: the kernel version, the CPU count, the memory in <code>/proc/meminfo</code>.</li>
+<li><strong>A cgroup limit is enforced on the cgroup's own schedule.</strong> A CPU limit is a budget per period shared by all the cgroup's threads, so a short burst can spend a whole period's budget in a few milliseconds and then wait. Averages over seconds cannot show that.</li>
+<li><strong>The root file system is read-only layers plus one writable layer.</strong> Writing to a file from a lower layer copies the whole file up, and deleting one only hides it.</li>
+</ul></div>
+<p>The chapter starts from a running container and shows that it is a process. It then takes the namespaces one at a time, then the cgroup tree and the CPU throttling it causes, then the layered root file system. It ends with what is still shared, which is the honest difference between a container and a virtual machine. Signals and PID&nbsp;1 are L06, memory limits and <code>OOMKilled</code> are L14, and veth pairs and pod networking are L32.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The model</div><h2>A container is a process</h2>
+<p>Experiment 1 starts an ordinary container, <code>docker run --hostname shop --cpus=1 --memory=256m --pids-limit=64 … sleep 4242</code>, and looks at it twice. The first look is from inside, with <code>docker exec</code>. The second is from the Docker VM, from a privileged container that shares the VM's PID and cgroup namespaces and so sees what the kernel sees.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 440" role="img" aria-label="Static figure of one container seen from inside and from the host, with the lab's values. Inside: hostname shop; ps lists sleep as PID 1 with parent 0 and the docker exec shell as PID 6 with parent 0; /proc/self/cgroup is 0::/; cpu.max 100000 100000, memory.max 268435456, pids.max 64; nproc 8, MemTotal 8,025,700 kB and kernel 6.10.14-linuxkit, the same as the host's. From the VM: the same sleep is PID 7108, child of PID 7086, containerd-shim-runc-v2; NSpid 7108 1; its cgroup is /docker/bdd2d84c and that directory holds the same three limits; its root is an overlay of 4 read-only layers and 1 writable layer. A table compares its namespace links with the VM's init: pid, mnt, net, uts, ipc and cgroup differ; user 4026531837 and time 4026531834 are the same">
+<text class="lbl-xs" x="20" y="18">ONE CONTAINER, TWO VIEWS · docker run --cpus=1 --memory=256m --pids-limit=64 · §07, experiment 1</text>
+<rect class="node-b" x="20" y="30" width="310" height="196" rx="8"/>
+<text class="lbl" x="32" y="52">inside: docker exec</text>
+<g class="wire-mono"><text x="32" y="76">hostname   shop</text>
+<text x="32" y="96">PID</text><text x="72" y="96">PPID</text><text x="120" y="96">COMMAND</text>
+<text x="32" y="114">1</text><text x="72" y="114">0</text><text x="120" y="114">sleep 4242</text>
+<text x="32" y="132">6</text><text x="72" y="132">0</text><text x="120" y="132">sh (docker exec)</text>
+<text x="32" y="154">/proc/self/cgroup  0::/</text>
+<text x="32" y="172">cpu.max 100000 100000</text>
+<text x="32" y="190">memory.max 268435456, pids.max 64</text></g>
+<text class="lbl-xs t-rust" x="32" y="212">nproc 8 · MemTotal 8,025,700 kB · host kernel</text>
+<rect class="node-o" x="350" y="30" width="310" height="196" rx="8"/>
+<text class="lbl" x="362" y="52">the same process, from the VM</text>
+<g class="wire-mono"><text x="362" y="76">PID 7108</text>
+<text x="362" y="96">parent 7086 containerd-shim-runc-v2</text>
+<text x="362" y="116">NSpid: 7108 1</text>
+<text x="362" y="138">cgroup /docker/bdd2d84c…</text>
+<text x="362" y="156">  cpu.max 100000 100000</text>
+<text x="362" y="174">  memory.max 268435456, pids.max 64</text>
+<text x="362" y="196">root: overlay, 4 layers + 1 upper</text></g>
+<text class="lbl-xs t-olive" x="362" y="214">an ordinary process in the VM's ps</text>
+<text class="lbl-xs" x="20" y="250">/proc/PID/ns, CONTAINER AGAINST THE VM'S INIT · the same inode means the same namespace</text>
+<g class="wire-mono">
+<text x="32" y="272">pid</text><text x="90" y="272">4026532836</text><text x="190" y="272">4026531836</text>
+<text x="32" y="290">mnt</text><text x="90" y="290">4026532833</text><text x="190" y="290">4026531841</text>
+<text x="32" y="308">net</text><text x="90" y="308">4026532838</text><text x="190" y="308">4026531840</text>
+<text x="32" y="326">uts</text><text x="90" y="326">4026532834</text><text x="190" y="326">4026531838</text>
+<text x="350" y="272">ipc</text><text x="408" y="272">4026532835</text><text x="508" y="272">4026531839</text>
+<text x="350" y="290">cgroup</text><text x="408" y="290">4026532837</text><text x="508" y="290">4026531835</text>
+<text x="350" y="308" class="t-rust">user</text><text x="408" y="308" class="t-rust">4026531837</text><text x="508" y="308" class="t-rust">4026531837</text>
+<text x="350" y="326" class="t-rust">time</text><text x="408" y="326" class="t-rust">4026531834</text><text x="508" y="326" class="t-rust">4026531834</text>
+</g>
+<text class="lbl-xs t-blue" x="604" y="290">6 new</text><text class="lbl-xs t-rust" x="604" y="318">2 shared</text>
+<rect x="20" y="342" width="640" height="88" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="362">The kernel's whole record of "a container": six namespaces of its own, one cgroup directory</text>
+<text x="34" y="380">with three limits in it, and a root mount that stacks image layers. User and time stay the host's.</text>
+<text x="34" y="400">ps inside shows the exec'd shell with PPID 0: its parent, the runtime, is outside the PID namespace.</text>
+<text x="34" y="418">Capabilities and a seccomp filter (§06) narrow what it may ask the shared kernel to do.</text></g>
+</svg></div><figcaption>FIG. 1 — the container's process has a host PID, a parent, a cgroup directory and namespace links like any other; only the values differ.</figcaption></figure>
+<p>What the two views show:</p>
+<ul>
+<li><strong>One process, two PIDs.</strong> Inside, <code>sleep</code> is PID&nbsp;1. In the VM it is PID 7108, a child of <code>containerd-shim-runc-v2</code>, and its <code>NSpid</code> line in <code>/proc/7108/status</code> lists both: <code>7108 1</code>. <code>proc_pid_status</code>(5) defines that field as the ID &ldquo;in each of the PID namespaces&rdquo; the process belongs to.</li>
+<li><strong>Six namespaces of its own.</strong> Two processes share a namespace when their <code>/proc/PID/ns</code> links show the same inode number (<code>namespaces</code>(7)). The container's pid, mnt, net, uts, ipc and cgroup links differ from the VM's init. Its user and time links are the same, because Docker does not create those two by default.</li>
+<li><strong>One cgroup directory.</strong> <code>/proc/7108/cgroup</code> names <code>/docker/bdd2d84c…</code>. That directory holds the three numbers from the command line: <code>cpu.max</code> <code>100000 100000</code> for <code>--cpus=1</code>, <code>memory.max</code> 268,435,456 bytes, and <code>pids.max</code> 64. Inside, through the container's cgroup namespace, the same directory appears as <code>/</code>.</li>
+<li><strong>One root mount.</strong> The process's root is an overlay of four read-only directories and one writable one. The image has three layers, and Docker added one more read-only layer when it created the container.</li>
+</ul>
+<div class="tradeoff"><table><thead><tr><th>Part of &ldquo;a container&rdquo;</th><th>Kernel feature</th><th>Set by</th><th>Where to look</th></tr></thead><tbody>
+<tr><td>Its own hostname, PIDs, mounts, network, IPC</td><td>Namespaces, created by <code>clone</code>(2) or <code>unshare</code>(2)</td><td>the runtime, from the OCI config's namespace list</td><td><code>/proc/PID/ns/*</code>, <code>lsns</code></td></tr>
+<tr><td>CPU, memory and process limits</td><td>A cgroup v2 directory and its controller files</td><td><code>--cpus</code>, <code>--memory</code>, <code>--pids-limit</code>; Kubernetes requests and limits</td><td><code>/proc/PID/cgroup</code>, then <code>/sys/fs/cgroup/…</code></td></tr>
+<tr><td>Its own <code>/</code></td><td>An overlay mount, made the root with <code>pivot_root</code>(2) inside a mount namespace</td><td>the image's layers plus a writable layer</td><td><code>/proc/PID/mountinfo</code></td></tr>
+<tr><td>Fewer privileges than root</td><td>Capabilities, a seccomp filter, an LSM profile</td><td>runtime defaults, <code>--cap-drop</code>, <code>--security-opt</code></td><td><code>CapEff</code> and <code>Seccomp</code> in <code>/proc/PID/status</code></td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;So what does <code>docker exec</code> or <code>kubectl exec</code> actually do?&rdquo; It starts a new process and joins it to the container's existing namespaces with <code>setns</code>(2), puts it in the container's cgroup, and runs it under the same root. Nothing is copied into the container, and no second container appears. That is why the exec'd <code>sh</code> showed PPID 0 inside: its parent is outside the PID namespace, so there is no PID to show for it.</p>
+<p>The same move is available by hand on a node. Find the container's host PID, for example with <code>crictl inspect</code> or <code>docker inspect --format '{{.State.Pid}}'</code>. Then <code>nsenter -t PID -n ss -tlnp</code> runs the node's own <code>ss</code> inside the container's network namespace, which helps when the image has no tools. A strong answer adds that <code>/proc/PID/root</code> reaches the container's files from the host without entering it at all.</p></div></section>
+
+<section id="s2"><div class="steptag"><b>02</b> The mechanism</div><h2>Namespaces, one at a time ▸</h2>
+<p>A <strong>namespace</strong> wraps one kind of global resource so that the processes inside see their own instance of it. Linux has eight kinds. <code>clone</code>(2) creates a process in new ones, <code>unshare</code>(2) moves the caller into new ones, and <code>setns</code>(2) joins existing ones. The util-linux <code>unshare</code> command wraps the system call, one flag per type, which lets experiment 2 add them one at a time.</p>
+<figure><div class="blueprint stepper" id="fig-ns"><svg viewBox="0 0 680 400" role="img" aria-label="Interactive figure that adds the eight namespace types one at a time, with experiment 2's output. Start: the lab shell's eight namespace links. UTS: inside, hostname box with a new uts inode; outside, the hostname is unchanged. PID: inside, ps shows sh as PID 1 and ps as PID 2; outside the same process has NSpid 32 1. Mount: a tmpfs mounted on /mnt inside is absent outside. Network: inside only lo, down, plus nine idle tunnel devices and no routes; outside eleven interfaces, eth0 172.17.0.4/16 and two routes. IPC: a System V shared memory segment created outside is not visible inside. User: as uid 1000, unshare --user --map-root-user gives uid 0 inside with uid_map 0 1000 1, touching /etc is still denied, and the unprivileged user may then create UTS and network namespaces. Cgroup: outside /proc/self/cgroup is 0::/demo, inside 0::/. Time: with a boot-time offset of 86400 seconds, uptime inside is 88095.71 seconds against 1695.71 outside, and the wall clock is the same. Finally, a docker run container has six new namespaces and shares user and time with the host">
+<text class="lbl-xs" x="20" y="18">EIGHT NAMESPACE TYPES, ADDED ONE AT A TIME · util-linux unshare · §07, experiment 2</text>
+<g class="st" id="ns-0"><rect class="node-b" x="20" y="30" width="74" height="54" rx="7"/><text class="lbl" x="57" y="54" text-anchor="middle">uts</text><text class="lbl-xs" x="57" y="72" text-anchor="middle">hostname</text></g>
+<g class="st" id="ns-1"><rect class="node-b" x="100" y="30" width="74" height="54" rx="7"/><text class="lbl" x="137" y="54" text-anchor="middle">pid</text><text class="lbl-xs" x="137" y="72" text-anchor="middle">PIDs</text></g>
+<g class="st" id="ns-2"><rect class="node-b" x="180" y="30" width="74" height="54" rx="7"/><text class="lbl" x="217" y="54" text-anchor="middle">mnt</text><text class="lbl-xs" x="217" y="72" text-anchor="middle">mounts</text></g>
+<g class="st" id="ns-3"><rect class="node-b" x="260" y="30" width="74" height="54" rx="7"/><text class="lbl" x="297" y="54" text-anchor="middle">net</text><text class="lbl-xs" x="297" y="72" text-anchor="middle">stack</text></g>
+<g class="st" id="ns-4"><rect class="node-b" x="340" y="30" width="74" height="54" rx="7"/><text class="lbl" x="377" y="54" text-anchor="middle">ipc</text><text class="lbl-xs" x="377" y="72" text-anchor="middle">SysV, mq</text></g>
+<g class="st" id="ns-5"><rect class="node-v" x="420" y="30" width="74" height="54" rx="7"/><text class="lbl" x="457" y="54" text-anchor="middle">user</text><text class="lbl-xs" x="457" y="72" text-anchor="middle">UIDs, caps</text></g>
+<g class="st" id="ns-6"><rect class="node-b" x="500" y="30" width="74" height="54" rx="7"/><text class="lbl" x="537" y="54" text-anchor="middle">cgroup</text><text class="lbl-xs" x="537" y="72" text-anchor="middle">tree root</text></g>
+<g class="st" id="ns-7"><rect class="node-v" x="580" y="30" width="74" height="54" rx="7"/><text class="lbl" x="617" y="54" text-anchor="middle">time</text><text class="lbl-xs" x="617" y="72" text-anchor="middle">boot, mono</text></g>
+<rect x="20" y="100" width="640" height="290" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="n2-t" class="lbl" x="36" y="128"></text>
+<text id="n2-1" class="lbl-sm" x="36" y="156"></text>
+<text id="n2-2" class="lbl-sm" x="36" y="178"></text>
+<text id="n2-3" class="lbl-sm" x="36" y="200"></text>
+<text id="n2-lk" class="lbl-xs" x="36" y="240"></text>
+<text id="n2-r1" class="wire-mono t-blue" style="white-space:pre" x="36" y="264"></text>
+<text id="n2-r2" class="wire-mono t-blue" style="white-space:pre" x="36" y="286"></text>
+<text id="n2-r3" class="wire-mono t-blue" style="white-space:pre" x="36" y="308"></text>
+<text class="lbl-xs" x="36" y="370">violet: the two types Docker leaves shared by default</text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 2 — interactive: each namespace type hides one kind of global resource; a container is the set, created together.</figcaption></figure>
+<div class="tradeoff"><table><thead><tr><th>Namespace</th><th>Flag</th><th>Gives the process its own&hellip;</th><th>What it means for containers</th></tr></thead><tbody>
+<tr><td>UTS</td><td><code>CLONE_NEWUTS</code></td><td>hostname and NIS domain name</td><td>Each container has its own hostname; Docker uses the container ID unless told otherwise.</td></tr>
+<tr><td>PID</td><td><code>CLONE_NEWPID</code></td><td>process ID numbering, starting at 1</td><td>The entrypoint is PID&nbsp;1, with PID&nbsp;1's special signal rules and reaping duty (L06). When it exits, the kernel kills everything else in the namespace.</td></tr>
+<tr><td>Mount</td><td><code>CLONE_NEWNS</code></td><td>mount table</td><td>The container's root, <code>/proc</code>, volumes and secrets are mounts nobody else sees.</td></tr>
+<tr><td>Network</td><td><code>CLONE_NEWNET</code></td><td>interfaces, addresses, routes, firewall, port space</td><td>Two containers can both listen on port 80. Containers in one pod share one, which is why they reach each other on <code>localhost</code> (L32).</td></tr>
+<tr><td>IPC</td><td><code>CLONE_NEWIPC</code></td><td>System V IPC objects, POSIX message queues</td><td>Shared memory between processes only within the namespace; a pod's containers share it.</td></tr>
+<tr><td>User</td><td><code>CLONE_NEWUSER</code></td><td>user and group ID mappings, and capabilities</td><td>Root inside can map to an unprivileged user outside: rootless containers. Docker does not use one by default.</td></tr>
+<tr><td>Cgroup</td><td><code>CLONE_NEWCGROUP</code></td><td>view of the cgroup tree's root</td><td>The container sees its own cgroup as <code>/</code> and reads its limits at <code>/sys/fs/cgroup</code>.</td></tr>
+<tr><td>Time</td><td><code>CLONE_NEWTIME</code></td><td>offsets for the monotonic and boot-time clocks</td><td>For checkpoint and restore; the wall clock, <code>CLOCK_REALTIME</code>, is never namespaced.</td></tr>
+</tbody></table></div>
+<p>Four details are worth knowing exactly:</p>
+<ul>
+<li><strong>PID namespaces nest.</strong> A process sees its own namespace and the ones below it, never the ones above. That is why <code>ps</code> inside shows a handful of processes while the VM sees them all. <code>unshare --pid</code> does not move the caller: its first child becomes PID&nbsp;1, so the command needs <code>--fork</code>. <code>ps</code> reads <code>/proc</code>, so it also needs a fresh <code>proc</code> mounted inside (<code>--mount-proc</code>). Since Linux 3.7 nesting is limited to 32 levels.</li>
+<li><strong>User namespaces grant capabilities with a scope.</strong> The first process in a new user namespace has every capability, but only over objects that namespace owns. Mapped to uid 1000 outside, it was root inside, could create network and UTS namespaces that it then owned, and still could not touch <code>/etc</code>. Since Linux 3.8 creating one needs no privilege, which is what rootless Podman and Docker build on.</li>
+<li><strong>Mount propagation decides what leaks.</strong> A new mount namespace starts as a copy. If its mounts are shared with the parent, mounting inside can appear outside. util-linux <code>unshare --mount</code> marks everything private by default, and runtimes do the same before they pivot into the image.</li>
+<li><strong>A namespace lives as long as something holds it.</strong> That can be a process inside it, an open descriptor to its <code>/proc/PID/ns</code> file, or a bind mount of that file. <code>ip netns add</code> works with a bind mount under <code>/run/netns</code>. A Kubernetes pod's sandbox (<code>pause</code>) container holds the pod's shared namespaces while application containers come and go.</li>
+</ul>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;What is a rootless container, and what does it protect against?&rdquo; The runtime runs as an ordinary user and puts the container in a user namespace that maps container root to that user, or to a range of subordinate IDs from <code>/etc/subuid</code>. If a process escapes the container, it is that ordinary user on the host, not root. The lab showed the mechanism: uid&nbsp;0 inside, <code>uid_map</code> <code>0 1000 1</code>, and &ldquo;Permission denied&rdquo; on a host file.</p>
+<p>The follow-ups are the costs. Some operations need real privilege, such as binding low ports on the host or some mounts, and file ownership on volumes has to be mapped. User namespaces have also been a source of kernel bugs, because they let an unprivileged user reach code that used to need root.</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> The mechanism</div><h2>cgroup v2: one tree of limits</h2>
+<p>Namespaces control what a process sees. <strong>Control groups</strong> control what it may use. cgroup v2 is one tree of directories, mounted at <code>/sys/fs/cgroup</code>. Each directory is a cgroup, the files in it are its controllers' settings and statistics, and the kernel documentation's first rule is that &ldquo;every process in the system belongs to one and only one cgroup&rdquo;. All the threads of a process go with it by default. Kubernetes has used it as stable since v1.25, needs kernel 5.8 or later for it, and has deprecated cgroup v1 since v1.35. Its kubelet now refuses to start on a v1 node unless <code>failCgroupV1</code> is set to false.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 420" role="img" aria-label="Static figure of the lab's cgroup tree and the rules it demonstrated. The lab container's own cgroup appears as the root through its cgroup namespace; the controllers available are cpuset, cpu, io, memory, hugetlb, pids and rdma. Writing +memory to its subtree_control failed with Device or resource busy while two processes were in it. After moving them to a child called init, the root had zero processes and subtree_control became cpu memory pids; moving a process back into the root then failed the same way. Children: init holds the shells; demo is used by experiment 2; app has the default cpu.max max 100000, cpu.weight 100, memory.max max and pids.max max, which experiment 4 changes; with pids.max 20, starting 30 sleeps stopped at 20 with Cannot fork and pids.events max 1; box has cpu.max 50000 100000, memory.max 64M and pids.max 32 for experiment 6. The Kubernetes column shows the same shape: kubepods, then a QoS class, then a pod, then a container; CPU requests become cpu.weight, CPU limits cpu.max with a 100 millisecond period, and memory limits memory.max">
+<text class="lbl-xs" x="20" y="18">THE LAB'S TREE · inside one privileged container, through its cgroup namespace · §07, experiment 3</text>
+<rect class="node-o" x="20" y="30" width="330" height="62" rx="8"/>
+<text class="lbl" x="32" y="50">/  (this container's cgroup)</text>
+<text class="lbl-xs" x="32" y="68">available: cpuset cpu io memory hugetlb pids rdma</text>
+<text class="lbl-xs" x="32" y="84">subtree_control: cpu memory pids · 0 processes</text>
+<path d="M40 92 V384 M40 128 H60 M40 182 H60 M40 236 H60 M40 356 H60" stroke="#8A7F6A" stroke-width="1.5" fill="none"/>
+<rect class="node" x="60" y="108" width="290" height="40" rx="7"/><text class="lbl-sm" x="72" y="126">init/</text><text class="lbl-xs" x="120" y="126">the shells, moved here first</text><text class="lbl-xs" x="72" y="141">a leaf: processes live only in leaves</text>
+<rect class="node" x="60" y="162" width="290" height="40" rx="7"/><text class="lbl-sm" x="72" y="180">demo/</text><text class="lbl-xs" x="120" y="180">experiment 2's cgroup namespace</text><text class="lbl-xs" x="72" y="195">seen from inside as 0::/</text>
+<rect class="node-b" x="60" y="216" width="290" height="114" rx="7"/><text class="lbl-sm" x="72" y="234">app/</text><text class="lbl-xs" x="120" y="234">experiment 4's service</text>
+<g class="wire-mono"><text x="72" y="254">cpu.max</text><text x="170" y="254">max 100000</text><text x="72" y="270">cpu.weight</text><text x="170" y="270">100</text><text x="72" y="286">memory.max</text><text x="170" y="286">max</text><text x="72" y="302">pids.max</text><text x="170" y="302">max, then 20</text></g>
+<text class="lbl-xs t-rust" x="72" y="320">30 sleeps: Cannot fork at 20 · events max 1</text>
+<rect class="node-g" x="60" y="336" width="290" height="56" rx="7"/><text class="lbl-sm" x="72" y="354">box/</text><text class="lbl-xs" x="120" y="354">experiment 6's hand-made container</text>
+<text class="wire-mono" x="72" y="374">cpu.max 50000 100000 · 64M · 32</text>
+<rect x="370" y="30" width="290" height="186" rx="8" fill="#F6E7DE" stroke="#B0532F"/>
+<text class="lbl" x="382" y="50">rules the lab ran into</text>
+<g class="lbl-xs"><text x="382" y="72">1. One cgroup per process; threads follow.</text>
+<text x="382" y="92">2. Controllers are enabled top-down, in</text><text x="398" y="106">the parent's cgroup.subtree_control.</text>
+<text x="382" y="126">3. No internal processes: a cgroup that</text><text x="398" y="140">gives memory or io to children has</text><text x="398" y="154">no processes of its own.</text>
+<text x="398" y="170" class="t-rust">+memory, 2 processes in /: EBUSY</text><text x="398" y="184" class="t-rust">a process back into / later: EBUSY</text>
+<text x="382" y="204">4. A child never gets more than its parent.</text></g>
+<rect x="370" y="226" width="290" height="166" rx="8" fill="#E9EFF5" stroke="#1F4E79"/>
+<text class="lbl" x="382" y="246">the same shape in Kubernetes</text>
+<g class="lbl-xs"><text x="382" y="264">kubepods / QoS class / pod / container</text>
+<text x="382" y="284">requests.cpu → cpu.weight</text><text x="392" y="298">a share, only matters under contention</text>
+<text x="382" y="316">limits.cpu → cpu.max</text><text x="392" y="330">a hard budget per 100 ms period (§04)</text>
+<text x="382" y="348">limits.memory → memory.max</text><text x="392" y="362">reclaim, then the OOM killer (L14)</text>
+<text x="382" y="382">pod pids limit → pids.max</text></g>
+</svg></div><figcaption>FIG. 3 — the cgroup tree is directories and files; limits are numbers written into them, and processes may live only in the leaves.</figcaption></figure>
+<p>Experiment 3 ran into each rule:</p>
+<ul>
+<li><strong>Controllers flow downwards.</strong> A child cgroup has a controller's files only if the parent lists that controller in <code>cgroup.subtree_control</code>. The lab's root offered seven controllers in <code>cgroup.controllers</code> and enabled three for its children.</li>
+<li><strong>No internal processes.</strong> Writing <code>+memory</code> while two processes sat in the root failed with &ldquo;Device or resource busy&rdquo;. The documentation's rule is that a non-root cgroup &ldquo;can distribute domain resources to their children only when they don't have any processes of their own&rdquo;, so a parent's processes never compete with its children. The lab moved its shells into <code>init/</code>, enabled the controllers, and then could not move a process back into the root. <code>cpu</code> and <code>pids</code> are threaded controllers and are exempt; <code>+cpu</code> alone succeeds with processes present.</li>
+<li><strong>Limits are files.</strong> A new child had the defaults: <code>cpu.max</code> <code>max 100000</code> (no limit, 100&nbsp;ms period), <code>cpu.weight</code> 100, <code>memory.max</code> <code>max</code>, <code>pids.max</code> <code>max</code>. With <code>pids.max</code> at 20, a shell starting 30 background <code>sleep</code>s got &ldquo;Cannot fork&rdquo; at the 21st. <code>pids.peak</code> read 20 and <code>pids.events</code> counted one refusal. The pids controller counts threads too: its documentation says the PIDs it counts &ldquo;refer to TIDs&rdquo;.</li>
+</ul>
+<div class="tradeoff"><table><thead><tr><th>You set</th><th>cgroup v2 file</th><th>What the kernel does with it</th><th>What goes wrong</th></tr></thead><tbody>
+<tr><td>CPU request, or <code>--cpu-shares</code></td><td><code>cpu.weight</code>, default 100, range 1&ndash;10,000</td><td>Divides contended CPU in proportion to weight among siblings. Idle CPU is free for anyone.</td><td>Nothing, until the node is busy; then a low request means a small share (L07).</td></tr>
+<tr><td>CPU limit, or <code>--cpus</code></td><td><code>cpu.max</code> <code>$MAX $PERIOD</code>, default <code>max 100000</code></td><td>The cgroup may use <code>$MAX</code> microseconds of CPU in each period, across all its threads and CPUs, then waits.</td><td>Throttling of bursty, multi-threaded work while the average looks low (&sect;04).</td></tr>
+<tr><td>Burst allowance</td><td><code>cpu.max.burst</code>, default 0</td><td>Unused quota is banked, up to this amount, for later periods.</td><td>Not exposed by Kubernetes; set by hand or by node tooling.</td></tr>
+<tr><td>Memory limit, or <code>--memory</code></td><td><code>memory.max</code>; <code>memory.high</code> throttles first</td><td>Reclaims from the cgroup, then invokes the OOM killer inside it.</td><td><code>OOMKilled</code>, exit 137, with free memory on the node (L14).</td></tr>
+<tr><td>PID limit, or <code>--pids-limit</code></td><td><code>pids.max</code></td><td><code>fork</code> and <code>clone</code> fail with <code>EAGAIN</code> past the limit, threads included.</td><td>&ldquo;Cannot fork&rdquo; or thread-creation errors in a busy pod (L04, L05).</td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;What is the difference between a CPU request and a CPU limit?&rdquo; The request is used by the scheduler to place the pod, and on the node it becomes a weight. It only matters when CPUs are contended, and a pod may use idle CPU far beyond it. The limit becomes <code>cpu.max</code>, a hard budget the kernel enforces every period whether or not the node has idle CPUs. Kubernetes' own documentation says the request &ldquo;typically defines a weighting&rdquo; and the limit &ldquo;a hard ceiling&rdquo;.</p>
+<p>A strong answer adds cgroup v1 against v2. v1 had a separate tree per controller, so a process could sit in different places in each. v2 has one tree and the no-internal-process rule, adds pressure information (L07) and <code>memory.high</code>, and can be delegated safely to a container. Memory limits behave differently from CPU limits: exceeding a CPU limit makes you wait, while exceeding a memory limit gets a process killed.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> Failure and recovery</div><h2>Why a quota throttles a pod that looks idle ▸</h2>
+<p><code>cpu.max</code> <code>100000 100000</code> reads as &ldquo;one CPU&rdquo;, but the kernel does not enforce it as one CPU. It enforces a budget: 100,000&nbsp;&micro;s of CPU time in each 100,000&nbsp;&micro;s period, spent by every thread of the cgroup on every CPU, from one shared pool. Each CPU takes runtime from that pool in slices, 5&nbsp;ms by default (<code>sched_cfs_bandwidth_slice_us</code>). When the pool is empty, the kernel documentation is plain: the group's threads &ldquo;will not be able to run again until the next period when the quota is replenished.&rdquo; Eight threads on eight CPUs spend a 100&nbsp;ms budget in 12.5&nbsp;ms of wall-clock time.</p>
+<figure><div class="blueprint stepper" id="fig-quota"><svg viewBox="0 0 680 450" role="img" aria-label="Interactive timeline of one request whose 8 threads each need 20 milliseconds of CPU, under different cpu.max settings, as a model with the lab's measurements beside it. With no limit the threads run in parallel and finish at 20 milliseconds; the lab's median was 27.2. With cpu.max 100000 100000 the 8 threads spend the 100 millisecond budget in 12.5 milliseconds, are throttled until the period ends at 100, then finish the remaining 60 milliseconds of CPU in 7.5, so the request takes 107.5; the lab's median was 83.4 and the slowest 128.3, with 36 of 40 requests throttled. Averaged over a second the service used 0.32 CPUs. Arriving 50 milliseconds into a period it waits 37.5 milliseconds and takes 57.5; arriving 90 milliseconds in it is not throttled at all. With cpu.max.burst 100000, quota banked during idle periods covers the whole burst and it finishes at 20; the lab's median was 27.4 with no throttling. With a 10 millisecond period the budget runs out 1.25 milliseconds into every period and the request is stretched over 16 periods, to about 151 milliseconds in the model; the lab's median was 159.5. With 2 CPUs the 200 millisecond budget covers the burst and it finishes at 20; the lab's median was 25.8">
+<defs><pattern id="f4-stripes" width="8" height="11" patternUnits="userSpaceOnUse"><rect width="8" height="11" fill="#F6E7DE"/><rect width="1" height="11" fill="#1F4E79"/></pattern></defs>
+<text class="lbl-xs" x="20" y="18">ONE REQUEST: 8 THREADS × 20 ms OF CPU · model timeline, lab results in the panel · §07, experiment 4</text>
+<g id="pb100" stroke="#8A7F6A" stroke-width="1.5" stroke-dasharray="4 3"><line x1="110" y1="34" x2="110" y2="188"/><line x1="370" y1="34" x2="370" y2="188"/><line x1="630" y1="34" x2="630" y2="188"/></g>
+<g id="pb10" stroke="#C9BFA9" stroke-width="1"><line x1="136" y1="44" x2="136" y2="188"/><line x1="162" y1="44" x2="162" y2="188"/><line x1="188" y1="44" x2="188" y2="188"/><line x1="214" y1="44" x2="214" y2="188"/><line x1="240" y1="44" x2="240" y2="188"/><line x1="266" y1="44" x2="266" y2="188"/><line x1="292" y1="44" x2="292" y2="188"/><line x1="318" y1="44" x2="318" y2="188"/><line x1="344" y1="44" x2="344" y2="188"/><line x1="396" y1="44" x2="396" y2="188"/><line x1="422" y1="44" x2="422" y2="188"/><line x1="448" y1="44" x2="448" y2="188"/><line x1="474" y1="44" x2="474" y2="188"/><line x1="500" y1="44" x2="500" y2="188"/><line x1="526" y1="44" x2="526" y2="188"/><line x1="552" y1="44" x2="552" y2="188"/></g>
+<text id="pb-lbl" class="lbl-xs" x="114" y="40">period boundaries every 100 ms</text>
+<rect x="380" y="32" width="12" height="8" fill="#1F4E79"/><text class="lbl-xs" x="396" y="40">running</text><rect x="448" y="32" width="12" height="8" fill="url(#f4-stripes)" stroke="#B0532F" stroke-width=".8"/><text class="lbl-xs" x="464" y="40">throttled</text><rect x="528" y="32" width="12" height="8" fill="#69B34C"/><text class="lbl-xs" x="544" y="40">banked</text>
+<g class="lbl-xs"><text x="20" y="57">thread 1</text><text x="20" y="74">thread 2</text><text x="20" y="91">thread 3</text><text x="20" y="108">thread 4</text><text x="20" y="125">thread 5</text><text x="20" y="142">thread 6</text><text x="20" y="159">thread 7</text><text x="20" y="176">thread 8</text></g>
+<g id="lanes"></g>
+<line id="arr" x1="110" y1="44" x2="110" y2="188" stroke="#5C7A2E" stroke-width="2"/>
+<line id="dn" x1="162" y1="44" x2="162" y2="188" stroke="#69B34C" stroke-width="2" stroke-dasharray="5 3"/>
+<text id="dn-t" class="lbl-xs t-green" x="166" y="196"></text>
+<g class="lbl-xs" text-anchor="middle"><text x="110" y="208">0</text><text x="240" y="208">50</text><text x="370" y="208">100</text><text x="500" y="208">150</text><text x="630" y="208">200 ms</text></g>
+<text class="lbl-xs" x="20" y="232">quota left</text>
+<rect x="110" y="222" width="260" height="12" rx="3" fill="#FDFBF6" stroke="#D2C7B0"/>
+<rect id="q-fill" x="110" y="222" width="130" height="12" rx="3" fill="#69B34C"/>
+<text id="q-txt" class="lbl-xs" x="380" y="232"></text>
+<rect x="20" y="246" width="640" height="196" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="f4-t" class="lbl" x="36" y="272"></text>
+<text id="f4-1" class="lbl-sm" x="36" y="298"></text>
+<text id="f4-2" class="lbl-sm" x="36" y="320"></text>
+<text id="f4-3" class="lbl-sm" x="36" y="342"></text>
+<text id="f4-lk" class="lbl-xs" x="36" y="376"></text>
+<text id="f4-l1" class="wire-mono t-blue" style="white-space:pre" x="36" y="400"></text>
+<text id="f4-l2" class="wire-mono t-blue" style="white-space:pre" x="36" y="422"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 4 — interactive: a quota is a budget per period, shared by every thread; a burst that spends it early waits for the next period, however idle the second looks.</figcaption></figure>
+<p>Experiment 4 ran the same 40 requests, on the same random arrival schedule, under five settings:</p>
+<div class="tradeoff"><table><thead><tr><th>Setting</th><th>Median, p90, slowest (ms)</th><th>Average CPU</th><th><code>cpu.stat</code> during the run</th></tr></thead><tbody>
+<tr><td>No limit, <code>max 100000</code></td><td>27.2, 37.9, 43.8</td><td>0.32</td><td>no bandwidth accounting at all</td></tr>
+<tr><td>1 CPU, <code>100000 100000</code></td><td><strong>83.4, 115.9, 128.3</strong></td><td>0.32</td><td><code>nr_periods</code> +120, <code>nr_throttled</code> +36, <code>throttled_usec</code> +13,565,306</td></tr>
+<tr><td>1 CPU, <code>cpu.max.burst</code> 100000</td><td>27.4, 35.8, 43.1</td><td>0.32</td><td><code>nr_throttled</code> +0, <code>nr_bursts</code> +39, <code>burst_usec</code> +2,003,293</td></tr>
+<tr><td>1 CPU over a 10&nbsp;ms period, <code>10000 10000</code></td><td><strong>159.5, 166.7, 207.2</strong></td><td>0.32</td><td><code>nr_periods</code> +717, <code>nr_throttled</code> +630</td></tr>
+<tr><td>2 CPUs, <code>200000 100000</code></td><td>25.8, 39.8, 75.3</td><td>0.32</td><td><code>nr_throttled</code> +1, <code>throttled_usec</code> +125,722</td></tr>
+</tbody></table></div>
+<p>Four readings of that table:</p>
+<ul>
+<li><strong>The average never moved.</strong> Every run used 0.32 CPUs, a third of the one-CPU limit. Any dashboard that averages CPU over seconds shows a healthy pod, because the throttling happens inside 100&nbsp;ms windows.</li>
+<li><strong>The penalty depends on when the burst lands.</strong> A burst that starts early in a period waits out most of it, and one that starts 90&nbsp;ms in can finish across the boundary unthrottled. With random arrivals, the medians of four runs at one CPU were 63.6, 90.9, 82.1 and 83.4&nbsp;ms, against 26.5 to 27.7 with no limit. Throttled requests per run were 38, 39, 35 and 36 out of 40.</li>
+<li><strong>A shorter period is not a fix.</strong> With a 10&nbsp;ms period, each period's 10&nbsp;ms budget lasted 1.25&nbsp;ms, and every request was stretched across 16 periods, roughly its 160&nbsp;ms of CPU divided by one CPU: a median of 159.5&nbsp;ms. The kernel documentation describes the trade: a short period gives &ldquo;a consistent latency response at the expense of burst capacity&rdquo;.</li>
+<li><strong>The limit has to cover the burst, not the average.</strong> Two CPUs, a 200&nbsp;ms budget, covered the 160&nbsp;ms burst, and only 1 request in 40 was throttled. So did one CPU with a burst allowance: idle periods banked unused quota, and each request spent about 51&nbsp;ms of it (<code>burst_usec</code> / <code>nr_bursts</code>).</li>
+</ul>
+<p>Reading <code>cpu.stat</code> takes care, because the counters do not mean what their names suggest:</p>
+<ul>
+<li><strong><code>nr_periods</code></strong> counts only periods in which the bandwidth timer was running. The timer stops after an idle period, which is why 20 seconds produced 120 periods, not 200.</li>
+<li><strong><code>nr_throttled</code></strong> counts periods that ended with the group throttled. The ratio <code>nr_throttled / nr_periods</code> is the number to alert on: 30% at one CPU and 88% at a 10&nbsp;ms period. cAdvisor exports the two counters as <code>container_cpu_cfs_throttled_periods_total</code> and <code>container_cpu_cfs_periods_total</code>.</li>
+<li><strong><code>throttled_usec</code></strong> is summed over the per-CPU run queues. Divided by 36 throttles it is 377&nbsp;ms each, more than any request took, because up to eight CPUs' queues were waiting at once.</li>
+<li>The five bandwidth counters are &ldquo;non-hierarchical&rdquo;. They count throttling by this cgroup's own limit. A child throttled because its parent's budget ran out shows the waiting only in the parent's counters.</li>
+</ul>
+<div class="vs"><div class="col"><h4>Fixes that work</h4><ul><li><strong>Size the limit to the burst</strong>: threads &times; CPU per burst, not the per-second average.</li><li><strong>Bank idle quota</strong> with <code>cpu.max.burst</code>, at most the quota itself. The kernel documentation's argument is that &ldquo;every overrun must be paired with an underrun&rdquo;.</li><li><strong>Fewer threads than the limit allows to run at once</strong>: size pools to the quota, not to <code>nproc</code>. Go has done this for <code>GOMAXPROCS</code> since 1.25 (L05).</li><li><strong>No CPU limit, only a request</strong>, where the platform allows it: the weight still protects neighbours under contention, without a hard ceiling.</li></ul></div><div class="col"><h4>What does not</h4><ul><li><strong>More replicas</strong>: each one throttles the same way on its own bursts.</li><li><strong>A shorter period</strong>: 159.5&nbsp;ms instead of 83.4 in the lab.</li><li><strong>Reading average CPU</strong>: 0.32 of 1.0 in every run.</li><li><strong>Raising the request</strong>: it changes the weight, not <code>cpu.max</code>.</li><li><strong>Assuming an old kernel bug</strong>: before Linux 5.4, per-CPU slices expired at the end of each period and throttled threaded programs that stayed below their quota. Commit de53fd7aedb1 removed the expiry, and it was backported to 4.14 and 4.19. The throttling measured here is the design working as specified.</li></ul></div></div>
+<p>One change since the lab's kernel affects what a throttled thread is doing. On 6.10, a throttled group's run queue on each CPU is taken off the CPU wherever its threads are, even in the middle of a system call holding a kernel lock. From Linux 6.18, <code>fair.c</code> marks each task and parks it only when it next returns to user space, through a task-work callback, so work inside the kernel finishes first. The budget arithmetic above is unchanged.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;A pod's CPU graph is at 30% of its limit, but its latency spikes. What do you check?&rdquo; Read <code>cpu.stat</code> in the pod's cgroup, or the cAdvisor metrics built from it, and compare <code>nr_throttled</code> with <code>nr_periods</code>. A ratio well above zero means bursts are spending the budget early in a period. Then count the threads that run at once, in the runtime's worker pools, its GC threads and any fan-out, and multiply by how long a burst lasts. If that exceeds the quota per period, the request waits for the next period.</p>
+<p>A strong answer also gives the options with their costs. Raising the limit costs scheduling headroom. A burst allowance borrows from idle time, so it helps spiky work and not sustained load. Dropping the limit relies on requests and weights to protect neighbours. Shrinking thread pools to the quota trades peak parallelism for predictable latency.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> The mechanism</div><h2>The layered root file system</h2>
+<p>An image is a stack of layers, each a set of file changes produced by one build step. A container needs them to look like one directory tree that it can write to without changing the image. <strong>overlayfs</strong> does that. It merges one or more read-only <em>lower</em> directories with one writable <em>upper</em> directory into a single mount. A file is looked up from the top down, the upper directory first and then each lower one. The kernel documentation's ordering rule is that lower directories &ldquo;will be stacked beginning from the rightmost one and going left&rdquo;. The lab's own root showed four lower directories and one upper.</p>
+<p>Experiment 5 built a two-layer image by hand: <code>base</code> with BusyBox, some files in <code>/etc</code> and a 256&nbsp;MiB <code>data/model.bin</code>, and <code>app</code> above it, with its own <code>/etc/motd</code> and a script. It mounted them with <code>lowerdir=app:base</code> and an empty upper, then wrote, edited and deleted:</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 438" role="img" aria-label="Static figure of experiment 5's overlay. Four rows from top to bottom: merged, what the container sees; upper, the writable layer; app, the top read-only layer; base, the bottom read-only layer. Columns are files. etc/motd: base says base motd, app says app motd, merged shows app motd. etc/os-release: base holds the original; after an edit, upper holds a 35-byte copy-up with the extra line, and base is unchanged. etc/legacy.conf: base holds it; after deletion upper holds a character device 0,0, a whiteout, and merged shows nothing. tmp/new.txt: written into upper only, 4 bytes. data/model.bin: 256 MiB in base; appending one byte copied the whole file up, 268,435,457 bytes in 439 milliseconds. data directory: deleted and recreated, it is an opaque directory in upper with trusted.overlay.opaque set to y, so merged shows only readme and hides the base contents">
+<text class="lbl-xs" x="20" y="18">lowerdir=app:base, upperdir=upper · after a write, an edit, two deletes and an append · §07, experiment 5</text>
+<g class="lbl-xs" text-anchor="middle"><text x="182" y="40">etc/motd</text><text x="274" y="40">os-release</text><text x="366" y="40">legacy.conf</text><text x="458" y="40">tmp/new.txt</text><text x="550" y="40">model.bin</text><text x="627" y="40">data/</text></g>
+<rect class="node-g" x="20" y="50" width="640" height="70" rx="8"/><text class="lbl" x="30" y="72">merged</text><text class="lbl-xs" x="30" y="88">what the</text><text class="lbl-xs" x="30" y="102">container sees</text>
+<rect class="node-o" x="20" y="132" width="640" height="88" rx="8"/><text class="lbl" x="30" y="154">upper</text><text class="lbl-xs" x="30" y="170">writable,</text><text class="lbl-xs" x="30" y="184">per container</text>
+<rect class="node-b" x="20" y="232" width="640" height="62" rx="8"/><text class="lbl" x="30" y="254">app</text><text class="lbl-xs" x="30" y="270">read-only,</text><text class="lbl-xs" x="30" y="284">top layer</text>
+<rect class="node-b" x="20" y="306" width="640" height="62" rx="8"/><text class="lbl" x="30" y="328">base</text><text class="lbl-xs" x="30" y="344">read-only,</text><text class="lbl-xs" x="30" y="358">bottom layer</text>
+<g class="lbl-xs" text-anchor="middle">
+<rect x="140" y="62" width="84" height="44" rx="5" fill="#fff" stroke="#69B34C"/><text x="182" y="80">"app motd"</text><text x="182" y="96">from app</text>
+<rect x="232" y="62" width="84" height="44" rx="5" fill="#fff" stroke="#69B34C"/><text x="274" y="80">edited</text><text x="274" y="96">from upper</text>
+<rect x="324" y="62" width="84" height="44" rx="5" fill="#fff" stroke="#D2C7B0" stroke-dasharray="4 3"/><text x="366" y="80">no such</text><text x="366" y="96">file</text>
+<rect x="416" y="62" width="84" height="44" rx="5" fill="#fff" stroke="#69B34C"/><text x="458" y="80">"new"</text><text x="458" y="96">from upper</text>
+<rect x="508" y="62" width="84" height="44" rx="5" fill="#fff" stroke="#69B34C"/><text x="550" y="80">256 MiB + 1</text><text x="550" y="96">from upper</text>
+<rect x="600" y="62" width="54" height="44" rx="5" fill="#fff" stroke="#69B34C"/><text x="627" y="80">readme</text><text x="627" y="96">only</text>
+<rect x="232" y="144" width="84" height="44" rx="5" fill="#fff" stroke="#C98A2B"/><text x="274" y="162">copy-up</text><text x="274" y="178">35 bytes</text>
+<rect x="324" y="144" width="84" height="44" rx="5" fill="#F6E7DE" stroke="#B0532F"/><text x="366" y="162" class="t-rust">whiteout</text><text x="366" y="178" class="t-rust">char dev 0,0</text>
+<rect x="416" y="144" width="84" height="44" rx="5" fill="#fff" stroke="#C98A2B"/><text x="458" y="162">new file</text><text x="458" y="178">4 bytes</text>
+<rect x="508" y="144" width="84" height="64" rx="5" fill="#fff" stroke="#C98A2B"/><text x="550" y="162">copy-up</text><text x="550" y="176">268,435,457 B</text><text x="550" y="190" class="t-rust">439 ms for</text><text x="550" y="202" class="t-rust">1 byte</text>
+<rect x="600" y="144" width="54" height="44" rx="5" fill="#F6E7DE" stroke="#B0532F"/><text x="627" y="162" class="t-rust">opaque</text><text x="627" y="178" class="t-rust">dir</text>
+<rect x="140" y="242" width="84" height="40" rx="5" fill="#fff" stroke="#1F4E79"/><text x="182" y="266">"app motd"</text>
+<rect x="140" y="316" width="84" height="40" rx="5" fill="#fff" stroke="#1F4E79" opacity=".55"/><text x="182" y="340" opacity=".55">"base motd"</text>
+<rect x="232" y="316" width="84" height="40" rx="5" fill="#fff" stroke="#1F4E79"/><text x="274" y="334">original,</text><text x="274" y="348">unchanged</text>
+<rect x="324" y="316" width="84" height="40" rx="5" fill="#fff" stroke="#1F4E79"/><text x="366" y="334">still here,</text><text x="366" y="348">hidden</text>
+<rect x="508" y="316" width="84" height="40" rx="5" fill="#fff" stroke="#1F4E79"/><text x="550" y="334">256 MiB,</text><text x="550" y="348">unchanged</text>
+<rect x="600" y="316" width="54" height="40" rx="5" fill="#fff" stroke="#1F4E79" opacity=".55"/><text x="627" y="340" opacity=".55">hidden</text></g>
+<rect x="20" y="380" width="640" height="50" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="400">Lookups go top-down: upper, then app, then base. Writes go only to upper. A delete writes a</text>
+<text x="34" y="418">marker and never removes bytes from a lower layer; a write to a lower file copies it up whole.</text></g>
+</svg></div><figcaption>FIG. 5 — reads fall through the layers; writes land in the upper layer, as whole-file copies, whiteouts and opaque directories.</figcaption></figure>
+<div class="tradeoff"><table><thead><tr><th>Operation</th><th>What overlayfs does</th><th>The lab's evidence</th></tr></thead><tbody>
+<tr><td>Read a file</td><td>Returns the topmost copy; layers below are hidden.</td><td><code>/etc/motd</code> said &ldquo;app motd&rdquo;, though base had its own.</td></tr>
+<tr><td>Create a file</td><td>Writes it in upper.</td><td><code>upper/tmp/new.txt</code>, 4 bytes.</td></tr>
+<tr><td>Modify a lower file</td><td><strong>Copy-up</strong>: copies the whole file, metadata and extended attributes into upper, then modifies the copy.</td><td>One appended line: a 35-byte copy, base unchanged. One appended byte to 256&nbsp;MiB: 268,435,457 bytes copied in 439&nbsp;ms (600 and 636&nbsp;ms in earlier runs).</td></tr>
+<tr><td>Delete a lower file</td><td>Writes a <strong>whiteout</strong>, &ldquo;a character device with 0/0 device number&rdquo;, that hides the name.</td><td><code>upper/etc/legacy.conf</code>: character device 0,0; the file is still in base.</td></tr>
+<tr><td>Delete and recreate a directory</td><td>Makes the new directory <strong>opaque</strong>, with <code>trusted.overlay.opaque="y"</code>, so nothing below shows through.</td><td><code>upper/data</code> had the attribute; merged <code>data/</code> held only <code>readme</code>.</td></tr>
+<tr><td>Rename a lower directory</td><td>Fails with <code>EXDEV</code> unless the <code>redirect_dir</code> feature is on; tools like <code>mv</code> then fall back to copying.</td><td>Not run; from the documentation.</td></tr>
+</tbody></table></div>
+<p>Making the overlay the container's root takes one more step. Experiment 6 did it the way runtimes do. It unshared a mount namespace and marked every mount private, mounted the overlay, and called <code>pivot_root . oldroot</code>, which &ldquo;moves the root mount to the directory put_old and makes new_root the new root mount&rdquo;. It then unmounted <code>/oldroot</code>. After that the old file system is not merely out of reach, as with <code>chroot</code>; it is not mounted in that namespace at all. <code>pivot_root</code> requires the new root to be a mount point and the mounts involved not to be shared, which is why runtimes make propagation private first.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Why didn't deleting the file in a later Dockerfile step make the image smaller?&rdquo; Each step produces a layer of changes. Deleting a file that an earlier layer added produces a whiteout in the new layer, and the earlier layer, with all its bytes, is still part of the image and is still downloaded. Delete it in the same step that created it, or build in one stage and copy only the results into a clean final stage.</p>
+<p>The second probe is performance: &ldquo;Why do databases in containers use volumes?&rdquo; A write to any file from the image copies the whole file up first, 439&nbsp;ms for one byte of a 256&nbsp;MiB file here, and the writable layer disappears with the container. A volume or bind mount is an ordinary directory mounted into the container's mount namespace. It has no layers and no copy-up, and it outlives the container.</p></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> The trade-off</div><h2>Containers against virtual machines</h2>
+<p>Everything so far changes what one kernel shows to a process. A virtual machine is different in kind: a hypervisor presents virtual hardware, and each VM boots its own kernel on it. The difference shows up in exactly the places a namespace does not reach:</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 412" role="img" aria-label="Static comparison of containers and virtual machines with the lab's evidence. Left, containers: two container processes, each with its own namespaces, cgroup and overlay root, run on one shared kernel, 6.10.14-linuxkit, on the hardware. In the lab, uname printed the same kernel inside and out; nproc printed 8 under a one-CPU limit and 2 only with a cpuset; MemTotal was 8,025,700 kB under a 256 MiB limit; the default container had 14 capabilities and seccomp mode 2, the privileged one all capabilities and seccomp 0. Right, virtual machines: each guest has its own kernel, on a hypervisor such as KVM, on the host kernel and hardware; the guest's nproc and MemTotal are its own virtual hardware. The isolation boundary is the system call interface for containers and the virtual hardware interface for VMs">
+<text class="lbl-xs" x="20" y="18">WHERE THE BOUNDARY IS · left with the lab's evidence, §07, experiment 1</text>
+<text class="lbl" x="30" y="44">containers</text>
+<rect class="node-g" x="30" y="56" width="140" height="54" rx="7"/><text class="lbl-sm" x="40" y="76">container A</text><text class="lbl-xs" x="40" y="94">ns, cgroup, root</text>
+<rect class="node-g" x="180" y="56" width="140" height="54" rx="7"/><text class="lbl-sm" x="190" y="76">container B</text><text class="lbl-xs" x="190" y="94">ns, cgroup, root</text>
+<rect x="30" y="118" width="290" height="22" rx="5" fill="#F6E7DE" stroke="#B0532F"/><text class="lbl-xs t-rust" x="40" y="133">boundary: syscalls, caps + seccomp</text>
+<rect class="node-o" x="30" y="148" width="290" height="44" rx="7"/><text class="lbl-sm" x="40" y="168">one kernel, shared</text><text class="lbl-xs" x="40" y="184">6.10.14-linuxkit, inside and out</text>
+<rect class="node" x="30" y="200" width="290" height="32" rx="7"/><text class="lbl-sm" x="40" y="221">hardware: 8 CPUs, 7.65 GiB</text>
+<text class="lbl" x="360" y="44">virtual machines</text>
+<rect class="node-g" x="360" y="56" width="140" height="30" rx="7"/><text class="lbl-sm" x="370" y="76">app</text>
+<rect class="node-g" x="510" y="56" width="140" height="30" rx="7"/><text class="lbl-sm" x="520" y="76">app</text>
+<rect class="node-o" x="360" y="92" width="140" height="30" rx="7"/><text class="lbl-sm" x="370" y="112">guest kernel</text>
+<rect class="node-o" x="510" y="92" width="140" height="30" rx="7"/><text class="lbl-sm" x="520" y="112">guest kernel</text>
+<rect x="360" y="128" width="290" height="22" rx="5" fill="#F6E7DE" stroke="#B0532F"/><text class="lbl-xs t-rust" x="370" y="143">boundary: virtual hardware</text>
+<rect class="node-v" x="360" y="156" width="290" height="30" rx="7"/><text class="lbl-sm" x="370" y="176">hypervisor (KVM) + host kernel</text>
+<rect class="node" x="360" y="200" width="290" height="32" rx="7"/><text class="lbl-sm" x="370" y="221">hardware</text>
+<rect x="20" y="248" width="640" height="156" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text class="lbl-xs" x="34" y="268">WHAT THE LAB'S CONTAINER SAW, UNDER --cpus=1 --memory=256m</text>
+<g class="wire-mono"><text x="34" y="290">uname -r</text><text x="140" y="290">6.10.14-linuxkit</text><text x="280" y="290">the host's kernel</text>
+<text x="34" y="310">nproc</text><text x="140" y="310">8</text><text x="280" y="310">2 only with --cpuset-cpus=0,1</text>
+<text x="34" y="330">MemTotal</text><text x="140" y="330">8,025,700 kB</text><text x="280" y="330">memory.max says 268,435,456</text>
+<text x="34" y="350">CapEff</text><text x="140" y="350">00000000a80425fb</text><text x="280" y="350">14 capabilities; privileged: 000001ffffffffff</text>
+<text x="34" y="370">Seccomp</text><text x="140" y="370">2</text><text x="280" y="370">a filter; privileged: 0, none</text>
+</g>
+<text class="lbl-xs t-rust" x="34" y="394">A VM's guest would report its own kernel, its own vCPU count and its own memory.</text>
+</svg></div><figcaption>FIG. 6 — a container shares the kernel and sees its numbers; a VM boots its own kernel on virtual hardware.</figcaption></figure>
+<ul>
+<li><strong>The kernel is shared.</strong> <code>uname -r</code> printed the VM's kernel inside the container. A container cannot run a different kernel or load its own modules. A kernel bug reachable through a system call is reachable from every container on the node.</li>
+<li><strong>Some numbers are not namespaced.</strong> <code>nproc</code> asks for the process's CPU affinity, which a CPU quota does not change, so it printed 8 under <code>--cpus=1</code>. Only a cpuset changed it. <code>/proc/meminfo</code> describes the whole machine whatever <code>memory.max</code> says. A runtime that sizes its pools and heaps from these numbers instead of from the cgroup files over-commits itself. Current JVMs and Go read the cgroup limits; many libraries and older runtimes do not.</li>
+<li><strong>The boundary is the system call interface.</strong> Docker narrows it. The default container had 14 capabilities (<code>CapEff</code> <code>00000000a80425fb</code>), without <code>CAP_SYS_ADMIN</code>, <code>CAP_NET_ADMIN</code> or <code>CAP_SYS_PTRACE</code>. It also had a seccomp filter (<code>Seccomp: 2</code>) that Docker's documentation says disables around 44 of 300+ system calls, among them the namespace and <code>io_uring</code> calls (L17). <code>--privileged</code> removed both: every capability, <code>000001ffffffffff</code>, and <code>Seccomp: 0</code>. The lab needed that to build namespaces and mount overlays. A production container should never have it.</li>
+</ul>
+<div class="tradeoff"><table><thead><tr><th>Isolation</th><th>Boundary</th><th>Start-up and density</th><th>Use when</th></tr></thead><tbody>
+<tr><td>Container: namespaces + cgroups</td><td>The host kernel's system calls, narrowed by capabilities, seccomp and an LSM</td><td>A process start; thousands per node</td><td>You trust the workloads to share a kernel: your own services.</td></tr>
+<tr><td>Rootless container: + user namespace</td><td>The same, and container root is an unprivileged host user</td><td>The same</td><td>A breakout should land as an ordinary user.</td></tr>
+<tr><td>gVisor</td><td>A user-space kernel that intercepts the workload's system calls</td><td>Fast to start, with per-call overhead</td><td>Untrusted code without a full VM per workload.</td></tr>
+<tr><td>MicroVM: Firecracker, Kata Containers</td><td>Virtual hardware, with a minimal guest kernel per workload</td><td>Fast for a VM, with a guest kernel's memory each</td><td>Multi-tenant platforms running other people's code.</td></tr>
+<tr><td>Full VM</td><td>Virtual hardware, with a general-purpose guest OS</td><td>Seconds to boot; the heaviest</td><td>A different kernel or OS, or the strongest separation.</td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;What is the difference between a container and a VM?&rdquo; A good answer names the boundary. A container is a process on the host's kernel with namespaces, a cgroup and its own root; a VM runs its own kernel on virtual hardware. Containers start like processes and pack densely, but they share every kernel bug and every unnamespaced number. VMs pay for a kernel each and get a much narrower interface to attack.</p>
+<p>The follow-up is &ldquo;my Java service in a 2-CPU container thinks it has 64 CPUs&rdquo;. <code>nproc</code> and <code>/proc/meminfo</code> report the machine, so the fix is a runtime that reads <code>cpu.max</code> and <code>memory.max</code>, or explicit settings for thread pools and heap. A strong answer also says what <code>--privileged</code> gives away: in the lab, every capability and no seccomp filter.</p></div></section>
+
+<section id="s7"><div class="steptag"><b>07</b> Build</div><h2>A container by hand</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Docker · Debian 13 · util-linux 2.41 · BusyBox 1.37 · GCC 14.2</span></div><div class="wbody">
+<div class="wname">Take a container apart, then build one from unshare, a cgroup and an overlay</div><p class="wprompt"><code>l31-lab.sh</code> runs six experiments:</p>
+<ul>
+<li>one ordinary container, inspected from inside with <code>docker exec</code> and from the VM through a container that shares the VM's PID and cgroup namespaces (1);</li>
+<li>the eight namespace types created one at a time with <code>unshare</code>, including a user namespace made by uid 1000 (2);</li>
+<li>a cgroup tree built by hand, the no-internal-process rule, and <code>pids.max</code> (3);</li>
+<li><code>burst.c</code>, 40 requests of 8 threads &times; 20&nbsp;ms of CPU, under five <code>cpu.max</code> settings (4);</li>
+<li>a two-layer image as an overlay: a write, an edit, a delete, a 1-byte append to 256&nbsp;MiB, and a recreated directory (5);</li>
+<li>all of it at once: a cgroup with limits, six new namespaces, the overlay as root through <code>pivot_root</code>, and BusyBox inside (6).</li>
+</ul>
+<p>Experiments 2 to 6 run in one container started with <code>--privileged</code>, which creating namespaces, cgroups and mounts needs. The layers live on a Docker volume that the script deletes, and every cgroup it creates lives inside that container's own cgroup, so nothing on the host changes. Use <code>--privileged</code> only for a throwaway lab container.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running, predict:</p>
+<ul>
+<li>which namespace links of a default container match the host's;</li>
+<li>what <code>nproc</code> and <code>MemTotal</code> say under <code>--cpus=1 --memory=256m</code>;</li>
+<li>what <code>ps</code> shows after <code>unshare --pid --fork --mount-proc</code>, and what <code>id</code> shows in a user namespace made by uid 1000;</li>
+<li>whether you can enable the memory controller for children while processes sit in the parent;</li>
+<li>the median request latency with no limit, at one CPU, with a 100&nbsp;ms burst, over a 10&nbsp;ms period, and at two CPUs, and the average CPU in each;</li>
+<li>what a delete and a 1-byte append leave in the upper layer, and how long the append takes.</li>
+</ul></div><div class="ws"><span class="wsk">2 · Run</span><p>Put the four files in one folder and run <code>sh l31-lab.sh</code>. It takes about two and a half minutes once the image is built, most of it in experiment 4.</p></div><div class="ws"><span class="wsk">3 · Read the evidence</span><p>For each result, name the kernel object behind it: a namespace and its inode, a cgroup file, a period's budget, a lower or upper directory, or the shared kernel.</p></div></div>
+<p class="codetag">dockerfile · Dockerfile.l31</p>
+<pre class="code"><code>FROM debian:13
+RUN apt-get update &amp;&amp; DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      gcc libc6-dev procps iproute2 busybox-static attr \
+    &amp;&amp; rm -rf /var/lib/apt/lists/*
+WORKDIR /lab</code></pre>
+<p class="codetag">c · burst.c</p>
+<pre class="code"><code>/* burst.c: a service whose every request fans out to N threads, each burning M ms of CPU time.
+   Requests arrive at random, on average one every G ms; R of them. Prints request latency
+   percentiles and the average CPU the service used.            ./burst N M G R */
+#define _GNU_SOURCE
+#include &lt;pthread.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;time.h&gt;
+#include &lt;sys/resource.h&gt;
+
+static int N, M;
+static pthread_barrier_t go, done;
+
+static double ms(clockid_t c) { struct timespec t; clock_gettime(c, &amp;t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
+
+static void burn(double cpu_ms) {            /* spin until this thread has used cpu_ms of CPU time */
+    double t0 = ms(CLOCK_THREAD_CPUTIME_ID);
+    while (ms(CLOCK_THREAD_CPUTIME_ID) - t0 &lt; cpu_ms) ;
+}
+
+static void *worker(void *arg) {
+    (void)arg;
+    for (;;) { pthread_barrier_wait(&amp;go); burn(M); pthread_barrier_wait(&amp;done); }
+    return NULL;
+}
+
+static int cmp(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x &gt; y) - (x &lt; y); }
+
+int main(int argc, char **argv) {
+    if (argc != 5) { fprintf(stderr, "usage: burst THREADS CPU_MS_EACH MEAN_GAP_MS REQUESTS\n"); return 2; }
+    N = atoi(argv[1]); M = atoi(argv[2]); int G = atoi(argv[3]), R = atoi(argv[4]);
+    pthread_barrier_init(&amp;go, NULL, N + 1); pthread_barrier_init(&amp;done, NULL, N + 1);
+    for (int i = 0; i &lt; N; i++) { pthread_t t; pthread_create(&amp;t, NULL, worker, NULL); }
+    double *lat = calloc(R, sizeof *lat);
+    srand(31);                                            /* the same arrival pattern in every run */
+    struct timespec due; clock_gettime(CLOCK_MONOTONIC, &amp;due);
+    double t_start = ms(CLOCK_MONOTONIC);
+    for (int r = 0; r &lt; R; r++) {
+        long long gap_ns = (G / 2 + rand() % (G + 1)) * 1000000LL;   /* uniform in [G/2, 3G/2] */
+        long long ns = due.tv_nsec + gap_ns;
+        due.tv_sec += ns / 1000000000LL; due.tv_nsec = ns % 1000000000LL;
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &amp;due, NULL);
+        double t0 = ms(CLOCK_MONOTONIC);
+        pthread_barrier_wait(&amp;go); pthread_barrier_wait(&amp;done);    /* fan out, wait for all N */
+        lat[r] = ms(CLOCK_MONOTONIC) - t0;
+    }
+    double wall = ms(CLOCK_MONOTONIC) - t_start;
+    struct rusage ru; getrusage(RUSAGE_SELF, &amp;ru);
+    double cpu = ru.ru_utime.tv_sec * 1e3 + ru.ru_utime.tv_usec / 1e3 + ru.ru_stime.tv_sec * 1e3 + ru.ru_stime.tv_usec / 1e3;
+    qsort(lat, R, sizeof *lat, cmp);
+    printf("    latency ms: min %.1f  p50 %.1f  p90 %.1f  max %.1f | CPU %.0f ms in %.0f ms = %.2f CPUs on average\n",
+           lat[0], lat[R / 2], lat[(R * 9) / 10], lat[R - 1], cpu, wall, cpu / wall);
+    return 0;
+}</code></pre>
+<p class="codetag">sh · inside.sh · runs in the privileged container</p>
+<pre class="code"><code>#!/bin/sh
+# inside.sh: runs in one privileged container (see l31-lab.sh). It takes a container apart into the
+# kernel features it is made of, namespaces, a cgroup and an overlay root, then puts one together by hand.
+set -eu
+CG=/sys/fs/cgroup                      # this container's own cgroup, seen through its cgroup namespace
+L=/layers                              # a Docker volume (ext4 in the VM) for the overlay layers
+gcc -O2 -pthread -o /tmp/burst /lab/burst.c
+
+echo "## 2 · namespaces, one at a time (util-linux unshare)"
+echo "  this shell: PID $$, hostname $(hostname)"
+for n in uts pid mnt net ipc user cgroup time; do printf '    %-6s %s\n' $n "$(readlink /proc/$$/ns/$n)"; done
+echo "  uts:    $(unshare --uts sh -c 'hostname box; echo "inside, hostname $(hostname), $(readlink /proc/self/ns/uts)"')"
+echo "          outside, hostname $(hostname)"
+echo "  pid:    inside, ps sees:"
+unshare --pid --fork --mount-proc sh -c 'ps -o pid,ppid,comm' | sed 's/^/            /'
+unshare --pid --fork sleep 2 &amp; sleep 0.3
+echo "          outside, the same sleep: $(grep NSpid /proc/$(pgrep -n -x sleep)/status | tr -s '\t' ' ')"; wait
+echo "  mnt:    inside, $(unshare --mount sh -c 'mount -t tmpfs -o size=1m scratch /mnt; grep " /mnt " /proc/self/mounts')"
+echo "          outside, mounts on /mnt: $(grep -c ' /mnt ' /proc/self/mounts || true)"
+echo "  net:    inside, $(unshare --net sh -c 'echo "$(ip -br link show lo | tr -s " " | cut -d" " -f1-2), plus $(ip -br link | grep -vc "^lo ") idle tunnel devices, $(ip route | grep -c .) routes"')"
+echo "          outside, $(ip -br link | grep -c .) interfaces, eth0 $(ip -br addr show eth0 | tr -s ' ' | cut -d' ' -f3), $(ip route | grep -c .) routes"
+ipcmk -M 4096 &gt;/dev/null
+echo "  ipc:    outside, $(ipcs -m | grep -c '^0x') System V shared memory segment; inside, $(unshare --ipc sh -c 'ipcs -m | grep -c "^0x" || true')"
+echo "  user:   as uid 1000, unshare --user --map-root-user:"
+setpriv --reuid=1000 --regid=1000 --clear-groups unshare --user --map-root-user sh -c '
+  echo "            inside, $(id)"; echo "            uid_map: $(cat /proc/self/uid_map | tr -s " ")"
+  touch /etc/l31 2&gt;&amp;1 | sed "s/^/            /"
+  unshare --uts --net sh -c "hostname rootless; echo \"            and with no privilege outside it may still unshare: hostname \$(hostname), \$(ip route | grep -c .) routes\""'
+mkdir -p $CG/demo
+sh -c "echo \$\$ &gt; $CG/demo/cgroup.procs; echo \"  cgroup: outside, /proc/self/cgroup is \$(cat /proc/self/cgroup)\"
+       unshare --cgroup sh -c 'echo \"          inside,  /proc/self/cgroup is \$(cat /proc/self/cgroup)\"'"
+echo "  time:   outside, uptime $(cut -d' ' -f1 /proc/uptime) s, wall clock $(date -u +%T)"
+echo "          inside,  $(unshare --time --fork --boottime 86400 sh -c 'echo "uptime $(cut -d" " -f1 /proc/uptime) s, wall clock $(date -u +%T)"')"
+
+echo "## 3 · cgroup v2: one tree, processes only in the leaves"
+echo "  root of this container's tree: $(cat /proc/self/cgroup); controllers available: $(cat $CG/cgroup.controllers)"
+echo "  processes in the root: $(grep -c . $CG/cgroup.procs). Enable memory for children:"
+/bin/echo +memory 2&gt;&amp;1 &gt; $CG/cgroup.subtree_control | sed 's/^/    /' || true
+mkdir -p $CG/init; for p in $(cat $CG/cgroup.procs); do echo $p &gt; $CG/init/cgroup.procs 2&gt;/dev/null || true; done
+echo "  after moving them all to init/: processes in the root $(grep -c . $CG/cgroup.procs || true)"
+echo "+cpu +memory +pids" &gt; $CG/cgroup.subtree_control
+echo "  subtree_control now: $(cat $CG/cgroup.subtree_control)"
+echo "  moving a process back into the root:"; /bin/echo $$ 2&gt;&amp;1 &gt; $CG/cgroup.procs | sed 's/^/    /' || true
+mkdir -p $CG/app
+echo "  a child, app/: $(cd $CG/app; ls cpu.max cpu.max.burst cpu.weight cpu.stat memory.max memory.high memory.events pids.max | tr '\n' ' ')"
+echo "  defaults: cpu.max '$(cat $CG/app/cpu.max)', cpu.weight $(cat $CG/app/cpu.weight), memory.max $(cat $CG/app/memory.max), pids.max $(cat $CG/app/pids.max)"
+echo 20 &gt; $CG/app/pids.max
+sh -c "echo \$\$ &gt; $CG/app/cgroup.procs; for i in \$(seq 1 30); do sleep 2 &amp; done" 2&gt;&amp;1 | sed 's/^/    pids.max 20, start 30 sleeps: /' || true
+echo "    pids.peak $(cat $CG/app/pids.peak), pids.events: $(cat $CG/app/pids.events)"; sleep 2.2; echo max &gt; $CG/app/pids.max
+
+echo "## 4 · cpu.max: 8 threads x 20 ms of CPU per request, ~2 requests a second, 40 requests"
+stat4() { awk '/nr_periods|nr_throttled|throttled_usec|nr_bursts|burst_usec/ {printf "%s=%s ", $1, $2}' $CG/app/cpu.stat; }
+run4() {
+  echo 0 &gt; $CG/app/cpu.max.burst; echo "$1" &gt; $CG/app/cpu.max; echo "$2" &gt; $CG/app/cpu.max.burst   # burst may not exceed the quota
+  echo "  cpu.max '$(cat $CG/app/cpu.max)', cpu.max.burst $(cat $CG/app/cpu.max.burst): $3"
+  b=$(stat4)
+  sh -c "echo \$\$ &gt; $CG/app/cgroup.procs; exec /tmp/burst 8 20 500 40"
+  a=$(stat4)
+  echo "$b|$a" | awk -F'|' '{n=split($1,x," "); split($2,y," "); s="    cpu.stat change:"; for(i=1;i&lt;=n;i++){split(x[i],p,"="); split(y[i],q,"="); s=s" "p[1]" +"(q[2]-p[2])}; print s}'
+}
+run4 max 0 "no limit"
+run4 "100000 100000" 0 "1 CPU, the default 100 ms period"
+run4 "100000 100000" 100000 "1 CPU, burst up to 100 ms"
+run4 "10000 10000" 0 "1 CPU, a 10 ms period"
+run4 "200000 100000" 0 "2 CPUs"
+echo max &gt; $CG/app/cpu.max; echo 0 &gt; $CG/app/cpu.max.burst
+
+echo "## 5 · the root file system: overlayfs layers, copy-up and whiteouts"
+echo "  this container's own /: $(grep ' / ' /proc/self/mounts | grep -o 'lowerdir=[^,]*' | tr ':' '\n' | grep -c .) read-only layers + 1 upper, type $(stat -f -c %T /)"
+for d in base app upper work merged box box-up box-work; do rm -rf "${L:?}/$d"; done
+mkdir -p $L/base/bin $L/base/etc $L/base/data $L/base/proc $L/base/sys $L/base/tmp $L/app/etc $L/app/srv $L/upper $L/work $L/merged
+cp /bin/busybox $L/base/bin/; for a in sh ls cat ps mount umount hostname id echo sleep stat rm; do ln -s busybox $L/base/bin/$a; done
+echo 'NAME="base layer"' &gt; $L/base/etc/os-release; echo "base motd" &gt; $L/base/etc/motd; echo "old" &gt; $L/base/etc/legacy.conf
+dd if=/dev/urandom of=$L/base/data/model.bin bs=1M count=256 2&gt;/dev/null
+echo "app motd" &gt; $L/app/etc/motd; printf '#!/bin/sh\necho "hello from the app layer"\n' &gt; $L/app/srv/run.sh; chmod +x $L/app/srv/run.sh
+mount -t overlay overlay -o lowerdir=$L/app:$L/base,upperdir=$L/upper,workdir=$L/work $L/merged
+echo "  mounted: lowerdir=app:base (app on top), upperdir=upper"
+echo "  merged /: $(ls $L/merged | tr '\n' ' ')· /etc/motd says '$(cat $L/merged/etc/motd)' (the app layer hides the base one)"
+echo "new" &gt; $L/merged/tmp/new.txt; echo 'VERSION="edited"' &gt;&gt; $L/merged/etc/os-release; rm $L/merged/etc/legacy.conf
+echo "  after write, edit and delete, upper holds:"
+(cd $L/upper; find . -mindepth 2 | sort | while read f; do
+   case "$(stat -c %F "$f")" in character*) d=$(stat -c 'character device %t,%T: a whiteout' "$f");; *) d=$(stat -c '%F, %s bytes' "$f");; esac
+   printf '    %-22s %s\n' "$f" "$d"; done)
+echo "  base still says: $(cat $L/base/etc/os-release); legacy.conf in base: $(ls $L/base/etc/legacy.conf)"
+t0=$(date +%s%N); printf 'x' &gt;&gt; $L/merged/data/model.bin; sync; t1=$(date +%s%N)
+echo "  append 1 byte to the 256 MiB data/model.bin: $(( (t1 - t0) / 1000000 )) ms; upper/data/model.bin is now $(stat -c %s $L/upper/data/model.bin) bytes"
+rm -rf $L/merged/data; mkdir $L/merged/data; echo fresh &gt; $L/merged/data/readme
+echo "  delete data/ and recreate it: upper/data is a $(stat -c %F $L/upper/data) with $(getfattr --absolute-names -n trusted.overlay.opaque $L/upper/data 2&gt;/dev/null | grep opaque); merged data/ holds: $(ls $L/merged/data)"
+umount $L/merged
+
+echo "## 6 · all of it at once: a container by hand"
+mkdir -p $CG/box $L/box $L/box-up $L/box-work
+echo "50000 100000" &gt; $CG/box/cpu.max; echo 64M &gt; $CG/box/memory.max; echo 32 &gt; $CG/box/pids.max
+cat &gt; /tmp/box.sh &lt;&lt;'BOX'
+mount --make-rprivate /                                  # nothing we mount leaks out, nothing leaks in
+mount -t overlay overlay -o lowerdir=/layers/app:/layers/base,upperdir=/layers/box-up,workdir=/layers/box-work /layers/box
+cd /layers/box &amp;&amp; mkdir -p oldroot &amp;&amp; pivot_root . oldroot   # the overlay becomes /, the old root moves aside
+exec /bin/sh -c 'mount -t proc proc /proc; umount -l /oldroot; mkdir -p /sys/fs/cgroup; mount -t cgroup2 none /sys/fs/cgroup
+  hostname box
+  echo "  inside: hostname $(hostname), id $(id -u), / holds: $(ls / | tr "\n" " ")"
+  echo "  inside: ps"; ps -o pid,comm | sed "s/^/    /"
+  echo "  inside: /proc/self/cgroup $(cat /proc/self/cgroup), cpu.max $(cat /sys/fs/cgroup/cpu.max), memory.max $(cat /sys/fs/cgroup/memory.max), pids.max $(cat /sys/fs/cgroup/pids.max)"
+  echo "  inside: $(cat /etc/motd); $(/srv/run.sh)"
+  sleep 2'
+BOX
+sh -c "echo \$\$ &gt; $CG/box/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --cgroup --fork sh /tmp/box.sh" &amp;
+sleep 1; B=$(pgrep -n -x sleep)
+echo "  outside: the box's PID 1, now running sleep, is PID $B here; $(grep NSpid /proc/$B/status | tr -s '\t' ' '); parent $(ps -o comm= -p $(ps -o ppid= -p $B))"
+echo "  outside: ls /proc/$B/root: $(ls /proc/$B/root | tr '\n' ' ')· cgroup $(cat /proc/$B/cgroup)"
+for n in pid mnt net uts; do printf '    %-4s box %s   this shell %s\n' $n "$(readlink /proc/$B/ns/$n)" "$(readlink /proc/$$/ns/$n)"; done
+wait</code></pre>
+<p class="codetag">sh · l31-lab.sh · needs Docker</p>
+<pre class="code"><code>#!/bin/sh
+# l31-lab.sh: build the image, look at one ordinary container from inside and from the host (1), then run
+# inside.sh (2-6) in a privileged container. Everything it creates goes away with the containers and the volume.
+set -u
+docker build -q -t osn-l31 -f Dockerfile.l31 . &gt;/dev/null
+echo "## 1 · one container, from inside and from the host"
+docker rm -f l31-target &gt;/dev/null 2&gt;&amp;1
+docker run -d --name l31-target --hostname shop --cpus=1 --memory=256m --pids-limit=64 osn-l31 sleep 4242 &gt;/dev/null
+docker exec l31-target sh -c 'echo "  inside: hostname $(hostname), kernel $(uname -r), nproc $(nproc), $(grep MemTotal /proc/meminfo | tr -s " ")"
+  echo "  inside: ps"; ps -o pid,ppid,user,comm | sed "s/^/    /"
+  echo "  inside: /proc/self/cgroup $(cat /proc/self/cgroup), cpu.max $(cat /sys/fs/cgroup/cpu.max), memory.max $(cat /sys/fs/cgroup/memory.max), pids.max $(cat /sys/fs/cgroup/pids.max)"
+  echo "  inside: $(grep -E "^(CapEff|Seccomp):" /proc/self/status | tr -s "\t" " " | tr "\n" " ")"'
+docker run --rm --privileged --pid=host --cgroupns=host osn-l31 sh -c '
+  P=$(pgrep -f "^sleep 4242$"); PP=$(ps -o ppid= -p $P | tr -d " ")
+  echo "  host: sleep 4242 is PID $P, parent $PP: $(tr "\0" " " &lt; /proc/$PP/cmdline | cut -d" " -f1-3) ...; $(grep NSpid /proc/$P/status | tr -s "\t" " ")"
+  for n in pid mnt net uts ipc cgroup user time; do printf "    %-6s container %-20s VM init %s\n" $n "$(readlink /proc/$P/ns/$n)" "$(readlink /proc/1/ns/$n)"; done
+  C=$(cut -d: -f3 /proc/$P/cgroup); echo "  host: cgroup $C"
+  echo "  host: in that directory, cpu.max $(cat /sys/fs/cgroup$C/cpu.max), memory.max $(cat /sys/fs/cgroup$C/memory.max), pids.max $(cat /sys/fs/cgroup$C/pids.max)"
+  echo "  host: its root is $(grep -o "lowerdir=[^,]*" /proc/$P/mountinfo | head -1 | tr ":" "\n" | grep -c .) read-only layers + 1 upper, $(awk "\$5==\"/\" {print \$9}" /proc/$P/mountinfo)"'
+docker rm -f l31-target &gt;/dev/null
+echo "  --cpuset-cpus=0,1 instead: nproc $(docker run --rm --cpuset-cpus=0,1 osn-l31 nproc)"
+echo "  --privileged instead: $(docker run --rm --privileged osn-l31 sh -c 'grep -E "^(CapEff|Seccomp):" /proc/self/status | tr -s "\t" " " | tr "\n" " "')"
+docker volume rm -f l31-layers &gt;/dev/null 2&gt;&amp;1
+docker run --rm --privileged -v "$PWD":/lab -v l31-layers:/layers osn-l31 sh /lab/inside.sh
+docker volume rm -f l31-layers &gt;/dev/null</code></pre>
+<p class="codetag">output from the verification run</p>
+<pre class="code"><code>## 1 · one container, from inside and from the host
+  inside: hostname shop, kernel 6.10.14-linuxkit, nproc 8, MemTotal: 8025700 kB
+  inside: ps
+      PID  PPID USER     COMMAND
+        1     0 root     sleep
+        6     0 root     sh
+       18     6 root     ps
+       19     6 root     sed
+  inside: /proc/self/cgroup 0::/, cpu.max 100000 100000, memory.max 268435456, pids.max 64
+  inside: CapEff: 00000000a80425fb Seccomp: 2 
+  host: sleep 4242 is PID 7108, parent 7086: /usr/bin/containerd-shim-runc-v2 -namespace moby ...; NSpid: 7108 1
+    pid    container pid:[4026532836]     VM init pid:[4026531836]
+    mnt    container mnt:[4026532833]     VM init mnt:[4026531841]
+    net    container net:[4026532838]     VM init net:[4026531840]
+    uts    container uts:[4026532834]     VM init uts:[4026531838]
+    ipc    container ipc:[4026532835]     VM init ipc:[4026531839]
+    cgroup container cgroup:[4026532837]  VM init cgroup:[4026531835]
+    user   container user:[4026531837]    VM init user:[4026531837]
+    time   container time:[4026531834]    VM init time:[4026531834]
+  host: cgroup /docker/bdd2d84c6101fe74f388a9abb4d5aa8e57b4e3ef67ed9a8df3f627032c40642b
+  host: in that directory, cpu.max 100000 100000, memory.max 268435456, pids.max 64
+  host: its root is 4 read-only layers + 1 upper, overlay
+  --cpuset-cpus=0,1 instead: nproc 2
+  --privileged instead: CapEff: 000001ffffffffff Seccomp: 0 
+## 2 · namespaces, one at a time (util-linux unshare)
+  this shell: PID 1, hostname 24c14a01f6e5
+    uts    uts:[4026532834]
+    pid    pid:[4026532836]
+    mnt    mnt:[4026532833]
+    net    net:[4026532838]
+    ipc    ipc:[4026532835]
+    user   user:[4026531837]
+    cgroup cgroup:[4026532837]
+    time   time:[4026531834]
+  uts:    inside, hostname box, uts:[4026532968]
+          outside, hostname 24c14a01f6e5
+  pid:    inside, ps sees:
+              PID  PPID COMMAND
+                1     0 sh
+                2     1 ps
+          outside, the same sleep: NSpid: 32 1
+  mnt:    inside, scratch /mnt tmpfs rw,relatime,size=1024k 0 0
+          outside, mounts on /mnt: 0
+  net:    inside, lo DOWN, plus 9 idle tunnel devices, 0 routes
+          outside, 11 interfaces, eth0 172.17.0.4/16, 2 routes
+  ipc:    outside, 1 System V shared memory segment; inside, 0
+  user:   as uid 1000, unshare --user --map-root-user:
+            inside, uid=0(root) gid=0(root) groups=0(root)
+            uid_map:  0 1000 1
+            touch: cannot touch '/etc/l31': Permission denied
+            and with no privilege outside it may still unshare: hostname rootless, 0 routes
+  cgroup: outside, /proc/self/cgroup is 0::/demo
+          inside,  /proc/self/cgroup is 0::/
+  time:   outside, uptime 1695.71 s, wall clock 03:29:40
+          inside,  uptime 88095.71 s, wall clock 03:29:40
+## 3 · cgroup v2: one tree, processes only in the leaves
+  root of this container's tree: 0::/; controllers available: cpuset cpu io memory hugetlb pids rdma
+  processes in the root: 2. Enable memory for children:
+    echo: write error: Device or resource busy
+  after moving them all to init/: processes in the root 0
+  subtree_control now: cpu memory pids
+  moving a process back into the root:
+    echo: write error: Device or resource busy
+  a child, app/: cpu.max cpu.max.burst cpu.stat cpu.weight memory.events memory.high memory.max pids.max 
+  defaults: cpu.max 'max 100000', cpu.weight 100, memory.max max, pids.max max
+    pids.max 20, start 30 sleeps: sh: 0: Cannot fork
+    pids.peak 20, pids.events: max 1
+## 4 · cpu.max: 8 threads x 20 ms of CPU per request, ~2 requests a second, 40 requests
+  cpu.max 'max 100000', cpu.max.burst 0: no limit
+    latency ms: min 20.2  p50 27.2  p90 37.9  max 43.8 | CPU 6472 ms in 20144 ms = 0.32 CPUs on average
+    cpu.stat change: nr_periods +0 nr_throttled +0 throttled_usec +0 nr_bursts +0 burst_usec +0
+  cpu.max '100000 100000', cpu.max.burst 0: 1 CPU, the default 100 ms period
+    latency ms: min 21.7  p50 83.4  p90 115.9  max 128.3 | CPU 6485 ms in 20238 ms = 0.32 CPUs on average
+    cpu.stat change: nr_periods +120 nr_throttled +36 throttled_usec +13565306 nr_bursts +0 burst_usec +0
+  cpu.max '100000 100000', cpu.max.burst 100000: 1 CPU, burst up to 100 ms
+    latency ms: min 20.5  p50 27.4  p90 35.8  max 43.1 | CPU 6491 ms in 20144 ms = 0.32 CPUs on average
+    cpu.stat change: nr_periods +94 nr_throttled +0 throttled_usec +0 nr_bursts +39 burst_usec +2003293
+  cpu.max '10000 10000', cpu.max.burst 0: 1 CPU, a 10 ms period
+    latency ms: min 146.8  p50 159.5  p90 166.7  max 207.2 | CPU 6465 ms in 20281 ms = 0.32 CPUs on average
+    cpu.stat change: nr_periods +717 nr_throttled +630 throttled_usec +32052077 nr_bursts +0 burst_usec +0
+  cpu.max '200000 100000', cpu.max.burst 0: 2 CPUs
+    latency ms: min 21.6  p50 25.8  p90 39.8  max 75.3 | CPU 6517 ms in 20196 ms = 0.32 CPUs on average
+    cpu.stat change: nr_periods +88 nr_throttled +1 throttled_usec +125722 nr_bursts +0 burst_usec +0
+## 5 · the root file system: overlayfs layers, copy-up and whiteouts
+  this container's own /: 4 read-only layers + 1 upper, type overlayfs
+  mounted: lowerdir=app:base (app on top), upperdir=upper
+  merged /: bin data etc proc srv sys tmp · /etc/motd says 'app motd' (the app layer hides the base one)
+  after write, edit and delete, upper holds:
+    ./etc/legacy.conf      character device 0,0: a whiteout
+    ./etc/os-release       regular file, 35 bytes
+    ./tmp/new.txt          regular file, 4 bytes
+  base still says: NAME="base layer"; legacy.conf in base: /layers/base/etc/legacy.conf
+  append 1 byte to the 256 MiB data/model.bin: 439 ms; upper/data/model.bin is now 268435457 bytes
+  delete data/ and recreate it: upper/data is a directory with trusted.overlay.opaque="y"; merged data/ holds: readme
+## 6 · all of it at once: a container by hand
+  inside: hostname box, id 0, / holds: bin data etc oldroot proc srv sys tmp 
+  inside: ps
+    PID   COMMAND
+        1 sh
+       16 ps
+       17 sh
+  inside: /proc/self/cgroup 0::/, cpu.max 50000 100000, memory.max 67108864, pids.max 32
+  inside: app motd; hello from the app layer
+  outside: the box's PID 1, now running sleep, is PID 289 here; NSpid: 289 1; parent unshare
+  outside: ls /proc/289/root: bin data etc oldroot proc srv sys tmp · cgroup 0::/box
+    pid  box pid:[4026532971]   this shell pid:[4026532836]
+    mnt  box mnt:[4026532968]   this shell mnt:[4026532833]
+    net  box net:[4026532973]   this shell net:[4026532838]
+    uts  box uts:[4026532969]   this shell uts:[4026532834]</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li>The default container's pid, mnt, net, uts, ipc and cgroup links differ from the VM's init, and its user and time links match. The host sees its PID&nbsp;1 as an ordinary PID with a <code>containerd-shim</code> parent.</li>
+<li><code>nproc</code> says 8 under <code>--cpus=1</code> and 2 under <code>--cpuset-cpus=0,1</code>. <code>MemTotal</code> is the VM's.</li>
+<li>Each <code>unshare</code> changes exactly one thing; uid 1000 becomes uid&nbsp;0 with <code>uid_map</code> <code>0 1000 1</code> and is still refused on <code>/etc</code>.</li>
+<li><code>+memory</code> fails with &ldquo;Device or resource busy&rdquo; until the root has no processes; <code>pids.max</code> 20 stops the 21st fork.</li>
+<li>The average CPU is about 0.32 in all five runs. Only the one-CPU run without a burst and the 10&nbsp;ms run are slow, and their <code>nr_throttled</code> is large.</li>
+<li>The upper layer holds a whiteout (character device 0,0), a small copy-up, the new file, a full copy of <code>model.bin</code> and an opaque directory.</li>
+<li>Inside the hand-made box, <code>ps</code> shows PID&nbsp;1, <code>cpu.max</code> is <code>50000 100000</code>, and the host can list its root through <code>/proc/PID/root</code>.</li>
+</ul>
+<p>Six details need the lab's context:</p>
+<ul>
+<li><strong>Two levels of host.</strong> Docker Desktop runs containers in a Linux VM. Here &ldquo;host&rdquo; means that VM: experiment 1's observer shares its PID and cgroup namespaces, and PID&nbsp;1 there is the VM's init.</li>
+<li><strong>Arrival phase.</strong> <code>burst.c</code> draws gaps between 250 and 750&nbsp;ms from a fixed seed, so every run sees the same schedule, but its phase against the 100&nbsp;ms period grid differs from run to run. Across four runs the one-CPU median was 63.6 to 90.9&nbsp;ms and the slowest request 123.0 to 140.4. A fixed 500&nbsp;ms gap, tried first, locked every request to the same point in the period and produced a median of 113&nbsp;ms in one run and 67&nbsp;ms in the next.</li>
+<li><strong>The machine is shared.</strong> The unlimited run's 27&nbsp;ms median, rather than the ideal 20, is the VM's scheduling and the barrier between threads. The two-CPU run's single throttle (slowest 75.3&nbsp;ms) appeared in this run only.</li>
+<li><strong>Extra devices.</strong> This kernel has tunnel modules loaded, so every new network namespace also gets nine idle tunnel devices beside <code>lo</code>, as L32 noted.</li>
+<li><strong>Copy-up speed</strong> is the VM's virtual disk: 439&nbsp;ms here, 600 and 636&nbsp;ms in earlier runs. The point is that it scales with the file's size, not the write's.</li>
+<li><strong>Memory is not exercised.</strong> <code>memory.max</code> is set but never reached; L14 measured what happens when it is.</li>
+</ul>
+<p><strong>Local verification:</strong> the four files above were run unchanged on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64, 8 CPUs) on 7 December 2026, and the listing is that run's output. Only that kernel was measured. The 6.18 throttling change in &sect;04 was read in the source, not measured.</p></div></div>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;A container is not a kernel object. It is a process with three things set up for it. The first is namespaces: its own PID numbering, mounts, network stack, hostname, IPC, cgroup view, and optionally user IDs and clocks. In my lab, a default Docker container had six of its own and shared user and time with the host. The second is a cgroup directory whose files hold its limits: <code>cpu.max</code>, <code>memory.max</code>, <code>pids.max</code>. The third is a root file system that is an overlay of read-only image layers plus a writable layer, made its root with <code>pivot_root</code>. From the host it is an ordinary PID under a containerd shim.</p>
+<p>The CPU limit is the part that bites. <code>cpu.max</code> is a budget per 100&nbsp;ms period shared by all threads, so eight threads spend one CPU's budget in 12.5&nbsp;ms and then wait for the next period. My test service averaged 0.32 CPUs, and its median went from 27 to 83&nbsp;ms under a one-CPU limit, with 36 of 40 requests throttled. A 100&nbsp;ms burst allowance or a two-CPU limit fixed it, and a 10&nbsp;ms period made it worse. I'd check <code>nr_throttled</code> against <code>nr_periods</code>.</p>
+<p>Writes to image files copy the whole file up, and deletes are whiteouts, so data goes on volumes and files get deleted in the step that made them. And it's still one kernel: <code>nproc</code> said 8 and <code>MemTotal</code> showed the whole machine under a one-CPU, 256&nbsp;MiB limit. The boundary is the system call interface, narrowed by capabilities and seccomp, which is why untrusted code goes in microVMs.&rdquo;</p>
+<p class="plain">Follow-ups: what <code>docker exec</code> and <code>nsenter</code> do, <code>setns</code> and <code>/proc/PID/ns</code>, NSpid and nested PID namespaces, PID&nbsp;1 and init death, user namespaces, <code>uid_map</code> and rootless runtimes, mount propagation, the pause container, cgroup v1 against v2, <code>subtree_control</code> and the no-internal-process rule, requests as weights and limits as quotas, <code>cpu.max</code>, slices, <code>cpu.max.burst</code>, <code>nr_throttled</code> and <code>throttled_usec</code>, the pre-5.4 slice-expiry bug, task-based throttling in 6.18, <code>pids.max</code> counting threads, <code>memory.max</code> and <code>OOMKilled</code>, overlayfs lower, upper and work directories, copy-up, whiteouts and opaque directories, why <code>rm</code> in a later layer does not shrink an image, volumes, <code>pivot_root</code> against <code>chroot</code>, capabilities and seccomp, <code>--privileged</code>, <code>nproc</code> and <code>/proc/meminfo</code> inside a limit, gVisor and microVMs.</p></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b><p>Run <code>l31-lab.sh</code>. Then, on a Linux machine or a test node:</p>
+<ul>
+<li>Run <code>lsns</code> to list every namespace and the process holding it. Pick a container's PID and compare <code>ls -l /proc/PID/ns</code> with your shell's.</li>
+<li>Read <code>/proc/PID/cgroup</code> for that process, then <code>cpu.max</code>, <code>cpu.stat</code>, <code>memory.max</code> and <code>pids.max</code> in its directory under <code>/sys/fs/cgroup</code>.</li>
+<li>Run <code>nsenter -t PID -n -u sh -c 'hostname; ip -br addr'</code> to see the container's hostname and network from the host's tools.</li>
+<li>Read <code>/proc/PID/mountinfo</code> for its root, count the <code>lowerdir</code> entries, and compare with the image's layers in <code>docker image inspect</code>.</li>
+</ul></div>
+<div class="rung"><b>Diagnose · 15 minutes</b><p>Three reports. For each, name the mechanism, the evidence that proves it, and the fix.</p>
+<ol type="a">
+<li>A Go service with <code>limits.cpu: 2</code> on a 64-core node has a p99 three times its p50, but its CPU graph never goes above 1.2 cores. It was built with an old Go release.</li>
+<li>A container's image is 1.4&nbsp;GB. Its Dockerfile installs build tools, compiles, and removes the build tools in a later <code>RUN</code> line.</li>
+<li>A node agent in a container runs <code>ps</code> to find a process and never finds it, though <code>ps</code> on the node shows it running.</li>
+</ol></div>
+<div class="rung"><b>Design · 25 minutes</b><p>A platform runs a latency-sensitive API whose requests fan out to 16 threads for about 10&nbsp;ms each, next to batch jobs on the same nodes. Decide:</p>
+<ul>
+<li>CPU requests and limits for both, and whether the API needs a limit at all;</li>
+<li>whether a burst allowance helps, and how big it must be;</li>
+<li>how the API's thread pool should learn its CPU budget;</li>
+<li>what to alert on to catch throttling before users do;</li>
+<li>whether customer-supplied code may run in the same kind of container, and if not, what isolation it gets instead.</li>
+</ul></div>
+</div><div class="callout tip"><span class="k">Practise the arithmetic</span>
+<ul>
+<li><strong>A limit as a budget.</strong> <code>cpu.max</code> <code>Q P</code> allows <code>Q/P</code> CPUs, spent at N CPUs' worth by N runnable threads. One CPU, 8 threads: the budget lasts 100/8 = 12.5&nbsp;ms of each 100&nbsp;ms period.</li>
+<li><strong>The worst wait.</strong> A burst that starts at a period boundary and spends the budget in 12.5&nbsp;ms waits the remaining 87.5&nbsp;ms. Its 160&nbsp;ms of CPU then needs 60 more, 7.5&nbsp;ms at 8 CPUs: 107.5&nbsp;ms in all, against 20 without a limit.</li>
+<li><strong>Sizing the limit.</strong> To pass a burst of 8 &times; 20&nbsp;ms unthrottled within one period, the budget must be at least 160&nbsp;ms per 100&nbsp;ms: 1.6 CPUs. Two CPUs did it in the lab.</li>
+<li><strong>Sizing a burst.</strong> At one CPU the same request needs 160 &minus; 100 = 60&nbsp;ms of banked quota. The lab allowed 100 and each request used about 51.</li>
+<li><strong>Reading throttled_usec.</strong> 13,565,306&nbsp;&micro;s over 36 throttles is 377&nbsp;ms each, summed over per-CPU queues. That is about 47&nbsp;ms per CPU if all eight waited.</li>
+<li><strong>Copy-up cost.</strong> 256&nbsp;MiB in 439&nbsp;ms is about 580&nbsp;MiB/s. A 10&nbsp;GiB database file from an image would take around 18&nbsp;s to change its first byte, and double the disk it uses.</li>
+</ul></div></section>
+
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>A container is a process</b><span>Host PID 7108 under a containerd shim, NSpid 7108 1: namespaces, a cgroup and a root mount, and nothing else.</span></div>
+<div class="tk"><span class="num">02</span><b>Eight namespaces</b><span>Docker made six (pid, mnt, net, uts, ipc, cgroup) and shared user and time. Each hides one global resource.</span></div>
+<div class="tk"><span class="num">03</span><b>One tree of limits</b><span>Controllers flow down through subtree_control; processes live only in leaves: EBUSY otherwise.</span></div>
+<div class="tk"><span class="num">04</span><b>Quotas throttle bursts</b><span>0.32 CPUs on average, yet 36 of 40 requests throttled at one CPU: median 27.2 → 83.4 ms. A burst allowance fixed it.</span></div>
+<div class="tk"><span class="num">05</span><b>Layers copy up and white out</b><span>A 1-byte append copied 268,435,457 bytes; a delete left a 0,0 character device and the bytes below.</span></div>
+<div class="tk"><span class="num">06</span><b>The kernel is shared</b><span>nproc 8 and the whole machine's memory under a 1-CPU, 256 MiB limit; 14 capabilities and a seccomp filter.</span></div>
+</div></section>
+
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. What is a container from the kernel's point of view? What did experiment 1 show from inside and from the host?</summary><p>A process, or a tree of processes, with three things set: the namespaces it belongs to, the cgroup it is in, and the mount that is its root. Capabilities and a seccomp filter restrict it further. There is no container object in the kernel.</p><p>Inside, <code>sleep</code> was PID&nbsp;1 with hostname <code>shop</code>, its cgroup was <code>0::/</code> and the limits were <code>cpu.max</code> <code>100000 100000</code>, <code>memory.max</code> 268,435,456 and <code>pids.max</code> 64. From the VM, the same process was PID 7108, a child of <code>containerd-shim-runc-v2</code>, with <code>NSpid: 7108 1</code>. Six of its namespace links differed from the VM init's and two, user and time, matched. Its cgroup was a <code>/docker/…</code> directory holding the same three values, and its root was an overlay of four read-only layers and one writable layer.</p></details>
+<details class="self-test-question"><summary>2. Walk through the PID and user namespaces: who becomes PID&nbsp;1, what the outside sees, and what root inside a user namespace can and cannot do.</summary><p><code>unshare</code>(2) with <code>CLONE_NEWPID</code> does not move the caller; its first child becomes PID&nbsp;1 in the new namespace, hence <code>unshare --pid --fork</code>. <code>ps</code> needs a <code>proc</code> mounted inside to list only that namespace: the lab saw <code>sh</code> as 1 and <code>ps</code> as 2. Outside, the process has an ordinary PID, and <code>NSpid</code> lists one per level (<code>32 1</code>). A process sees its own and descendant namespaces, never ancestors. When PID&nbsp;1 exits, the kernel SIGKILLs the rest (L06).</p><p>A user namespace maps IDs: as uid 1000, <code>--map-root-user</code> wrote <code>uid_map</code> <code>0 1000 1</code>, so <code>id</code> printed uid&nbsp;0. The process has every capability, but only over objects its user namespace owns. It could create UTS and network namespaces, and it could not create a file in the host's <code>/etc</code>. That scoping is what rootless containers rely on.</p></details>
+<details class="self-test-question"><summary>3. State cgroup v2's rules that experiment 3 ran into, and how Kubernetes requests and limits map onto cgroup files.</summary><p>Every process is in exactly one cgroup, with all its threads. A child has a controller's files only if its parent enables that controller in <code>cgroup.subtree_control</code>. A non-root cgroup that hands domain controllers such as memory to children may hold no processes itself. The lab's <code>+memory</code> failed with &ldquo;Device or resource busy&rdquo; while two processes sat in the root, worked after they moved to <code>init/</code>, and then moving a process back failed the same way. Threaded controllers such as <code>cpu</code> and <code>pids</code> are exempt.</p><p>A CPU request becomes <code>cpu.weight</code>, a share that matters only under contention. A CPU limit becomes <code>cpu.max</code>, a hard budget per period, 100&nbsp;ms by default. A memory limit becomes <code>memory.max</code>: reclaim, then the OOM killer (L14). A PID limit becomes <code>pids.max</code>, which counts threads; at 20, the 21st fork failed.</p></details>
+<details class="self-test-question"><summary>4. The test service averaged 0.32 CPUs under a one-CPU limit, yet 36 of 40 requests were throttled. Explain why, how <code>cpu.stat</code> shows it, and which fixes worked.</summary><p><code>cpu.max</code> <code>100000 100000</code> is a budget of 100&nbsp;ms of CPU per 100&nbsp;ms period, shared by every thread. Each request ran 8 threads at once, so they spent the whole budget in about 12.5&nbsp;ms and were throttled until the period ended, then finished in the next one. The median went from 27.2 to 83.4&nbsp;ms, and the slowest from 43.8 to 128.3. The penalty depended on where in the period a burst started. The per-second average never showed it.</p><p><code>cpu.stat</code> counted <code>nr_throttled</code> 36 in <code>nr_periods</code> 120. Periods are counted only while the timer runs, and <code>throttled_usec</code> is summed over per-CPU queues. A 100&nbsp;ms <code>cpu.max.burst</code> banked idle quota and gave a 27.4&nbsp;ms median with no throttling. Two CPUs gave 25.8. A 10&nbsp;ms period made it worse, 159.5, because each request was stretched to its CPU time divided by one CPU. Before Linux 5.4 an expiry bug also throttled programs below their quota; that was fixed by de53fd7aedb1 and is not what the lab measured.</p></details>
+<details class="self-test-question"><summary>5. Explain copy-up, whiteouts and opaque directories with the lab's evidence. Why does a later <code>rm</code> not shrink an image, and why do databases use volumes?</summary><p>overlayfs looks names up from the upper layer down through the lower layers. Changing a lower file first copies the whole file into upper. Appending a line to the 18-byte <code>os-release</code> left a 35-byte copy in upper, and a 1-byte append to the 256&nbsp;MiB <code>model.bin</code> copied 268,435,457 bytes in 439&nbsp;ms. Deleting a lower file writes a whiteout, a character device 0,0, and the bytes stay in the lower layer. Deleting and recreating a directory makes it opaque (<code>trusted.overlay.opaque="y"</code>), so nothing below shows through.</p><p>An image is its stack of layers, so an <code>rm</code> in a later layer adds a whiteout and the earlier layer still ships every byte. Delete in the same step, or copy only the results into a clean final stage. Databases use volumes because a volume is a plain mount with no layers: no copy-up on first write, and it survives the container.</p></details>
+<details class="self-test-question"><summary>6. What does a container share with the host that a VM does not? Use the lab's numbers, and say what <code>--privileged</code> gives away.</summary><p>The kernel: <code>uname -r</code> printed 6.10.14-linuxkit inside and out, so every container on a node has the same kernel, modules and kernel bugs. Numbers the kernel does not namespace are also shared. <code>nproc</code> printed 8 under <code>--cpus=1</code>, because a quota does not change CPU affinity, and only <code>--cpuset-cpus=0,1</code> gave 2. <code>MemTotal</code> was 8,025,700&nbsp;kB under a 256&nbsp;MiB limit. A VM boots its own kernel on virtual hardware and reports its own CPUs and memory.</p><p>The container's boundary is the system call interface, narrowed by 14 capabilities (<code>CapEff</code> <code>00000000a80425fb</code>, no <code>CAP_SYS_ADMIN</code>) and a seccomp filter (<code>Seccomp: 2</code>). <code>--privileged</code> gave every capability (<code>000001ffffffffff</code>) and no filter (<code>Seccomp: 0</code>). Untrusted workloads therefore go into gVisor or microVMs such as Firecracker and Kata Containers.</p></details>
+</section>
+
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li>Linux kernel documentation (docs.kernel.org):
+<ul>
+<li><a href="https://docs.kernel.org/admin-guide/cgroup-v2.html">Control Group v2</a>: one cgroup per process, <code>cgroup.subtree_control</code>, the no-internal-process constraint, threaded controllers, <code>cpu.max</code>, <code>cpu.max.burst</code>, <code>cpu.weight</code>, <code>cpu.stat</code> and its non-hierarchical bandwidth counters, <code>pids.max</code>, <code>cgroup.kill</code>.</li>
+<li><a href="https://docs.kernel.org/scheduler/sched-bwc.html">CFS Bandwidth Control</a>: quota and period, throttling until the next period, slices and <code>sched_cfs_bandwidth_slice_us</code>, non-expiring slices, burst, and the examples on short and long periods.</li>
+<li><a href="https://docs.kernel.org/filesystems/overlayfs.html">Overlay Filesystem</a>: lower and upper directories and their order, copy-up, whiteouts, opaque directories, <code>redirect_dir</code> and <code>EXDEV</code>.</li>
+<li><a href="https://www.kernel.org/">kernel.org</a>: 7.3.8 stable and 6.18.67 longterm, as of 6 December 2026.</li>
+</ul></li>
+<li>Linux source and history:
+<ul>
+<li><a href="https://github.com/torvalds/linux/blob/v6.10/kernel/sched/fair.c"><code>kernel/sched/fair.c</code> at v6.10</a>: <code>do_sched_cfs_period_timer</code> (<code>nr_periods</code>, <code>nr_throttled</code>), <code>__refill_cfs_bandwidth_runtime</code> (burst accounting), <code>unthrottle_cfs_rq</code> (<code>throttled_time</code> per run queue).</li>
+<li><a href="https://github.com/torvalds/linux/blob/v6.18/kernel/sched/fair.c"><code>kernel/sched/fair.c</code> at v6.18</a>: task-based throttling with <code>throttle_cfs_rq_work</code> on return to user space.</li>
+<li><a href="https://lore.kernel.org/all/1563900266-19734-1-git-send-email-chiluk+linux@indeed.com/">sched/fair: Fix low cpu usage with high throttling by removing expiration of cpu-local slices</a> (de53fd7aedb1, Linux 5.4), and the <a href="https://lore.kernel.org/stable/20190927062440.GA1786098@kroah.com/">stable backport discussion</a>.</li>
+</ul></li>
+<li>Man pages (man-pages 6.19):
+<ul>
+<li><a href="https://man7.org/linux/man-pages/man7/namespaces.7.html">namespaces(7)</a>: the eight types and their flags, <code>/proc/PID/ns</code>, and what keeps a namespace alive.</li>
+<li><a href="https://man7.org/linux/man-pages/man7/pid_namespaces.7.html">pid_namespaces(7)</a>, <a href="https://man7.org/linux/man-pages/man7/user_namespaces.7.html">user_namespaces(7)</a>, <a href="https://man7.org/linux/man-pages/man7/mount_namespaces.7.html">mount_namespaces(7)</a>, <a href="https://man7.org/linux/man-pages/man7/time_namespaces.7.html">time_namespaces(7)</a>, <a href="https://man7.org/linux/man-pages/man7/cgroup_namespaces.7.html">cgroup_namespaces(7)</a>.</li>
+<li><a href="https://man7.org/linux/man-pages/man1/unshare.1.html">unshare(1)</a>, <a href="https://man7.org/linux/man-pages/man1/nsenter.1.html">nsenter(1)</a>, <a href="https://man7.org/linux/man-pages/man2/setns.2.html">setns(2)</a>, <a href="https://man7.org/linux/man-pages/man2/pivot_root.2.html">pivot_root(2)</a>.</li>
+<li><a href="https://man7.org/linux/man-pages/man5/proc_pid_status.5.html">proc_pid_status(5)</a>: <code>NSpid</code>, <code>CapEff</code>, <code>Seccomp</code>; <a href="https://man7.org/linux/man-pages/man7/capabilities.7.html">capabilities(7)</a>.</li>
+</ul></li>
+<li>Kubernetes v1.37 and Docker:
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Resource Management for Pods and Containers</a>: requests as a weighting, limits as a hard ceiling enforced by throttling, memory limits enforced by OOM kills.</li>
+<li><a href="https://kubernetes.io/docs/concepts/architecture/cgroups/">About cgroup v2</a>: stable since v1.25, kernel 5.8 or later, v1 deprecated in v1.35, <code>failCgroupV1</code>.</li>
+<li><a href="https://docs.docker.com/engine/containers/run/">docker run reference</a>: the default capability list, <code>--cpus</code>, <code>--cpu-period</code> and <code>--cpu-quota</code>.</li>
+<li><a href="https://docs.docker.com/engine/security/seccomp/">Seccomp security profiles for Docker</a>: the default allowlist, about 44 system calls disabled, namespace and <code>io_uring</code> calls.</li>
+<li><a href="https://github.com/opencontainers/runtime-spec/blob/main/config-linux.md">OCI runtime specification, Linux configuration</a>: namespaces, cgroup resources, rootfs propagation.</li>
+</ul></li>
+<li>Stronger isolation: <a href="https://gvisor.dev/docs/">gVisor documentation</a>; <a href="https://firecracker-microvm.github.io/">Firecracker</a>; <a href="https://katacontainers.io/">Kata Containers</a>.</li>
+<li>Earlier lessons with their own sources: L04 (processes), L05 (threads and <code>GOMAXPROCS</code>), L06 (PID&nbsp;1 and signals), L07 (CPU weights and pressure), L14 (<code>memory.max</code>, <code>OOMKilled</code>), L17 (<code>io_uring</code> under seccomp), L32 (network namespaces, veth pairs).</li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-30-long-lived-connections-websockets-sse-and-grpc-streaming.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="lesson-32-container-and-kubernetes-networking.html">Next &rarr;</a></nav>
+<footer>LESSON 31 &middot; NAMESPACES &amp; CGROUPS: HOW CONTAINERS WORK &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+  var SVGNS='http://www.w3.org/2000/svg';
+
+  /* steps that only change some fields: carry the rest over from the step before */
+  function _carry(base, raw, fresh){
+    var out=[], cur={}, k;
+    for(k in base) cur[k]=base[k];
+    raw.forEach(function(r){
+      fresh.forEach(function(f){ cur[f]=''; });
+      for(k in r) cur[k]=r[k];
+      var copy={}; for(k in cur) copy[k]=cur[k];
+      out.push(copy);
+    });
+    return out;
+  }
+  /* FIG. 2: the eight namespace types, one at a time (values from experiment 2) */
+  (function(){
+    var F=['n2-t','n2-1','n2-2','n2-3','n2-lk','n2-r1','n2-r2','n2-r3'];
+    var S=[
+      {active:[], text:'One shell has one namespace of each of the eight types. Each step adds one with unshare and compares the inside with the outside.',
+       v:['Eight global resources, eight namespace types',
+          'Every process belongs to one namespace of each type: /proc/PID/ns has eight links.',
+          'Two processes share a namespace exactly when the links show the same inode number.',
+          'The lab shell, itself inside a container, started from these:',
+          '/proc/$$/ns in the lab shell',
+          'uts 4026532834   pid 4026532836   mnt 4026532833',
+          'net 4026532838   ipc 4026532835   user 4026531837',
+          'cgroup 4026532837   time 4026531834']},
+      {active:['ns-0'], text:'UTS: the hostname becomes per-namespace. Setting it inside changes nothing outside.',
+       v:['UTS: unshare --uts',
+          'The hostname and NIS domain name become per-namespace.',
+          'hostname box inside changes nothing outside.',
+          'Docker sets it to the container ID, or to --hostname.',
+          'experiment 2',
+          'inside   hostname box, uts:[4026532968]',
+          'outside  hostname 24c14a01f6e5', '']},
+      {active:['ns-1'], text:'PID: the first child becomes PID 1 in a new numbering. The outside still sees an ordinary PID, and NSpid lists both.',
+       v:['PID: unshare --pid --fork --mount-proc',
+          'The caller does not move: its first child becomes PID 1, hence --fork.',
+          'A fresh /proc (--mount-proc) lets ps list only this namespace.',
+          'From outside it is an ordinary process; NSpid gives one ID per level.',
+          'experiment 2',
+          'inside   PID 1 sh, PID 2 ps (PPID 1)',
+          'outside  the same kind of process: NSpid: 32 1', '']},
+      {active:['ns-2'], text:'Mount: the mount table is copied and made private, so a mount made inside never appears outside.',
+       v:['Mount: unshare --mount',
+          'The mount table is copied; util-linux then makes propagation private.',
+          'A tmpfs mounted on /mnt inside does not exist outside.',
+          'A container’s root, /proc, volumes and secrets are mounts like this.',
+          'experiment 2',
+          'inside   scratch /mnt tmpfs rw,relatime,size=1024k',
+          'outside  mounts on /mnt: 0', '']},
+      {active:['ns-3'], text:'Network: a new, empty stack with its own interfaces, routes and ports. A runtime then plugs in a veth pair (L32).',
+       v:['Network: unshare --net',
+          'A new stack: its own interfaces, addresses, routes, firewall and ports.',
+          'It starts with loopback down and no routes at all.',
+          'Runtimes then add one end of a veth pair to reach the outside (L32).',
+          'experiment 2',
+          'inside   lo DOWN, plus 9 idle tunnel devices, 0 routes',
+          'outside  11 interfaces, eth0 172.17.0.4/16, 2 routes', '']},
+      {active:['ns-4'], text:'IPC: System V objects and POSIX message queues become per-namespace. A segment made outside is invisible inside.',
+       v:['IPC: unshare --ipc',
+          'System V IPC objects and POSIX message queues become per-namespace.',
+          'A shared memory segment made outside (ipcmk -M 4096) is not visible inside.',
+          'The containers of one pod share a single IPC namespace.',
+          'experiment 2',
+          'outside  1 System V shared memory segment',
+          'inside   0', '']},
+      {active:['ns-5'], text:'User: uid 1000 becomes uid 0 inside, with capabilities that reach only what the new namespace owns. Docker does not create one by default.',
+       v:['User: unshare --user --map-root-user, run as uid 1000',
+          'IDs are mapped: uid 0 inside is uid 1000 outside.',
+          'Root inside has every capability, but only over what its namespace owns.',
+          'So it may create UTS and network namespaces, and may not touch /etc.',
+          'experiment 2',
+          'inside   uid=0(root) gid=0(root), uid_map 0 1000 1',
+          '         touch /etc/l31: Permission denied',
+          '         unshare --uts --net: hostname rootless, 0 routes']},
+      {active:['ns-6'], text:'Cgroup: the process’s current cgroup becomes the root of its view, so a container reads its own limits at /sys/fs/cgroup.',
+       v:['Cgroup: unshare --cgroup',
+          'The current cgroup becomes the root of the process’s view of the tree.',
+          'A container mounts cgroup2 and reads its own limits at /sys/fs/cgroup.',
+          'Its path is shown relative to that root.',
+          'experiment 2',
+          'outside  /proc/self/cgroup is 0::/demo',
+          'inside   /proc/self/cgroup is 0::/', '']},
+      {active:['ns-7'], text:'Time: offsets for the monotonic and boot-time clocks, for checkpoint and restore. The wall clock is never namespaced. Docker does not create one.',
+       v:['Time: unshare --time --fork --boottime 86400',
+          'Offsets for CLOCK_MONOTONIC and CLOCK_BOOTTIME; CLOCK_REALTIME is global.',
+          'Made for checkpoint and restore: a moved process keeps its clocks.',
+          'Like PID, it applies to children of the caller, hence --fork.',
+          'experiment 2',
+          'outside  uptime 1695.71 s, wall clock 03:29:40',
+          'inside   uptime 88095.71 s, wall clock 03:29:40', '']},
+      {active:['ns-0','ns-1','ns-2','ns-3','ns-4','ns-6'], text:'A container is the set, created together. docker run made six new namespaces and left user and time shared with the host.',
+       v:['A container: the set, created together',
+          'docker run created six: uts, pid, mnt, net, ipc and cgroup.',
+          'User and time (violet) stayed the host’s: the same inode inside and out.',
+          'Experiment 6 created the same six by hand with one unshare command.',
+          'experiment 1 and experiment 6',
+          'docker run   pid, mnt, net, uts, ipc, cgroup: new inodes',
+          '             user 4026531837 and time 4026531834: the host’s',
+          'by hand      unshare --mount --uts --ipc --net --pid --cgroup --fork']}
+    ];
+    makeStepper(_g('fig-ns'), S, function(i,s){
+      F.forEach(function(id,k){ _g(id).textContent=s.v[k]||''; });
+    });
+  })();
+
+  /* FIG. 4: one request of 8 threads x 20 ms under cpu.max (model; lab numbers from experiment 4) */
+  (function(){
+    var lanes=_g('lanes');
+    function px(t){ return 110+2.6*t; }
+    function seg(k,a,b,kind){
+      var r=document.createElementNS(SVGNS,'rect');
+      r.setAttribute('x',px(a).toFixed(2)); r.setAttribute('y',48+17*k);
+      r.setAttribute('width',Math.max(2.6*(b-a),1.5).toFixed(2)); r.setAttribute('height',11); r.setAttribute('rx',1.5);
+      if(kind==='run'){ r.setAttribute('fill','#1F4E79'); }
+      else if(kind==='bank'){ r.setAttribute('fill','#69B34C'); }
+      else { r.setAttribute('fill','url(#f4-stripes)'); r.setAttribute('stroke','#B0532F'); r.setAttribute('stroke-width','0.8'); }
+      lanes.appendChild(r);
+    }
+    function draw(segs){
+      while(lanes.firstChild) lanes.removeChild(lanes.firstChild);
+      for(var k=0;k<8;k++) segs.forEach(function(s){ seg(k,s[0],s[1],s[2]); });
+    }
+    var ONE=[[0,12.5,'run'],[12.5,100,'wait'],[100,107.5,'run']];
+    var P10=[];
+    for(var j=0;j<16;j++){ P10.push([j*10,j*10+1.25,'run']); if(j<15) P10.push([j*10+1.25,j*10+10,'wait']); }
+    var B100='period boundaries every 100 ms';
+    var S=[
+      {segs:[[0,20,'run']], arr:0, done:20, dn:'done at 20 ms', q:0, qt:'no limit: no budget is kept', p100:.3, p10:false, pbl:'no limit: periods are not enforced',
+       text:'With no limit, the eight threads run side by side on eight CPUs and finish in 20 ms. The lab’s median was 27.2 ms; the VM and the thread barrier add a little.',
+       t:'No limit: 8 threads × 20 ms of CPU, all at once',
+       a:'Eight CPUs are free, so the eight threads run side by side.',
+       b:'The request is done when the last thread is: 20 ms after it arrived.',
+       c:'The kernel keeps no bandwidth accounting at all; cpu.stat does not move.',
+       lk:'lab, cpu.max max 100000, 40 requests',
+       l1:'median 27.2 ms   p90 37.9   slowest 43.8',
+       l2:'average 0.32 CPUs   nr_periods +0   nr_throttled +0'},
+      {segs:[[0,12.5,'run']], arr:0, done:null, dn:'', q:0, qt:'0 of 100 ms left, 12.5 ms into the period', p100:1, p10:false, pbl:B100,
+       text:'A one-CPU limit is a budget, not a CPU. Eight runnable threads drain 100 ms of budget in 12.5 ms of wall-clock time.',
+       t:'cpu.max 100000 100000: 100 ms of budget per 100 ms period',
+       a:'One budget for every thread on every CPU, handed out in 5 ms slices.',
+       b:'Eight threads spend 8 ms of budget per millisecond of wall-clock time.',
+       c:'The budget is gone 12.5 ms in; each thread has done 12.5 of its 20 ms.',
+       lk:'the arithmetic',
+       l1:'100 ms of budget ÷ 8 threads = 12.5 ms of wall-clock time',
+       l2:'CPU still needed: 8 × 7.5 ms = 60 ms'},
+      {segs:[[0,12.5,'run'],[12.5,100,'wait']], arr:0, done:null, dn:'', q:0, qt:'0 left: throttled until the refill at 100 ms', p100:1, p10:false, pbl:B100,
+       text:'With the budget gone, the whole group is throttled. It waits 87.5 ms although every CPU is free.',
+       t:'Throttled: nothing in the group runs until the period ends',
+       a:'On every CPU, the group’s run queue is taken off the CPU.',
+       b:'Idle CPUs do not help: the node can be almost idle, and the budget still binds.',
+       c:'The threads wait 87.5 ms with 60 ms of CPU work still to do.',
+       lk:'CFS Bandwidth Control, docs.kernel.org',
+       l1:'“Throttled threads will not be able to run again until',
+       l2:' the next period when the quota is replenished.”'},
+      {segs:ONE, arr:0, done:107.5, dn:'done at 107.5 ms', q:40, qt:'40 of 100 ms left in the second period', p100:1, p10:false, pbl:B100,
+       text:'At the period boundary the budget is refilled and the threads finish. The request took 107.5 ms instead of 20; the lab’s slowest took 128.3.',
+       t:'Refill at 100 ms: the last 60 ms of CPU take 7.5 ms',
+       a:'The period timer refills the budget to 100 ms.',
+       b:'The eight threads finish their remaining 7.5 ms each, in parallel.',
+       c:'107.5 ms instead of 20, for the same 160 ms of CPU.',
+       lk:'lab, cpu.max 100000 100000, the same 40 requests',
+       l1:'median 83.4 ms   p90 115.9   slowest 128.3',
+       l2:'nr_periods +120   nr_throttled +36   throttled_usec +13,565,306'},
+      {segs:ONE, arr:0, done:107.5, dn:'done at 107.5 ms', q:40, qt:'40 of 100 ms left in the second period', p100:1, p10:false, pbl:B100,
+       text:'Averaged over seconds, the service used 0.32 CPUs in every run. The throttling happens inside 100 ms windows, where an average cannot see it.',
+       t:'What the dashboard sees: 0.32 CPUs, a third of the limit',
+       a:'160 ms of CPU about every half second averages 0.32 CPUs.',
+       b:'A per-second or per-minute average flattens a 12.5 ms burst to nothing.',
+       c:'The share of throttled periods shows it: 36 of 120 here, 30%.',
+       lk:'lab, every configuration; cAdvisor metric names',
+       l1:'CPU 6485 ms in 20238 ms = 0.32 CPUs on average',
+       l2:'container_cpu_cfs_throttled_periods_total ÷ ..._periods_total'},
+      {segs:[[50,62.5,'run'],[62.5,100,'wait'],[100,107.5,'run']], arr:50, done:107.5, dn:'done at 107.5 ms, 57.5 ms after arrival', q:40, qt:'40 of 100 ms left in the second period', p100:1, p10:false, pbl:B100,
+       text:'A burst that starts later in a period waits less: 57.5 ms in all when it arrives 50 ms in, and no wait at all when it arrives 90 ms in. That is why the lab’s runs spread.',
+       t:'Where the burst lands in the period changes the wait',
+       a:'Arriving 50 ms in: 12.5 ms of work, 37.5 ms throttled, 57.5 ms in all.',
+       b:'Arriving 90 ms in: 10 ms of work, a fresh budget at 100 ms, done in 20.',
+       c:'Random arrivals give a spread of latencies, not one number.',
+       lk:'lab, four runs at one CPU',
+       l1:'medians 63.6, 90.9, 82.1, 83.4 ms; slowest 123.0 to 140.4',
+       l2:'throttled requests per run: 38, 39, 35, 36 of 40'},
+      {segs:[[0,12.5,'run'],[12.5,20,'bank']], arr:0, done:20, dn:'done at 20 ms', q:40, qt:'40 of 200 ms left: 100 per period + 100 banked', p100:1, p10:false, pbl:B100,
+       text:'With a 100 ms burst allowance, idle periods bank up to 100 ms of unused quota. The burst spends it (green) and finishes in 20 ms. The lab’s median went back to 27.4 ms.',
+       t:'cpu.max.burst 100000: bank unused quota for bursts',
+       a:'A period that ends with budget unused banks it, up to the burst limit.',
+       b:'The burst spends this period’s 100 ms, then 60 ms of banked quota.',
+       c:'Over time the average stays within the limit: each overrun pairs with an underrun.',
+       lk:'lab, cpu.max 100000 100000 with cpu.max.burst 100000',
+       l1:'median 27.4 ms   p90 35.8   slowest 43.1',
+       l2:'nr_throttled +0   nr_bursts +39   burst_usec +2,003,293'},
+      {segs:P10, arr:0, done:151.25, dn:'done at ≈151 ms', q:0, qt:'10 ms per 10 ms period, gone 1.25 ms in', p100:.3, p10:true, pbl:'period boundaries every 10 ms',
+       text:'A 10 ms period makes the waits short but frequent, and every request is stretched across 16 periods. The lab’s median was 159.5 ms, worse than with the 100 ms period.',
+       t:'cpu.max 10000 10000: the same one CPU over a 10 ms period',
+       a:'Each period’s 10 ms budget lasts 1.25 ms; then the group waits 8.75 ms.',
+       b:'160 ms of CPU needs 16 periods, so the request is spread over ≈151 ms.',
+       c:'Shorter waits, but every burst is stretched to its CPU time ÷ the quota.',
+       lk:'lab, cpu.max 10000 10000',
+       l1:'median 159.5 ms   p90 166.7   slowest 207.2',
+       l2:'nr_periods +717   nr_throttled +630 (88%)'},
+      {segs:[[0,20,'run']], arr:0, done:20, dn:'done at 20 ms', q:40, qt:'40 of 200 ms left', p100:1, p10:false, pbl:B100,
+       text:'Two CPUs’ budget covers the whole 160 ms burst, so the request finishes in 20 ms. One request in 40 was throttled in this run.',
+       t:'cpu.max 200000 100000: a budget that covers the burst',
+       a:'200 ms per period covers the 160 ms burst, so nothing waits.',
+       b:'The average is still 0.32 CPUs: the limit is sized to the burst, not the average.',
+       c:'Rule: limit ≥ threads × CPU per burst ÷ period, 1.6 CPUs here.',
+       lk:'lab, cpu.max 200000 100000',
+       l1:'median 25.8 ms   p90 39.8   slowest 75.3',
+       l2:'nr_periods +88   nr_throttled +1   throttled_usec +125,722'},
+      {segs:ONE, arr:0, done:107.5, dn:'done at 107.5 ms', q:40, qt:'', p100:1, p10:false, pbl:B100,
+       text:'The same 0.32 CPUs gave medians from 25.8 to 159.5 ms. Size the limit, or the burst allowance, to the burst, and watch nr_throttled against nr_periods.',
+       t:'One average, five latencies',
+       a:'Model, a request at a period start: 20 / 107.5 / 20 / ≈151 / 20 ms.',
+       b:'Lab medians: 27.2 / 83.4 / 27.4 / 159.5 / 25.8 ms, all at 0.32 CPUs.',
+       c:'Order: no limit / 1 CPU / 1 CPU + burst / 10 ms period / 2 CPUs.',
+       lk:'what to watch',
+       l1:'nr_throttled ÷ nr_periods in cpu.stat, per container',
+       l2:'threads running at once × burst length, against the quota'}
+    ];
+    makeStepper(_g('fig-quota'), S, function(i,s){
+      draw(s.segs);
+      _g('pb100').style.opacity=s.p100; _g('pb10').style.display=s.p10?'':'none'; _g('pb-lbl').textContent=s.pbl;
+      var ax=px(s.arr); _g('arr').setAttribute('x1',ax); _g('arr').setAttribute('x2',ax);
+      var dn=_g('dn'), dt=_g('dn-t');
+      if(s.done===null){ dn.style.display='none'; dt.textContent=''; }
+      else { var dx=px(s.done); dn.style.display=''; dn.setAttribute('x1',dx); dn.setAttribute('x2',dx);
+        dt.textContent=s.dn; dt.setAttribute('x',dx+4); }
+      _g('q-fill').setAttribute('width',(s.q*1.3).toFixed(1)); _g('q-txt').textContent=s.qt;
+      _g('f4-t').textContent=s.t; _g('f4-1').textContent=s.a; _g('f4-2').textContent=s.b; _g('f4-3').textContent=s.c;
+      _g('f4-lk').textContent=s.lk; _g('f4-l1').textContent=s.l1; _g('f4-l2').textContent=s.l2;
+    });
+  })();
+</script></body></html>
