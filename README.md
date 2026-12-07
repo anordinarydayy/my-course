@@ -78,8 +78,8 @@ prep, hosted as static HTML on GitHub Pages.
   concurrency & synchronization, virtual memory, files, the page cache & `epoll`/`io_uring`,
   network foundations (layers, IP & CIDR, routing & NAT), TCP and congestion control, DNS,
   HTTP/2, TLS 1.3, QUIC & HTTP/3, load balancers & CDNs, WebSockets & gRPC streaming,
-  containers & Kubernetes networking, production debugging, and an interview capstone. Thirty-four
-  lessons are live and interactive (34 of 37): all four Phase 0 lessons — why OS & networking
+  containers & Kubernetes networking, production debugging, and an interview capstone. Thirty-five
+  lessons are live and interactive (35 of 37): all four Phase 0 lessons — why OS & networking
   matter to a backend engineer, the kernel boundary (user space, kernel space & system calls),
   the latency ladder (what every operation costs), and a hands-on lab watching one request
   with `strace`, `ss` & `tcpdump` — then all four Phase 1 lessons, processes (`fork`,
@@ -157,12 +157,18 @@ prep, hosted as static HTML on GitHub Pages.
   third of its limit and what `cpu.max.burst`, a larger limit and a shorter period do about it,
   `nr_throttled` against `nr_periods`, overlayfs copy-up, whiteouts and opaque directories, a
   container built by hand with `pivot_root`, and what `nproc`, `/proc/meminfo` and `--privileged`
-  show about the shared kernel), and container & Kubernetes networking (a two-node cluster built from network namespaces: veth
+  show about the shared kernel), container & Kubernetes networking (a two-node cluster built from network namespaces: veth
   pairs, bridges and what a CNI plugin does, host-gw routes vs a VXLAN overlay, the overlay's
   50-byte MTU tax and path MTU black holes, a ClusterIP as kube-proxy's DNAT rules and
   conntrack, `br_netfilter` and replies that skip the NAT, NodePort source NAT and
   `externalTrafficPolicy`, endpoints leaving under open connections, iptables vs nftables
-  measured at 20,000 Services) — and the first interview-capstone lesson, a build lab on what
+  measured at 20,000 Services), and a build lab on performance debugging (one toy service with four
+  problems found in turn: the USE method's utilization, saturation and errors per resource, PSI
+  and `vmstat` `r` with its traps, `perf record -F 999 -g` and a flame graph drawn from real
+  folded stacks, a linear scan replaced for 3.09× the throughput, an off-CPU profile in
+  `bpftrace` that charges a futex wait and journal commits inside `fdatasync` to their stacks,
+  `runqlat` at 4 and 32 threads on 8 CPUs, and a million system calls counted at 37 ns each by
+  eBPF against 376× slower under `strace`) — and the first interview-capstone lesson, a build lab on what
   happens when you type a URL, end to end (one request followed through a client, a NAT router,
   a name server and nginx in front of an app: `getaddrinfo`, `nsswitch.conf` and parallel A/AAAA
   queries, the route and ARP, a non-blocking `connect`, the TCP and TLS 1.3 handshakes decrypted

@@ -1,0 +1,1494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Build 33 — Performance Debugging — USE Method, perf, eBPF Tools &amp; Flame Graphs (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 8</div>
+<div class="brandtitle">Build: Performance Debugging &mdash; USE Method, perf, eBPF Tools &amp; Flame Graphs</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>Four slow services, one binary</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>The USE method ▸</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>On the CPU or off it</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>Sampling with perf</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>Reading a flame graph ▸</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>Off-CPU: locks, disks, run queues</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>eBPF and the cost of looking</span></a></li>
+<li><a href="#s7"><span class="n">07</span><span>Build: four problems, found</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">33</span><span>Build &middot; Phase 8 &middot; OS &amp; Networking</span></div>
+<h1>Build: Performance Debugging &mdash; USE Method, <code>perf</code>, eBPF Tools &amp; Flame Graphs</h1><p class="lede">&ldquo;It's slow&rdquo; is not a diagnosis, and the first tool that comes to hand rarely gives one. This lab takes one small service with four different problems and finds each in turn. The method comes first: for every resource, check how busy it is, whether work is queuing for it, and whether anything is failing. That points to the next question, which is whether the time is spent running on a CPU or waiting off one. <code>perf</code> samples the running time into stacks, and a flame graph makes the hot path visible at a glance. eBPF programs, written in <code>bpftrace</code>, measure the waiting: a contended lock, a flush to disk, a run queue. Along the way the lab measures what looking costs. Counting a million system calls with <code>bpftrace</code> added 37&nbsp;ns to each. <code>strace</code> made the same program 376 times slower.</p><div class="disclaimer"><strong>Original study chapter &middot; Build.</strong> Kernel behaviour targets <strong>Linux 7.3.8 stable</strong> and <strong>6.18 LTS</strong> (6.18.67), checked on 7 December 2026 against kernel.org and docs.kernel.org (Pressure Stall Information, eBPF verifier). Tool behaviour follows the <code>perf-record</code> documentation in the kernel tree, the sysstat <code>iostat</code>(1) and procps <code>vmstat</code>(8) man pages, and <code>bpftrace</code>'s own tools. The method follows Brendan Gregg's USE method and flame graph pages. The lab runs <strong>perf 6.12.118, bpftrace 0.23.2, sysstat 12.7.5, procps-ng 4.0.4, strace 6.13 and GCC 14.2</strong> on Debian 13, in Docker 28.4's <code>6.10.14-linuxkit</code> kernel on an Apple M1 Pro with 8 CPUs. That VM exposes no hardware performance counters, so every profile here samples a software clock. Every listing and number comes from one run of the &sect;07 script, except where earlier runs are quoted to show variation. Contains <strong>six original SVG figures, two interactive</strong>. L03 introduced <code>strace</code>, L05 context switches, L07 run-queue wait and CPU pressure, L16 <code>fsync</code> and group commit, and L31 cgroup CPU throttling.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>Four slow services, one binary</h2>
+<p>A small service answers requests in a pool of worker threads. Four teams run it in four configurations, and each files the same ticket, &ldquo;it's slow&rdquo;. Each has a theory:</p>
+<ul>
+<li><strong>&ldquo;It needs more threads.&rdquo;</strong> Four threads give 84,992 requests a second with a p99 of 0.108&nbsp;ms. The team raises the pool to 32. Throughput rises only 1.41&times;, to 119,640, and the p99 rises 93&times;, to 10.059&nbsp;ms.</li>
+<li><strong>&ldquo;The CPUs must be maxed out.&rdquo;</strong> Another configuration manages 34,554 requests a second with 8 threads, while the machine's CPUs are 18% busy and nothing else looks loaded.</li>
+<li><strong>&ldquo;The disk is slow; buy a faster one.&rdquo;</strong> A third shows the disk 74% busy and only 3,140 requests a second. Yet each disk write completes in 0.19&nbsp;ms on average.</li>
+<li><strong>&ldquo;Attach strace and see.&rdquo;</strong> Someone proposes tracing the production process. On a test program that makes a million system calls, <code>strace -c</code> turned 0.18&nbsp;s into 68.4&nbsp;s.</li>
+</ul>
+<p>Every number above comes from the lab, which runs one binary, <code>svc</code>, in four modes on an 8-CPU VM. In mode <code>hot</code>, a lookup scans a table instead of using an index. Mode <code>hot</code> with 32 threads is the same code with too many threads. Mode <code>lock</code> holds a shared mutex while it works, and mode <code>io</code> calls <code>fdatasync</code> after every request. None of these is found by guessing. Each is found by the same two moves.</p>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>Every millisecond of a request is spent either running on a CPU or waiting off one. First find which, resource by resource, with the USE method. Then find the code responsible: sample the running time with a profiler, and trace the waiting time to the stack where each thread went to sleep.</strong></p>
+<ul>
+<li><strong>A method before tools.</strong> Checking utilization, saturation and errors for each resource in turn takes minutes. It turns &ldquo;slow&rdquo; into &ldquo;the CPUs are saturated&rdquo; or &ldquo;nothing is busy, so something is waiting&rdquo;.</li>
+<li><strong>On-CPU and off-CPU need different tools.</strong> A CPU profile shows only running code. A thread asleep on a lock or a disk flush never appears in it, however long it waits.</li>
+<li><strong>Looking has a cost, and it varies a thousandfold.</strong> Sampling and in-kernel aggregation are cheap enough for production. Stopping the process on every event is not.</li>
+</ul></div>
+<p>The chapter follows the order an investigation should. It starts with the USE method and its four verdicts, then splits time into on-CPU and off-CPU. Then it samples with <code>perf</code>, reads the result as a flame graph and fixes the hotspot. It traces the lock, the disk and the run queue off-CPU, and ends with what eBPF costs and why it is safe enough to run in production. L31 covers the cgroup CPU quota, another way a service waits while it looks idle.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The method</div><h2>The USE method ▸</h2>
+<p>Brendan Gregg's USE method fits in one sentence: &ldquo;For every resource, check utilization, saturation, and errors.&rdquo; A resource is anything work can queue for: CPUs, memory, disks, network interfaces, and software resources such as a lock or a thread pool. His definitions are precise:</p>
+<ul>
+<li><strong>Utilization</strong> is &ldquo;the average time that the resource was busy servicing work&rdquo;.</li>
+<li><strong>Saturation</strong> is &ldquo;the degree to which the resource has extra work which it can't service, often queued&rdquo;.</li>
+<li><strong>Errors</strong> are &ldquo;the count of error events&rdquo;.</li>
+</ul>
+<p>Each resource and question has a cheap Linux reading. Experiment 1 filled in the checklist for each of the four modes, over three seconds of steady load each:</p>
+<figure><div class="blueprint stepper" id="fig-use"><svg viewBox="0 0 680 440" role="img" aria-label="Interactive USE checklist: five resources (CPU, memory, disk vda, network, the cache lock) by three questions (utilization, saturation, errors), filled in with experiment 1's readings for each mode. Mode A, svc hot with 4 threads: CPU 50 percent busy, run queue 4.0, CPU pressure 0.0 percent, everything else idle; verdict CPU-bound but not saturated, so profile with perf. Mode B, 32 threads: CPU 100 percent, run queue 32.0 on 8 CPUs, CPU pressure 96.2 percent; verdict CPU saturated, so measure run-queue latency. Mode C, one lock: CPU 18 percent, run queue 1.3, disk idle, 27,756 voluntary context switches a second; verdict a saturated lock, so profile off-CPU. Mode D, a durable log: disk 73.90 percent utilized, queue 1.56, IO pressure 11.8 percent, 3,142 flushes a second; verdict disk-bound by flushes. Errors were zero throughout. Caveats: vmstat r counts running and waiting tasks, free excludes reclaimable page cache, and percent util understates devices that serve requests in parallel">
+<text class="lbl-xs" x="20" y="18">USE CHECKLIST · experiment 1, 3 s of steady load per mode, 8 CPUs, 7,838 MiB · §07</text>
+<g class="lbl-xs" text-anchor="middle"><text x="215" y="44">UTILIZATION</text><text x="391" y="44">SATURATION</text><text x="567" y="44">ERRORS</text></g>
+<g class="lbl-sm"><text x="20" y="77">CPU</text><text x="20" y="117">memory</text><text x="20" y="157">disk vda</text><text x="20" y="197">network eth0</text><text x="20" y="237">cache lock</text></g>
+<g id="use-grid">
+<rect id="c-cpu-u" x="130" y="56" width="170" height="34" rx="6" fill="#FDFBF6" stroke="#D2C7B0"/><text id="t-cpu-u" class="lbl-xs" x="138" y="77"></text>
+<rect id="c-cpu-s" x="306" y="56" width="170" height="34" rx="6" fill="#FDFBF6" stroke="#D2C7B0"/><text id="t-cpu-s" class="lbl-xs" x="314" y="77"></text>
+<rect id="c-cpu-e" x="482" y="56" width="170" height="34" rx="6" fill="#FDFBF6" stroke="#D2C7B0"/><text id="t-cpu-e" class="lbl-xs" x="490" y="77"></text>
+<rect id="c-mem-u" x="130" y="96" width="170" height="34" rx="6" fill="#FDFBF6" stroke="#D2C7B0"/><text id="t-mem-u" class="lbl-xs" x="138" y="117"></text>
+<rect id="c-mem-s" x="306" y="96" width="170" height="34" rx="6" fill="#FDFBF6" stroke="#D2C7B0"/><text id="t-mem-s" class="lbl-xs" x="314" y="117"></text>
+<rect id="c-mem-e" x="482" y="96" width="170" height="34" rx="6" fill="#FDFBF6" stroke="#D2C7B0"/><text id="t-mem-e" class="lbl-xs" x="490" y="117"></text>
+<rect id="c-disk-u" x="130" y="136" width="170" height="34" rx="6" fill="#FDFBF6" stroke="#D2C7B0"/><text id="t-disk-u" class="lbl-xs" x="138" y="157"></text>
+<rect id="c-disk-s" x="306" y="136" width="170" height="34" rx="6" fill="#FDFBF6" stroke="#D2C7B0"/><text id="t-disk-s" class="lbl-xs" x="314" y="157"></text>
+<rect id="c-disk-e" x="482" y="136" width="170" height="34" rx="6" fill="#FDFBF6" stroke="#D2C7B0"/><text id="t-disk-e" class="lbl-xs" x="490" y="157"></text>
+<rect id="c-net-u" x="130" y="176" width="170" height="34" rx="6" fill="#FDFBF6" stroke="#D2C7B0"/><text id="t-net-u" class="lbl-xs" x="138" y="197"></text>
+<rect id="c-net-s" x="306" y="176" width="170" height="34" rx="6" fill="#FDFBF6" stroke="#D2C7B0"/><text id="t-net-s" class="lbl-xs" x="314" y="197"></text>
+<rect id="c-net-e" x="482" y="176" width="170" height="34" rx="6" fill="#FDFBF6" stroke="#D2C7B0"/><text id="t-net-e" class="lbl-xs" x="490" y="197"></text>
+<rect id="c-lock-u" x="130" y="216" width="170" height="34" rx="6" fill="#FDFBF6" stroke="#D2C7B0"/><text id="t-lock-u" class="lbl-xs" x="138" y="237"></text>
+<rect id="c-lock-s" x="306" y="216" width="170" height="34" rx="6" fill="#FDFBF6" stroke="#D2C7B0"/><text id="t-lock-s" class="lbl-xs" x="314" y="237"></text>
+<rect id="c-lock-e" x="482" y="216" width="170" height="34" rx="6" fill="#FDFBF6" stroke="#D2C7B0"/><text id="t-lock-e" class="lbl-xs" x="490" y="237"></text>
+</g>
+<rect x="20" y="262" width="640" height="170" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="f2-t" class="lbl" x="36" y="288"></text>
+<text id="f2-1" class="lbl-sm" x="36" y="314"></text>
+<text id="f2-2" class="lbl-sm" x="36" y="336"></text>
+<text id="f2-3" class="lbl-sm" x="36" y="358"></text>
+<text id="f2-v" class="lbl-sm t-rust" x="36" y="390"></text>
+<text id="f2-n" class="lbl-sm t-blue" x="36" y="414"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 2 — interactive: fifteen cheap readings per mode; the pattern of busy, queued and failing resources names the next tool.</figcaption></figure>
+<div class="tradeoff"><table><thead><tr><th>Resource</th><th>Utilization</th><th>Saturation</th><th>Errors</th></tr></thead><tbody>
+<tr><td>CPU</td><td><code>vmstat 1</code> us+sy; <code>mpstat -P ALL 1</code> per CPU</td><td><code>vmstat</code> <code>r</code> against the CPU count; <code>cpu.pressure</code>; run-queue latency (<code>runqlat.bt</code>); in a container, <code>cpu.stat</code> <code>nr_throttled</code> (L31)</td><td>Machine-check and thermal events in the kernel log</td></tr>
+<tr><td>Memory</td><td><code>free -m</code>: used against <em>available</em>, not against free</td><td><code>vmstat</code> <code>si</code>/<code>so</code>; <code>memory.pressure</code>; major faults (L12)</td><td><code>oom_kill</code> in <code>memory.events</code>; OOM lines in the kernel log (L14)</td></tr>
+<tr><td>Disk</td><td><code>iostat -dx 1</code> <code>%util</code></td><td><code>aqu-sz</code>, <code>r_await</code>/<code>w_await</code>; <code>io.pressure</code>; latency histograms (<code>biolatency.bt</code>)</td><td>I/O errors in the kernel log; SMART counters</td></tr>
+<tr><td>Network</td><td><code>sar -n DEV 1</code> or <code>ip -s link</code>: throughput against link speed</td><td>Drops, socket queue overflows, retransmits (<code>nstat</code>, L22&ndash;L24)</td><td>Interface errors in <code>ip -s link</code></td></tr>
+<tr><td>Software: locks, pools, descriptors</td><td>Time a lock is held; busy workers in a pool; descriptors in use (L15)</td><td>Threads waiting for the lock; requests queued for the pool</td><td>Timeouts, &ldquo;too many open files&rdquo;, &ldquo;cannot fork&rdquo;</td></tr>
+</tbody></table></div>
+<p>Three readings in that table mislead if taken at face value:</p>
+<ul>
+<li><strong><code>vmstat</code>'s <code>r</code> counts tasks running as well as waiting.</strong> Its man page defines it as &ldquo;the number of runnable processes (running or waiting for run time)&rdquo;. In mode A, <code>r</code> 4.0 on 8 CPUs meant four running and none waiting. In mode B, <code>r</code> 32.0 meant 8 running and 24 waiting.</li>
+<li><strong>&ldquo;Free&rdquo; memory is not unused memory.</strong> The lab VM showed 526&nbsp;MiB free of 7,838&nbsp;MiB, which looks alarming. Most of the rest was page cache, which the kernel can reclaim (L16). The saturation readings settle it: no swapping and 0.0% memory pressure.</li>
+<li><strong><code>%util</code> is time with any request outstanding.</strong> The <code>iostat</code> man page warns that for devices &ldquo;serving requests in parallel, such as RAID arrays and modern SSDs, this number does not reflect their performance limits.&rdquo; A device at 74% may have plenty of headroom, so read the queue length and the per-request latency beside it.</li>
+</ul>
+<p>Saturation is the most useful column, because it measures waiting directly. Pressure stall information (PSI) is a saturation reading for CPU, memory and I/O together. Its &ldquo;some&rdquo; line is &ldquo;the share of time in which at least some tasks are stalled on a given resource&rdquo;, and every cgroup has its own <code>cpu.pressure</code>, <code>memory.pressure</code> and <code>io.pressure</code>. The lab read the container's own files. In mode B, CPU pressure was 96.2% while mode A's was 0.0%, with the same code and the same CPUs.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;A service is slow. Walk me through your first five minutes.&rdquo; Start from the symptom: which requests are slow, since when, and is throughput down or only latency up. Then run the USE checklist on the host or container: <code>uptime</code> and the three PSI files, <code>vmstat 1</code>, <code>mpstat -P ALL 1</code>, <code>iostat -dxz 1</code>, <code>free -m</code>, <code>sar -n DEV 1</code>, and the kernel log. Each resource is busy or not, queued or not, failing or not.</p>
+<p>The probe behind the question is whether you know what each answer rules out. A saturated CPU means profile the CPU and reduce the work or the threads. An idle machine with a slow service means the time is spent waiting, and only an off-CPU view will show where. Interviewers also like the averaging trap. A CPU 70% busy over a minute can have been 100% busy for whole seconds, and a cgroup quota (L31) can throttle within 100&nbsp;ms windows that no per-second average shows.</p></div></section>
+
+<section id="s2"><div class="steptag"><b>02</b> The split</div><h2>On the CPU or off it</h2>
+<p>The USE checklist says where to look. The next question is about the threads: for each thread, what share of the wall clock did it spend running? Dividing the CPU time a process used by its thread count gives that share. The rest is time off the CPU, and its cause is what the investigation is after:</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 360" role="img" aria-label="Static figure: for each mode, a bar showing the share of each worker thread's wall-clock time spent on the CPU and off it, with the lab's evidence and the tool that measures each part. A, hot with 4 threads: 3.99 CPUs for 4 threads, about 100 percent on CPU; tool perf record and a flame graph. B, 32 threads: 7.87 CPUs for 32 threads, about 25 percent on CPU and 75 percent runnable but waiting for a CPU; tool vmstat r, cpu.pressure, runqlat.bt. C, lock with 8 threads: 1.45 CPUs for 8 threads, about 18 percent on CPU; the off-CPU profile charged 19.73 of 24 thread-seconds, 82 percent, to a futex wait under pthread_mutex_lock in update_cache. D, io with 4 threads: 0.27 CPUs for 4 threads, about 7 percent on CPU; the off-CPU profile charged 69 percent to waiting for the ext4 journal commit and 10 percent to waiting for writeback inside fdatasync">
+<text class="lbl-xs" x="20" y="18">EACH WORKER THREAD'S WALL CLOCK · on-CPU share = CPUs used ÷ threads · experiments 1, 3 and 5 · §07</text>
+<g class="lbl-xs" text-anchor="middle"><text x="150" y="40">0%</text><text x="250" y="40">25%</text><text x="350" y="40">50%</text><text x="450" y="40">75%</text><text x="550" y="40">100%</text></g>
+<g stroke="#D2C7B0" stroke-dasharray="3 3"><line x1="150" y1="46" x2="150" y2="292"/><line x1="250" y1="46" x2="250" y2="292"/><line x1="350" y1="46" x2="350" y2="292"/><line x1="450" y1="46" x2="450" y2="292"/><line x1="550" y1="46" x2="550" y2="292"/></g>
+<text class="lbl-sm" x="20" y="72">A · hot ×4</text><text class="lbl-xs" x="20" y="86">3.99 CPUs / 4</text>
+<rect x="150" y="58" width="399" height="28" rx="3" fill="#1F4E79"/><text class="lbl-xs" x="160" y="76" fill="#fff" style="fill:#fff">on CPU, ≈100%: lookup_linear, parse_request, render_response</text>
+<text class="lbl-xs t-blue" x="560" y="76">perf, flame</text>
+<text class="lbl-sm" x="20" y="132">B · hot ×32</text><text class="lbl-xs" x="20" y="146">7.87 CPUs / 32</text>
+<rect x="150" y="118" width="98" height="28" rx="3" fill="#1F4E79"/><text class="lbl-xs" x="158" y="136" style="fill:#fff">on, 25%</text>
+<rect x="248" y="118" width="302" height="28" rx="3" fill="#F6ECD8" stroke="#C98A2B"/><text class="lbl-xs" x="258" y="136">runnable, waiting for a CPU, 75%</text>
+<text class="lbl-xs t-blue" x="560" y="130">vmstat r, PSI</text><text class="lbl-xs t-blue" x="560" y="143">runqlat.bt</text>
+<text class="lbl-sm" x="20" y="192">C · lock ×8</text><text class="lbl-xs" x="20" y="206">1.45 CPUs / 8</text>
+<rect x="150" y="178" width="72" height="28" rx="3" fill="#1F4E79"/><text class="lbl-xs" x="156" y="196" style="fill:#fff">on 18%</text>
+<rect x="222" y="178" width="328" height="28" rx="3" fill="#F6E7DE" stroke="#B0532F"/><text class="lbl-xs" x="230" y="196">asleep on the mutex: futex wait, 82%</text>
+<text class="lbl-xs t-blue" x="560" y="190">offcpu.bt</text><text class="lbl-xs t-blue" x="560" y="203">voluntary csw</text>
+<text class="lbl-sm" x="20" y="252">D · io ×4</text><text class="lbl-xs" x="20" y="266">0.27 CPUs / 4</text>
+<rect x="150" y="238" width="27" height="28" rx="3" fill="#1F4E79"/>
+<rect x="177" y="238" width="277" height="28" rx="3" fill="#E9EFF5" stroke="#1F4E79"/><text class="lbl-xs" x="185" y="256">journal commit wait, 69%</text>
+<rect x="454" y="238" width="40" height="28" rx="3" fill="#ECE7F4" stroke="#6E59A5"/><text class="lbl-xs" x="458" y="256">wb 10%</text>
+<rect x="494" y="238" width="56" height="28" rx="3" fill="#FDFBF6" stroke="#D2C7B0" stroke-dasharray="3 3"/><text class="lbl-xs" x="503" y="256">rest</text>
+<text class="lbl-xs t-blue" x="560" y="250">iostat, PSI io</text><text class="lbl-xs t-blue" x="560" y="263">biolatency, offcpu</text>
+<text class="lbl-xs" x="150" y="284">on CPU 7% · journal: fdatasync → jbd2_log_wait_commit · wb: writeback</text>
+<rect x="20" y="302" width="640" height="50" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="322">A CPU profile sees only the dark blue. B's waiting shows as CPU pressure and run-queue latency;</text>
+<text x="34" y="340">C's and D's only in an off-CPU profile, which charges each sleep to its stack. Shares are rounded.</text></g>
+</svg></div><figcaption>FIG. 1 — the same binary spent its threads' time in four different places; only mode A's time is visible to a CPU profiler.</figcaption></figure>
+<div class="tradeoff"><table><thead><tr><th>Mode</th><th>Throughput, p99</th><th>Strongest USE signal</th><th>Where the time went</th><th>Tool that shows it</th></tr></thead><tbody>
+<tr><td>A &middot; <code>hot</code>, 4 threads</td><td>84,992/s, 0.108&nbsp;ms</td><td>CPU 50% busy (4 of 8), <code>r</code> 4.0, no pressure</td><td>Running: 3.99 CPUs for 4 threads</td><td><code>perf record</code>, flame graph (&sect;03, &sect;04)</td></tr>
+<tr><td>B &middot; <code>hot</code>, 32 threads</td><td>119,640/s, <strong>10.059&nbsp;ms</strong></td><td>CPU 100%, <code>r</code> 32.0, CPU pressure 96.2%</td><td>Runnable, waiting for a CPU: 2,118 preemptions a second</td><td><code>runqlat.bt</code>, <code>cpu.pressure</code> (&sect;05)</td></tr>
+<tr><td>C &middot; <code>lock</code>, 8 threads</td><td>34,554/s, 1.594&nbsp;ms</td><td>Nothing busy: CPU 18%, disk idle</td><td>Asleep on a mutex: 27,756 voluntary switches a second</td><td>Off-CPU profile (&sect;05)</td></tr>
+<tr><td>D &middot; <code>io</code>, 4 threads</td><td>3,140/s, 7.871&nbsp;ms</td><td>Disk <code>%util</code> 73.90, <code>aqu-sz</code> 1.56, I/O pressure 11.8%</td><td>Asleep in <code>fdatasync</code>: 3,142 flushes a second</td><td><code>biolatency.bt</code>, off-CPU profile (&sect;05)</td></tr>
+</tbody></table></div>
+<p>Context switches tell the two kinds of waiting apart before any tracing. An <strong>involuntary</strong> switch means the scheduler took the CPU from a thread that still wanted it: saturation, as in B. A <strong>voluntary</strong> switch means the thread gave the CPU up because it had to wait, as in C and D. Both counts are in <code>/proc/PID/task/*/status</code>, per thread, and <code>pidstat -wt</code> reports them per second (L05).</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;CPU is low but latency is high. What's going on?&rdquo; The threads are waiting, and the question is on what. High voluntary switches point to blocking: a lock, I/O, a downstream call, a sleep. High involuntary switches with low total CPU point to a quota (L31) or a few hot CPUs. An off-CPU profile answers it with stacks.</p>
+<p>A strong answer also says what a CPU profile cannot do here. Mode C's CPU profile showed <code>update_cache</code> as the hottest function at 37%. Tuning it would help only a little, because the threads were not short of CPU. They were waiting for each other to finish it.</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> On-CPU</div><h2>Sampling with <code>perf</code></h2>
+<p>Mode A is CPU-bound without being saturated, so the time is in its own code. The question is which code. <code>perf</code> answers by sampling. At a fixed rate it interrupts each running thread of the target and records where that thread was: the instruction pointer and the chain of calls that led there. Functions that run longer are interrupted more often, so the counts are proportional to CPU time:</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 330" role="img" aria-label="Static figure of the sampling pipeline in experiment 2. perf record -F 999 -g -p PID opens a cpu-clock event per thread; 999 times a second of each thread's CPU time the kernel takes an interrupt, records the instruction pointer and walks the frame pointers through the kernel and user stack, and writes the sample into a ring buffer shared with perf. perf record copied 17,597 samples, 1.618 MB, into perf.data over 5 seconds. perf report sums samples by function: lookup_linear 64.44 percent, parse_request 19.75 percent, render_response 15.00 percent. perf script prints every sample's stack; fold.py merges identical stacks into 25 lines like svc;thread_start;start_thread;worker;lookup_linear 11339; flame.py draws them as a flame graph">
+<text class="lbl-xs" x="20" y="18">ON-CPU SAMPLING · perf record -F 999 -g -p PID -- sleep 5 · experiment 2 · §07</text>
+<rect class="node-b" x="20" y="34" width="190" height="112" rx="8"/><text class="lbl" x="32" y="56">in the kernel</text>
+<g class="lbl-xs"><text x="32" y="78">cpu-clock event, per thread</text><text x="32" y="94">999 samples per CPU-second</text><text x="32" y="110">IP + walk frame pointers:</text><text x="32" y="126">kernel and user stack</text></g>
+<path class="flow" d="M210 90 H246" marker-end="url(#arrow)"/>
+<rect class="node" x="250" y="34" width="170" height="112" rx="8"/><text class="lbl" x="262" y="56">ring buffer</text>
+<g class="lbl-xs"><text x="262" y="78">mmap'd, shared with perf</text><text x="262" y="94">no stop, no copy per call</text><text x="262" y="110">perf record drains it</text><text x="262" y="126">into perf.data</text></g>
+<path class="flow" d="M420 90 H456" marker-end="url(#arrow)"/>
+<rect class="node-o" x="460" y="34" width="200" height="112" rx="8"/><text class="lbl" x="472" y="56">perf.data</text>
+<g class="lbl-xs"><text x="472" y="78">17,597 samples, 1.618 MB</text><text x="472" y="94">4 threads × 5 s × 999 Hz</text><text x="472" y="110">≈ 19,980 at most</text><text x="472" y="126">symbols resolved later</text></g>
+<path class="flow" d="M520 146 V176 H160 V196" marker-end="url(#arrow)"/><path class="flow" d="M560 146 V196" marker-end="url(#arrow)"/>
+<rect class="node-g" x="20" y="200" width="300" height="118" rx="8"/><text class="lbl" x="32" y="222">perf report --no-children</text>
+<g class="wire-mono"><text x="32" y="248">64.44%  lookup_linear</text><text x="32" y="268">19.75%  parse_request</text><text x="32" y="288">15.00%  render_response</text></g>
+<text class="lbl-xs" x="32" y="308">self time per function: the leaf of each stack</text>
+<rect class="node-g" x="340" y="200" width="320" height="118" rx="8"/><text class="lbl" x="352" y="222">perf script | fold.py | flame.py</text>
+<g class="lbl-xs"><text x="352" y="246">every stack, leaf first, one sample each</text><text x="352" y="264">→ 25 folded lines, root first:</text></g>
+<text class="wire-mono" x="352" y="284" style="font-size:10px">…;worker;lookup_linear 11339</text>
+<text class="lbl-xs" x="352" y="306">→ a flame graph (§04)</text>
+</svg></div><figcaption>FIG. 3 — the kernel takes the samples and walks the stacks; perf only copies them out, and every view afterwards is a different sum of the same file.</figcaption></figure>
+<p>Experiment 2 profiled mode A for five seconds:</p>
+<ul>
+<li><strong><code>perf stat</code> first.</strong> It counts events instead of sampling them: 8,039.50&nbsp;ms of task clock in 2.0&nbsp;s, &ldquo;4.003 CPUs utilized&rdquo;, 14 context switches and 309 page faults. The hardware events, <code>cycles</code> and <code>instructions</code>, read <code>&lt;not supported&gt;</code>, because the VM exposes no performance counters. On real hardware those two give instructions per cycle, which says whether the CPU is computing or stalled on memory.</li>
+<li><strong><code>perf record -F 999 -g</code> next.</strong> <code>-F</code> sets the sampling frequency, and <code>-g</code> records the call chain with each sample. Four threads for five seconds at 999&nbsp;Hz allow at most 19,980 samples; perf wrote 17,597. An odd rate such as 999 or 99 avoids sampling in step with work that runs on round-numbered timers.</li>
+<li><strong><code>perf report --no-children</code></strong> sums samples by the function at the top of the stack: <code>lookup_linear</code> 64.44%, <code>parse_request</code> 19.75%, <code>render_response</code> 15.00%.</li>
+</ul>
+<p>Two practical problems decide whether the stacks are usable:</p>
+<ul>
+<li><strong>Stack walking.</strong> The default user-space method is <code>fp</code>, following frame pointers. The perf documentation warns that with binaries built with <code>-fomit-frame-pointer</code>, &ldquo;using the "fp" method will produce bogus call graphs&rdquo;. The alternatives are <code>--call-graph dwarf</code>, which copies 8&nbsp;KB of stack per sample and unwinds afterwards, and <code>lbr</code>, a hardware branch record on recent Intel CPUs. The lab compiled <code>svc</code> with <code>-fno-omit-frame-pointer</code>. Fedora 38 and Ubuntu 24.04 now build their packages with frame pointers for this reason. Java needs <code>-XX:+PreserveFramePointer</code>.</li>
+<li><strong>Symbols.</strong> The first lab run showed glibc's thread start-up frames as <code>[unknown]</code>. Installing <code>libc6-dbg</code> named them <code>thread_start</code> and <code>start_thread</code>. Stripped binaries, JIT-compiled code and binaries inside containers all need their symbols visible to wherever perf resolves them.</li>
+</ul>
+<p>Sampling is cheap because its cost grows with the sample rate, not with what the program does. The service ran at 71,706 requests a second while profiled, against 84,992 unprofiled in experiment 1. Unprofiled runs of the same mode varied from 65,608 to 87,366 across earlier lab runs, so the two figures differ by less than the noise.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;How does a sampling profiler work, and what can't it see?&rdquo; A timer or hardware counter interrupts the CPU at a fixed rate, and the kernel records the instruction pointer and walks the stack. Over thousands of samples the counts approximate where CPU time goes, with error that shrinks as samples grow. It cannot see time off the CPU. Functions shorter than the interval appear only statistically. Without frame pointers or unwind information, stacks are truncated or wrong.</p>
+<p>The follow-ups are <code>perf top</code> for a live view, <code>perf record -a</code> for the whole machine, <code>perf stat</code> for counts and instructions per cycle, and the choice between <code>fp</code>, <code>dwarf</code> and <code>lbr</code>. In containers, perf also needs permission: <code>CAP_PERFMON</code> since Linux 5.8, or a <code>perf_event_paranoid</code> setting that allows it.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> Visualise</div><h2>Reading a flame graph ▸</h2>
+<p>A report lists functions. A flame graph shows the stacks as well, so the whole profile fits on one screen. Gregg's description: &ldquo;The x-axis shows the stack profile population, sorted alphabetically (it is not the passage of time)&rdquo;, and &ldquo;the y-axis shows stack depth&rdquo;. Each box is a function in a stack, and its width is the share of samples that passed through it. Below, the lab's own folded stacks are drawn to scale:</p>
+<figure><div class="blueprint stepper" id="fig-flame"><svg viewBox="0 0 680 440" role="img" aria-label="Interactive flame graph drawn from experiment 2's folded stacks. Before the fix, 17,597 samples: all, svc, thread_start, start_thread and worker each span the full width; above worker, lookup_linear is 11,346 samples, 64.5 percent, parse_request 3,477, 19.8 percent, render_response 2,642, 15.0 percent, and a thin tower of clock_gettime and the vDSO's __kernel_clock_gettime, 0.6 percent, is the service's own latency timer. The x-axis is sorted alphabetically, not by time. After replacing the linear scan with a hash lookup, 18,931 samples: lookup_hash is 133 samples, 0.7 percent, parse_request 56.0 percent, render_response 41.5 percent, and throughput rose from 71,706 to 221,548 requests a second, 3.09 times">
+<text id="f4-head" class="lbl-xs" x="20" y="18"></text>
+<g id="flame"></g>
+<line x1="20" y1="284" x2="660" y2="284" stroke="#D2C7B0"/>
+<text id="f4-axis" class="lbl-xs" x="20" y="298"></text>
+<rect x="20" y="306" width="640" height="126" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="f4-t" class="lbl" x="36" y="330"></text>
+<text id="f4-1" class="lbl-sm" x="36" y="356"></text>
+<text id="f4-2" class="lbl-sm" x="36" y="378"></text>
+<text id="f4-3" class="lbl-sm" x="36" y="400"></text>
+<text id="f4-n" class="lbl-sm t-blue" x="36" y="422"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 4 — interactive: width is samples, height is call depth, and the widest top edge is where the CPU time goes.</figcaption></figure>
+<p>The reading rules follow from the construction:</p>
+<ul>
+<li><strong>Look for wide top edges.</strong> A box with nothing above it was itself running in those samples: its self time. Gregg's phrasing: &ldquo;The top edge shows what is on-CPU, and beneath it is its ancestry.&rdquo; <code>lookup_linear</code> is a wide plateau, nearly two-thirds of the graph.</li>
+<li><strong>Wide bottoms are not the answer.</strong> <code>worker</code> spans everything because every sample passed through it. It is the caller of the cost, not the cost.</li>
+<li><strong>Left to right means nothing.</strong> Boxes are sorted by name so that identical frames merge. A chart with time on the x-axis is a different tool, a flame chart.</li>
+<li><strong>Colour means nothing</strong> in the classic form. Gregg chose warm colours as a visual pun on &ldquo;hot&rdquo; CPUs. Some variants use hue for code type, such as kernel against user.</li>
+<li><strong>Thin towers are real.</strong> The <code>clock_gettime</code> tower is the service timing its own requests, 0.6% of samples before the fix and 1.3% after: measurement has a cost too.</li>
+</ul>
+<p>The fix follows from the plateau. A 20,000-entry table was being scanned, eight times per request, so an index replaced the scan. Experiment 2 profiled the fixed build the same way. <code>lookup_hash</code> took 133 of 18,931 samples, 0.7%, and throughput rose 3.09&times;, from 71,706 to 221,548 requests a second, with the p99 down from 0.247&nbsp;ms to 0.040&nbsp;ms. The next targets are now <code>parse_request</code> and <code>render_response</code>. That is what a profile after a fix should show: the old plateau gone, and the next one visible.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Here is a flame graph. What do you look at?&rdquo; Read the widest boxes at the top, then walk down to find which caller makes them expensive. Ignore the order left to right and the colours, and check the sample count before trusting thin slivers. A strong answer also names the variants. A differential flame graph colours each frame by how much it grew or shrank between two profiles. An off-CPU flame graph draws blocked time instead of running time. An icicle graph is drawn upside down.</p>
+<p>The trap question is &ldquo;the widest frame is <code>main</code>, so is <code>main</code> slow?&rdquo; No. Width at the bottom is inclusive time, the time spent in everything a function called. Self time is the part of a box with nothing above it.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> Off-CPU</div><h2>Off-CPU: locks, disks and run queues</h2>
+<p>Modes B, C and D spent most of their time not running, and a sampling profiler sees none of it. Off-CPU analysis measures the other side. Every time a thread leaves a CPU, note the time. When it comes back, charge the gap to the stack it was sleeping in. <code>offcpu.bt</code> does that in eight lines of <code>bpftrace</code>, with the same design as bcc's <code>offcputime</code> tool:</p>
+<ul>
+<li><strong>Switch-out.</strong> The <code>sched:sched_switch</code> tracepoint runs as the outgoing thread. The script stores <code>nsecs</code> keyed by thread ID.</li>
+<li><strong>Switch-in.</strong> A kprobe on <code>finish_task_switch</code> runs as the incoming thread, which is still inside the call that put it to sleep. Its kernel and user stacks at that moment are where it waited. The script adds the gap, in microseconds, to a map keyed by those two stacks.</li>
+<li><strong>In the kernel.</strong> Sums accumulate in a BPF map inside the kernel. User space reads only the final totals: two stacks, not tens of thousands of events.</li>
+</ul>
+<p>Mode C, the lock, over 3 seconds with 8 threads, 24 thread-seconds in all:</p>
+<pre class="code"><code>kernel stack (leaf first)      user stack
+schedule                       __GI___lll_lock_wait
+futex_wait_queue               ___pthread_mutex_lock
+__futex_wait                   update_cache
+futex_wait, do_futex
+__arm64_sys_futex              19,730,275 µs off-CPU</code></pre>
+<p>That is 19.73 of the 24 thread-seconds, 82%, asleep in the kernel's futex wait, called from <code>pthread_mutex_lock</code> in <code>update_cache</code>. The CPU profile of the same run had blamed <code>update_cache</code> for 37% of the running time. That was the work done while holding the lock, not the waiting for it. The fix is to hold the lock for less time: compute outside it and take the lock only to publish the result, or split one lock into several by key. Adding threads would only add waiters.</p>
+<p>Mode D, the durable log, over 3 seconds with 4 threads, 12 thread-seconds:</p>
+<ul>
+<li><strong>Off-CPU</strong>: 8.32&nbsp;s, 69%, in <code>jbd2_log_wait_commit</code>, waiting for the ext4 journal to commit, under <code>ext4_sync_file</code> and <code>fdatasync</code>. Another 1.21&nbsp;s, 10%, was in <code>folio_wait_writeback</code>, waiting for the data pages themselves to reach the disk. The stack also shows <code>ext4_fc_commit</code>: the VM's ext4 uses fast commits.</li>
+<li><strong><code>biolatency.bt</code></strong>: 16,189 block I/Os in 3 seconds, 97% of them completing in under 256&nbsp;&micro;s. The disk was fast.</li>
+<li><strong><code>iostat</code></strong>: 6,244 writes and 3,142 flushes a second, about one flush per request served (3,140 a second). Its man page notes that the block layer runs one flush at a time, so flushes queue behind each other.</li>
+</ul>
+<p>The disk was not slow. The service asked it to make every request durable separately, so each request waited for a journal commit. The fix is the group commit from L16: let many requests share one <code>fdatasync</code>. Or decide which writes actually need to be durable before the reply.</p>
+<p>Mode B is a different kind of waiting: runnable threads that want a CPU and cannot get one. <code>runqlat.bt</code> measures it directly. It stamps a thread when it is woken, or when it is preempted while still runnable, and records the gap until <code>sched_switch</code> runs it. Experiment 4 ran it for 3 seconds at 4 and at 32 threads:</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 370" role="img" aria-label="Static figure of two run-queue latency histograms from runqlat.bt, 3 seconds each, every task on the machine. With svc hot and 4 threads, 6,768 events: 61 percent waited under 16 microseconds and 3.1 percent waited 2 milliseconds or more; the service's p99 was 0.170 milliseconds. With 32 threads, 4,451 events: 91.5 percent waited 2 milliseconds or more, the largest bucket was 8 to 16 milliseconds with 2,369 events, 68 percent waited 8 milliseconds or more, and one wait fell between 1 and 2 seconds; the service's p99 was 11.054 milliseconds">
+<text class="lbl-xs" x="20" y="18">RUN-QUEUE LATENCY · runqlat.bt, 3 s, every task on the 8-CPU VM · experiment 4 · §07</text>
+<text class="lbl" x="20" y="44">svc hot, 4 threads</text><text class="lbl-xs" x="20" y="60">6,768 waits · service p99 0.170 ms</text>
+<text class="lbl" x="350" y="44">svc hot, 32 threads</text><text class="lbl-xs" x="350" y="60">4,451 waits · service p99 11.054 ms</text>
+<g id="rq-static">
+<text class="lbl-xs" x="20" y="84">[0]</text>
+<rect x="96" y="76" width="67.2" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="167.2" y="84">439</text>
+<text class="lbl-xs" x="20" y="96">[1]</text>
+<rect x="96" y="88" width="42.2" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="142.2" y="96">276</text>
+<text class="lbl-xs" x="20" y="108">[2, 4)</text>
+<rect x="96" y="100" width="166.3" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="266.3" y="108">1087</text>
+<text class="lbl-xs" x="20" y="120">[4, 8)</text>
+<rect x="96" y="112" width="190.0" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="290.0" y="120">1242</text>
+<text class="lbl-xs" x="20" y="132">[8, 16)</text>
+<rect x="96" y="124" width="168.7" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="268.7" y="132">1103</text>
+<text class="lbl-xs" x="20" y="144">[16, 32)</text>
+<rect x="96" y="136" width="120.9" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="220.9" y="144">790</text>
+<text class="lbl-xs" x="20" y="156">[32, 64)</text>
+<rect x="96" y="148" width="64.6" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="164.6" y="156">422</text>
+<text class="lbl-xs" x="20" y="168">[64, 128)</text>
+<rect x="96" y="160" width="44.4" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="144.4" y="168">290</text>
+<text class="lbl-xs" x="20" y="180">[128, 256)</text>
+<rect x="96" y="172" width="38.7" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="138.7" y="180">253</text>
+<text class="lbl-xs" x="20" y="192">[256, 512)</text>
+<rect x="96" y="184" width="43.4" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="143.4" y="192">284</text>
+<text class="lbl-xs" x="20" y="204">[512, 1K)</text>
+<rect x="96" y="196" width="37.2" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="137.2" y="204">243</text>
+<text class="lbl-xs" x="20" y="216">[1K, 2K)</text>
+<rect x="96" y="208" width="19.9" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="119.9" y="216">130</text>
+<text class="lbl-xs" x="20" y="228">[2K, 4K)</text>
+<rect x="96" y="220" width="22.9" height="9" rx="1.5" fill="#B0532F"/>
+<text class="lbl-xs" x="122.9" y="228">150</text>
+<text class="lbl-xs" x="20" y="240">[4K, 8K)</text>
+<rect x="96" y="232" width="6.1" height="9" rx="1.5" fill="#B0532F"/>
+<text class="lbl-xs" x="106.1" y="240">40</text>
+<text class="lbl-xs" x="20" y="252">[8K, 16K)</text>
+<rect x="96" y="244" width="2.3" height="9" rx="1.5" fill="#B0532F"/>
+<text class="lbl-xs" x="102.3" y="252">15</text>
+<text class="lbl-xs" x="20" y="264">[16K, 32K)</text>
+<rect x="96" y="256" width="1.2" height="9" rx="1.5" fill="#B0532F"/>
+<text class="lbl-xs" x="101.2" y="264">4</text>
+<text class="lbl-xs" x="20" y="276">[32K, 64K)</text>
+<text class="lbl-xs" x="101.2" y="276">0</text>
+<text class="lbl-xs" x="20" y="288">[64K, 128K)</text>
+<text class="lbl-xs" x="101.2" y="288">0</text>
+<text class="lbl-xs" x="20" y="300">[128K, 256K)</text>
+<text class="lbl-xs" x="101.2" y="300">0</text>
+<text class="lbl-xs" x="20" y="312">≥ 256K</text>
+<text class="lbl-xs" x="101.2" y="312">0</text>
+<text class="lbl-xs" x="350" y="84">[0]</text>
+<rect x="426" y="76" width="2.5" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="432.5" y="84">31</text>
+<text class="lbl-xs" x="350" y="96">[1]</text>
+<rect x="426" y="88" width="2.5" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="432.5" y="96">31</text>
+<text class="lbl-xs" x="350" y="108">[2, 4)</text>
+<rect x="426" y="100" width="4.8" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="434.8" y="108">60</text>
+<text class="lbl-xs" x="350" y="120">[4, 8)</text>
+<rect x="426" y="112" width="7.5" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="437.5" y="120">93</text>
+<text class="lbl-xs" x="350" y="132">[8, 16)</text>
+<rect x="426" y="124" width="5.5" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="435.5" y="132">69</text>
+<text class="lbl-xs" x="350" y="144">[16, 32)</text>
+<rect x="426" y="136" width="2.5" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="432.5" y="144">31</text>
+<text class="lbl-xs" x="350" y="156">[32, 64)</text>
+<rect x="426" y="148" width="1.6" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="431.6" y="156">20</text>
+<text class="lbl-xs" x="350" y="168">[64, 128)</text>
+<rect x="426" y="160" width="1.3" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="431.3" y="168">16</text>
+<text class="lbl-xs" x="350" y="180">[128, 256)</text>
+<rect x="426" y="172" width="1.2" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="431.2" y="180">6</text>
+<text class="lbl-xs" x="350" y="192">[256, 512)</text>
+<rect x="426" y="184" width="1.2" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="431.2" y="192">4</text>
+<text class="lbl-xs" x="350" y="204">[512, 1K)</text>
+<rect x="426" y="196" width="1.2" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="431.2" y="204">5</text>
+<text class="lbl-xs" x="350" y="216">[1K, 2K)</text>
+<rect x="426" y="208" width="1.2" height="9" rx="1.5" fill="#4A7BA6"/>
+<text class="lbl-xs" x="431.2" y="216">12</text>
+<text class="lbl-xs" x="350" y="228">[2K, 4K)</text>
+<rect x="426" y="220" width="21.7" height="9" rx="1.5" fill="#B0532F"/>
+<text class="lbl-xs" x="451.7" y="228">271</text>
+<text class="lbl-xs" x="350" y="240">[4K, 8K)</text>
+<rect x="426" y="232" width="60.7" height="9" rx="1.5" fill="#B0532F"/>
+<text class="lbl-xs" x="490.7" y="240">757</text>
+<text class="lbl-xs" x="350" y="252">[8K, 16K)</text>
+<rect x="426" y="244" width="190.0" height="9" rx="1.5" fill="#B0532F"/>
+<text class="lbl-xs" x="620.0" y="252">2369</text>
+<text class="lbl-xs" x="350" y="264">[16K, 32K)</text>
+<rect x="426" y="256" width="44.9" height="9" rx="1.5" fill="#B0532F"/>
+<text class="lbl-xs" x="474.9" y="264">560</text>
+<text class="lbl-xs" x="350" y="276">[32K, 64K)</text>
+<rect x="426" y="268" width="5.6" height="9" rx="1.5" fill="#B0532F"/>
+<text class="lbl-xs" x="435.6" y="276">70</text>
+<text class="lbl-xs" x="350" y="288">[64K, 128K)</text>
+<rect x="426" y="280" width="2.9" height="9" rx="1.5" fill="#B0532F"/>
+<text class="lbl-xs" x="432.9" y="288">36</text>
+<text class="lbl-xs" x="350" y="300">[128K, 256K)</text>
+<rect x="426" y="292" width="1.2" height="9" rx="1.5" fill="#B0532F"/>
+<text class="lbl-xs" x="431.2" y="300">9</text>
+<text class="lbl-xs" x="350" y="312">≥ 256K</text>
+<rect x="426" y="304" width="1.2" height="9" rx="1.5" fill="#B0532F"/>
+<text class="lbl-xs" x="431.2" y="312">1</text>
+</g>
+<rect x="20" y="314" width="640" height="48" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<g class="lbl-xs"><text x="34" y="334">Time buckets double at each row; bar length is the count of waits. At 4 threads 61% of waits are</text>
+<text x="34" y="352">under 16 µs; at 32 threads 91.5% are 2 ms or more. Eight CPUs time-slice 32 threads in turn.</text></g>
+</svg></div><figcaption>FIG. 5 — saturation made visible: the same code, eight CPUs, and a run-queue wait that moved from microseconds to milliseconds.</figcaption></figure>
+<div class="tradeoff"><table><thead><tr><th>Waiting on</th><th>Signal in the USE pass</th><th>Tool that shows the cause</th><th>Lab evidence</th><th>First fix</th></tr></thead><tbody>
+<tr><td>A CPU (run queue)</td><td><code>r</code> above the CPU count; CPU pressure; involuntary switches</td><td><code>runqlat.bt</code>, <code>runqlen.bt</code>; <code>/proc/PID/schedstat</code> (L07)</td><td>91.5% of waits &ge; 2&nbsp;ms at 32 threads</td><td>Fewer runnable threads than CPUs for latency-critical work; more CPUs; move batch work away</td></tr>
+<tr><td>A lock</td><td>Low CPU, nothing busy; many voluntary switches</td><td>Off-CPU profile: futex stacks</td><td>19.73 of 24 thread-seconds in <code>futex_wait</code> under <code>update_cache</code></td><td>Shorter critical sections; sharded locks; fewer threads</td></tr>
+<tr><td>The disk</td><td><code>%util</code>, <code>aqu-sz</code>, I/O pressure; voluntary switches</td><td><code>biolatency.bt</code>, <code>biosnoop.bt</code>; off-CPU stacks into the file system</td><td>3,142 flushes/s; 69% waiting for journal commits</td><td>Group commit (L16); fewer durable writes; faster storage only if per-I/O latency is high</td></tr>
+<tr><td>The network or a dependency</td><td>Low CPU; sockets with data queued; retransmits</td><td>Off-CPU stacks in <code>recvfrom</code> or <code>epoll_wait</code>; <code>tcpretrans.bt</code>; client-side timings</td><td>Not exercised</td><td>Timeouts and budgets per call; connection reuse; parallel calls</td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;How would you find lock contention in production?&rdquo; Count voluntary context switches per thread, then take an off-CPU profile for a few seconds. Contention shows as time in <code>futex_wait</code> under the lock call, and the user stack names the lock's caller. Language runtimes have their own views as well: Go's mutex and block profiles, and Java's monitor events in its flight recorder.</p>
+<p>The deeper probe is cost. An off-CPU tracer fires on every context switch, tens of thousands a second here, so it costs more than sampling. Keep traces short, filter by process in the kernel as <code>offcpu.bt</code> does, and aggregate in kernel maps instead of streaming events to user space.</p></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> The trade-off</div><h2>eBPF and the cost of looking</h2>
+<p>L03 used <code>strace</code> to see a process's system calls, and warned that it slows the process down. Experiment 6 measured by how much. It counted the roughly one million system calls of <code>dd bs=1 count=500000</code> two ways:</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 360" role="img" aria-label="Static comparison of two ways to count one million system calls, with experiment 6's timings. Untraced, dd took 183, 182 and 181 milliseconds. With strace -c, every system call stops the traced process twice, at entry and exit; the kernel switches to strace, which reads the registers with ptrace and resumes the process; the run took 68,409 milliseconds, 376 times as long, about 68 microseconds per call. With bpftrace, a small BPF program attached to the raw_syscalls:sys_enter tracepoint runs inside the kernel on each call and increments a counter in a per-CPU map, and the process never stops; three runs took 211, 238 and 209 milliseconds, about 37 nanoseconds per call. Both counted 1,000,047 calls per run">
+<text class="lbl-xs" x="20" y="18">COUNTING ≈1,000,000 SYSTEM CALLS · dd if=/dev/zero of=/dev/null bs=1 count=500000 · experiment 6 · §07</text>
+<rect class="node-r" x="20" y="34" width="310" height="214" rx="8"/><text class="lbl" x="32" y="56">strace -c: ptrace stops</text>
+<g class="lbl-xs"><text x="32" y="80">for every call, at entry and at exit:</text><text x="44" y="98">1. the kernel stops dd</text><text x="44" y="114">2. switches to strace, wakes it</text><text x="44" y="130">3. strace reads registers (ptrace)</text><text x="44" y="146">4. strace resumes dd; switch back</text><text x="32" y="168">two stops and four switches per call</text></g>
+<text class="readout" x="32" y="204">68,409 ms</text><text class="lbl-xs t-rust" x="32" y="224">376× untraced · ≈68 µs per call</text>
+<text class="lbl-xs" x="32" y="240">counted 1,000,047 calls</text>
+<rect class="node-g" x="350" y="34" width="310" height="214" rx="8"/><text class="lbl" x="362" y="56">bpftrace: a program in the kernel</text>
+<g class="lbl-xs"><text x="362" y="80">attached to raw_syscalls:sys_enter:</text><text x="374" y="98">1. verified once, at load</text><text x="374" y="114">2. runs inline on each call</text><text x="374" y="130">3. adds 1 to a per-CPU map slot</text><text x="374" y="146">4. user space reads one number at the end</text><text x="362" y="168">dd never stops; no switches</text></g>
+<text class="readout" x="362" y="204">211, 238, 209 ms</text><text class="lbl-xs t-olive" x="362" y="224">+20% · ≈37 ns per call</text>
+<text class="lbl-xs" x="362" y="240">counted 3,000,141 calls over three runs</text>
+<rect x="20" y="262" width="640" height="88" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text class="wire-mono" x="34" y="286">untraced                183, 182, 181 ms</text>
+<g class="lbl-xs"><text x="34" y="310">Both pay per event; what differs is the cost of each. A busy service makes far fewer calls a</text>
+<text x="34" y="326">second than this dd, so 37 ns each is usually lost in the noise; tens of microseconds under</text>
+<text x="34" y="342">ptrace are not. Sampling (perf, §03) pays per sample instead, whatever the program does.</text></g>
+</svg></div><figcaption>FIG. 6 — strace stops the process on every call; an eBPF program runs inside the kernel and leaves only a counter behind.</figcaption></figure>
+<p>eBPF lets user space load small programs into the kernel and attach them to events. Four properties make that safe enough for production:</p>
+<ul>
+<li><strong>The verifier.</strong> Before a program runs, the kernel checks it in two steps. A first pass rejects loops it cannot accept and unreachable code. The second &ldquo;descends all possible paths&rdquo; and &ldquo;simulates execution of every insn&rdquo;, tracking registers and stack, so a program that could read memory it should not is refused at load time.</li>
+<li><strong>Attach points.</strong> Tracepoints, such as <code>sched:sched_switch</code> or <code>block:block_rq_issue</code>, are events the kernel defines and keeps broadly stable. Kprobes attach to almost any kernel function, so they see more but can break between versions. The lab's kprobe had to match <code>finish_task_switch.isra.0</code>, a compiler-renamed symbol, with a wildcard. Uprobes attach to user-space functions, and perf events give timed sampling.</li>
+<li><strong>Maps.</strong> Programs aggregate into kernel hash tables and histograms, and user space reads summaries. That is why <code>runqlat.bt</code> can watch every context switch and print one histogram.</li>
+<li><strong>Privilege.</strong> Loading tracing programs needs <code>CAP_BPF</code> and <code>CAP_PERFMON</code> (both since Linux 5.8), or root. A default container has neither, and Docker's seccomp profile blocks <code>bpf</code> and <code>perf_event_open</code>. The lab ran privileged, and in the host's PID namespace because of what came next.</li>
+</ul>
+<p>The lab hit one container-specific failure worth knowing. Run inside a PID namespace, <code>bpftrace</code> translates its <code>pid</code> builtin into the container's numbering with the helper <code>bpf_get_ns_current_pid_tgid</code>. On every scheduler event from a task outside the container, that helper failed with &ldquo;Invalid argument&rdquo; (-22). The first run flooded more than 100&nbsp;MB of warnings and recorded nothing. Running the tracing container with <code>--pid=host</code> fixed it, because then the shell's PIDs and the kernel's are the same.</p>
+<div class="tradeoff"><table><thead><tr><th>Question</th><th><code>bpftrace</code> tool (Debian <code>/usr/sbin/*.bt</code>)</th><th>What it attaches to</th><th>Older or heavier way</th></tr></thead><tbody>
+<tr><td>Which processes start, and with what arguments?</td><td><code>execsnoop.bt</code></td><td><code>execve</code> tracepoints</td><td><code>ps</code> in a loop misses short-lived ones</td></tr>
+<tr><td>Which files are opened, and which fail?</td><td><code>opensnoop.bt</code></td><td><code>openat</code> tracepoints</td><td><code>strace -e openat</code> on one process</td></tr>
+<tr><td>How long do disk I/Os take?</td><td><code>biolatency.bt</code>, <code>biosnoop.bt</code></td><td>block-layer events</td><td><code>iostat</code> averages only</td></tr>
+<tr><td>How long do threads wait for a CPU?</td><td><code>runqlat.bt</code>, <code>runqlen.bt</code></td><td>scheduler tracepoints, sampling</td><td><code>vmstat</code> <code>r</code>, <code>schedstat</code></td></tr>
+<tr><td>Which TCP segments are retransmitted, and on which connections?</td><td><code>tcpretrans.bt</code></td><td>the TCP retransmit tracepoint</td><td><code>nstat</code> counters without connections</td></tr>
+<tr><td>Where do threads sleep?</td><td><code>offcpu.bt</code> here; bcc's <code>offcputime</code></td><td><code>sched_switch</code> plus a kprobe</td><td>Not possible with sampling</td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Why use eBPF instead of strace in production?&rdquo; Because of where the work happens. <code>strace</code> uses <code>ptrace</code>: the process stops at every system call's entry and exit while another process inspects it, 376&times; slower here. An eBPF program runs in the kernel at the event, aggregates in a map, and never stops the process: about 37&nbsp;ns per call here. eBPF also reaches events <code>strace</code> cannot see, such as scheduling, block I/O and TCP internals.</p>
+<p>The follow-up is what still costs. Per-event work multiplies with the event rate, so tracing every context switch or every packet on a busy host adds up. A strong answer prefers tracepoints to kprobes for stability, filters in the kernel, and keeps traces short. It also mentions the verifier as the safety argument, and the capabilities a container needs.</p></div></section>
+
+<section id="s7"><div class="steptag"><b>07</b> Build</div><h2>Four problems, found and measured</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Docker · Debian 13 · perf 6.12 · bpftrace 0.23 · sysstat 12.7 · strace 6.13</span></div><div class="wbody">
+<div class="wname">One toy service, four problems, found with the USE method, perf, a flame graph and bpftrace</div><p class="wprompt"><code>l33-lab.sh</code> builds an image with the tools and runs six experiments in one privileged container:</p>
+<ul>
+<li>the USE checklist for each of <code>svc</code>'s four modes, read over 3 seconds of steady load (1);</li>
+<li><code>perf stat</code>, <code>perf record</code> and <code>perf report</code> on mode <code>hot</code>; folded stacks and a flame graph; then the same for the fixed build (2);</li>
+<li>a CPU profile and an off-CPU profile of mode <code>lock</code> (3);</li>
+<li>run-queue latency with <code>runqlat.bt</code> at 4 and at 32 threads (4);</li>
+<li>block I/O latency with <code>biolatency.bt</code> and an off-CPU profile of mode <code>io</code> (5);</li>
+<li>the cost of counting a million system calls with <code>bpftrace</code> and with <code>strace -c</code> (6).</li>
+</ul>
+<p>Profiling needs privileges that a default container is refused, so the container runs <code>--privileged</code>. It also runs <code>--pid=host</code>, so that <code>bpftrace</code> and the shell agree on PIDs. Every <code>svc</code> it starts exits by itself. The script writes the folded stacks and two flame graphs, <code>out/hot.svg</code> and <code>out/fixed.svg</code>, into the folder it runs from.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running, predict:</p>
+<ul>
+<li>which USE cells light up for each mode, and which mode has a busy disk with a fast one;</li>
+<li>what share of mode <code>hot</code>'s samples the linear scan takes, and what the hash index does to throughput;</li>
+<li>which function the CPU profile blames in mode <code>lock</code>, and what the off-CPU profile blames;</li>
+<li>how the run-queue latency histogram changes from 4 threads to 32 on 8 CPUs;</li>
+<li>how much slower a million system calls run under <code>bpftrace</code> counting and under <code>strace -c</code>.</li>
+</ul></div><div class="ws"><span class="wsk">2 · Run</span><p>Put the seven files in one folder and run <code>sh l33-lab.sh</code>. It takes about four minutes once the image is built. More than a minute of that is <code>strace</code>.</p></div><div class="ws"><span class="wsk">3 · Read the evidence</span><p>For each mode, say whether its threads were on the CPU, runnable, or asleep, and name the line of output that proves it.</p></div></div>
+<p class="codetag">dockerfile · Dockerfile.l33</p>
+<pre class="code"><code>FROM debian:13
+RUN apt-get update &amp;&amp; DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      gcc libc6-dev libc6-dbg procps sysstat linux-perf bpftrace strace python3 \
+    &amp;&amp; rm -rf /var/lib/apt/lists/*
+WORKDIR /lab</code></pre>
+<p class="codetag">c · svc.c</p>
+<pre class="code"><code>/* svc.c: a toy request-processing service with one switchable performance problem per mode.
+ *   usage: svc MODE THREADS SECONDS
+ *   hot    each request looks up 8 keys by scanning a 20,000-entry table
+ *   fixed  the same lookups through a hash index
+ *   lock   fixed, plus a shared cache updated under one mutex that is held while working
+ *   io     fixed, plus one log line per request, made durable with fdatasync
+ * Workers loop as fast as they can (a closed loop). At the end it prints throughput, latency
+ * percentiles and the CPU time it used. Build: gcc -O2 -g -fno-omit-frame-pointer -pthread */
+#define _GNU_SOURCE
+#include &lt;fcntl.h&gt;
+#include &lt;pthread.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/resource.h&gt;
+#include &lt;time.h&gt;
+#include &lt;unistd.h&gt;
+
+#define NKEYS 20000
+#define HSIZE 65536
+static uint64_t keys[NKEYS];
+static int vals[NKEYS], hidx[HSIZE];
+static pthread_mutex_t cache_mu = PTHREAD_MUTEX_INITIALIZER;
+static uint64_t cache_sum;
+static int logfd = -1, mode;            /* 0 hot, 1 fixed, 2 lock, 3 io */
+static volatile int stop;
+
+typedef struct { double *lat; long n, cap; } worker_t;
+
+static uint64_t mix(uint64_t x) {
+  x ^= x &gt;&gt; 33; x *= 0xff51afd7ed558ccdULL; x ^= x &gt;&gt; 33; x *= 0xc4ceb9fe1a85ec53ULL; x ^= x &gt;&gt; 33;
+  return x;
+}
+static double now_ms(void) {
+  struct timespec t; clock_gettime(CLOCK_MONOTONIC, &amp;t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
+}
+
+__attribute__((noinline)) static uint64_t parse_request(uint64_t seed, uint64_t *want) {
+  uint64_t h = seed;
+  for (int i = 0; i &lt; 2000; i++) h = mix(h + i);            /* stands in for decoding a request */
+  for (int i = 0; i &lt; 8; i++) want[i] = keys[mix(h + i) % NKEYS];
+  return h;
+}
+__attribute__((noinline)) static int lookup_linear(uint64_t k) {
+  for (int i = 0; i &lt; NKEYS; i++) if (keys[i] == k) return vals[i];
+  return -1;
+}
+__attribute__((noinline)) static int lookup_hash(uint64_t k) {
+  for (uint32_t s = mix(k) &amp; (HSIZE - 1); hidx[s] &gt;= 0; s = (s + 1) &amp; (HSIZE - 1))
+    if (keys[hidx[s]] == k) return vals[hidx[s]];
+  return -1;
+}
+__attribute__((noinline)) static uint64_t render_response(uint64_t h, int sum) {
+  for (int i = 0; i &lt; 1500; i++) h = mix(h ^ (uint64_t)sum ^ (uint64_t)i);
+  return h;
+}
+__attribute__((noinline)) static void update_cache(uint64_t h) {
+  pthread_mutex_lock(&amp;cache_mu);
+  uint64_t x = h;
+  for (int i = 0; i &lt; 3000; i++) x = mix(x + i);              /* work done while holding the lock */
+  cache_sum += x;
+  pthread_mutex_unlock(&amp;cache_mu);
+}
+__attribute__((noinline)) static void append_log(uint64_t h) {
+  char line[32];
+  int n = snprintf(line, sizeof line, "%016llx\n", (unsigned long long)h);
+  if (write(logfd, line, n) != n || fdatasync(logfd) != 0) { perror("log"); exit(1); }
+}
+static void handle(uint64_t seed) {
+  uint64_t want[8]; int sum = 0;
+  uint64_t h = parse_request(seed, want);
+  for (int i = 0; i &lt; 8; i++) sum += mode == 0 ? lookup_linear(want[i]) : lookup_hash(want[i]);
+  h = render_response(h, sum);
+  if (mode == 2) update_cache(h);
+  if (mode == 3) append_log(h);
+}
+static void *worker(void *arg) {
+  worker_t *w = arg; uint64_t seed = (uint64_t)(uintptr_t)arg;
+  while (!stop) {
+    double t0 = now_ms();
+    handle(seed++);
+    if (w-&gt;n == w-&gt;cap) { w-&gt;cap = w-&gt;cap ? w-&gt;cap * 2 : 4096; w-&gt;lat = realloc(w-&gt;lat, w-&gt;cap * sizeof(double)); }
+    w-&gt;lat[w-&gt;n++] = now_ms() - t0;
+  }
+  return NULL;
+}
+static int cmp(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x &gt; y) - (x &lt; y); }
+
+int main(int argc, char **argv) {
+  if (argc != 4) { fprintf(stderr, "usage: svc hot|fixed|lock|io THREADS SECONDS\n"); return 2; }
+  const char *names[] = {"hot", "fixed", "lock", "io"};
+  mode = -1;
+  for (int i = 0; i &lt; 4; i++) if (!strcmp(argv[1], names[i])) mode = i;
+  int nt = atoi(argv[2]), secs = atoi(argv[3]);
+  if (mode &lt; 0 || nt &lt; 1 || secs &lt; 1) { fprintf(stderr, "bad arguments\n"); return 2; }
+  memset(hidx, -1, sizeof hidx);
+  for (int i = 0; i &lt; NKEYS; i++) {
+    keys[i] = mix(i + 1); vals[i] = i;
+    uint32_t s = mix(keys[i]) &amp; (HSIZE - 1);
+    while (hidx[s] &gt;= 0) s = (s + 1) &amp; (HSIZE - 1);
+    hidx[s] = i;
+  }
+  if (mode == 3 &amp;&amp; (logfd = open("/tmp/svc.log", O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0644)) &lt; 0) { perror("open"); return 1; }
+  pthread_t th[nt]; worker_t ws[nt];
+  memset(ws, 0, sizeof ws);
+  double t0 = now_ms();
+  for (int i = 0; i &lt; nt; i++) pthread_create(&amp;th[i], NULL, worker, &amp;ws[i]);
+  sleep(secs); stop = 1;
+  long n = 0;
+  for (int i = 0; i &lt; nt; i++) { pthread_join(th[i], NULL); n += ws[i].n; }
+  double el = now_ms() - t0;
+  double *all = malloc(n * sizeof(double)); long k = 0;
+  for (int i = 0; i &lt; nt; i++) { memcpy(all + k, ws[i].lat, ws[i].n * sizeof(double)); k += ws[i].n; }
+  qsort(all, n, sizeof(double), cmp);
+  struct rusage ru; getrusage(RUSAGE_SELF, &amp;ru);
+  double cpu = ru.ru_utime.tv_sec * 1e3 + ru.ru_utime.tv_usec / 1e3 + ru.ru_stime.tv_sec * 1e3 + ru.ru_stime.tv_usec / 1e3;
+  printf("%.0f req/s, latency ms p50 %.3f p99 %.3f max %.1f, %.2f CPUs used\n",
+         n / (el / 1e3), all[n / 2], all[(long)(n * 0.99)], all[n - 1], cpu / el);
+  return 0;
+}</code></pre>
+<p class="codetag">python · fold.py</p>
+<pre class="code"><code>"""fold.py: perf script output on stdin, folded stacks on stdout.
+Each output line is one distinct stack, root first, frames joined by ';', then its sample count.
+That is the input format flame graph tools take."""
+import collections
+import re
+import sys
+
+counts = collections.Counter()
+comm, frames = None, []
+
+
+def flush():
+    if comm is not None and frames:
+        counts[';'.join([comm] + frames[::-1])] += 1   # perf lists the leaf first
+
+
+for line in sys.stdin:
+    line = line.rstrip('\n')
+    if not line.strip():                    # a blank line ends one sample
+        flush()
+        comm, frames = None, []
+    elif not line[0].isspace():             # header: "svc  4242/4250  1234.567890:  1001001 cpu-clock:"
+        comm, frames = line.split()[0], []
+    else:                                   # frame: "    ffff8000800a1b2c lookup_linear+0x1c (/tmp/svc)"
+        parts = line.split(None, 1)
+        if len(parts) == 2:
+            sym = parts[1].rsplit(' (', 1)[0]
+            frames.append(re.sub(r'\+0x[0-9a-f]+$', '', sym))
+flush()
+for stack, n in sorted(counts.items()):
+    print(stack, n)</code></pre>
+<p class="codetag">python · flame.py</p>
+<pre class="code"><code>"""flame.py FOLDED &gt; out.svg: a minimal flame graph from folded stacks.
+x is the share of samples (sorted by name, not by time), y is stack depth with the root at the
+bottom, and colour means nothing. Hover a box for its name and count."""
+import hashlib
+import html
+import sys
+
+root = {'n': 0, 'kids': {}}
+for line in open(sys.argv[1], encoding='utf-8'):
+    stack, n = line.rsplit(' ', 1)
+    node = root
+    node['n'] += int(n)
+    for frame in stack.split(';'):
+        node = node['kids'].setdefault(frame, {'n': 0, 'kids': {}})
+        node['n'] += int(n)
+
+W, H, total, boxes = 1200, 17, root['n'], []
+
+
+def walk(node, name, x, depth):
+    if node['n'] / total * W &lt; 0.3:          # too narrow to see
+        return
+    boxes.append((x, depth, node['n'] / total * W, name, node['n']))
+    for k in sorted(node['kids']):
+        walk(node['kids'][k], k, x, depth + 1)
+        x += node['kids'][k]['n'] / total * W
+
+
+walk(root, 'all', 0.0, 0)
+top = max(d for _, d, _, _, _ in boxes)
+out = ['&lt;svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" font-family="monospace" font-size="11"&gt;'
+       % (W, (top + 1) * H + 4)]
+for x, d, w, name, n in boxes:
+    hue = int(hashlib.md5(name.encode()).hexdigest()[:2], 16) % 50
+    y = (top - d) * H + 2
+    label = html.escape(name)
+    out.append('&lt;g&gt;&lt;title&gt;%s: %d samples, %.1f%%&lt;/title&gt;&lt;rect x="%.1f" y="%d" width="%.1f" height="%d" '
+               'fill="hsl(%d,80%%,60%%)" stroke="white"/&gt;' % (label, n, 100 * n / total, x, y, w, H - 1, hue))
+    if w &gt; 7 * len(name) + 6:
+        out.append('&lt;text x="%.1f" y="%d"&gt;%s&lt;/text&gt;' % (x + 3, y + 12, label))
+    out.append('&lt;/g&gt;')
+out.append('&lt;/svg&gt;')
+print('\n'.join(out))</code></pre>
+<p class="codetag">bpftrace · offcpu.bt</p>
+<pre class="code"><code>/* offcpu.bt PID SECONDS: where the threads of PID wait while they are off the CPU, summed by stack.
+ * sched_switch runs as the outgoing thread: note when it left. finish_task_switch runs as the
+ * incoming thread, still inside the call that put it to sleep: charge the gap to that stack. */
+tracepoint:sched:sched_switch /pid == $1/ { @left[tid] = nsecs; }
+
+kprobe:finish_task_switch* /pid == $1 &amp;&amp; @left[tid]/
+{
+  @us[kstack(7), ustack(3)] = sum((nsecs - @left[tid]) / 1000);
+  delete(@left[tid]);
+}
+
+interval:s:$2 { exit(); }
+END { clear(@left); print(@us, 2); clear(@us); }</code></pre>
+<p class="codetag">sh · inside.sh · runs in the privileged container</p>
+<pre class="code"><code>#!/bin/sh
+# inside.sh: runs in one privileged container (see l33-lab.sh). One toy service, four problems,
+# found in turn with the USE method, perf, a flame graph and bpftrace. Writes out/*.folded and out/*.svg.
+set -eu
+mount -t tracefs nodev /sys/kernel/tracing 2&gt;/dev/null || true      # bpftrace's tracepoints live here
+gcc -O2 -g -fno-omit-frame-pointer -pthread -o /tmp/svc /lab/svc.c
+mkdir -p /lab/out
+CG=/sys/fs/cgroup                                # this container's cgroup: its own pressure files
+psi() { sed -n 's/^some .*total=//p' $CG/$1.pressure; }   # microseconds some task here stalled on cpu, memory or io
+net() { awk '$1 == "eth0:" {print $2, $10, $4+$5+$12+$13}' /proc/net/dev; }   # rx bytes, tx bytes, errs+drops
+csw() { cat /proc/$1/task/*/status 2&gt;/dev/null | awk '/^voluntary_ctxt/ {v+=$2} /^nonvoluntary_ctxt/ {n+=$2} END {print v+0, n+0}'; }
+top3() { awk '{print $NF, $0}' "$1" | sort -nr | head -3 | while read -r n stack; do printf '    %6d  %s\n' "$n" "${stack% *}"; done; }
+
+echo "## 1 · the USE method: one service, four signatures ($(nproc) CPUs, $(awk '/MemTotal/ {printf "%.0f", $2/1024}' /proc/meminfo) MiB)"
+echo "  disk errors in the kernel log since boot: $(dmesg | grep -ci 'i/o error' || true)"
+use() {  # use MODE THREADS LABEL: run the service for 8 s and measure 3 s in the middle
+  /tmp/svc "$1" "$2" 8 &gt; /tmp/svc.out &amp; P=$!
+  sleep 2
+  c0=$(psi cpu); i0=$(psi io); m0=$(psi memory); n0=$(net); s0=$(csw $P); t0=$(date +%s%N)
+  iostat -dxy 3 1 vda &gt; /tmp/io.out &amp; I=$!
+  vmstat 1 4 | tail -3 &gt; /tmp/vm.out
+  wait $I
+  c1=$(psi cpu); i1=$(psi io); m1=$(psi memory); n1=$(net); s1=$(csw $P); t1=$(date +%s%N)
+  wait $P
+  w=$(( (t1 - t0) / 1000 ))
+  echo "  $3: svc $1 $2 threads"
+  echo "    service  $(cat /tmp/svc.out)"
+  awk '{r+=$1; us+=$13; sy+=$14; wa+=$16} END {printf "    CPU      U: us+sy %.0f%%   S: vmstat r %.1f\n", (us+sy)/NR, r/NR}' /tmp/vm.out
+  awk '{f+=$4; si+=$7; so+=$8} END {printf "    memory   U: %.0f MiB free   S: si+so %.0f KiB/s", f/NR/1024, (si+so)/NR}' /tmp/vm.out
+  echo "$m0 $m1 $w" | awk '{printf ", PSI memory some %.1f%%\n", ($2-$1)*100/$3}'
+  echo "$n0 $n1 $w" | awk '{printf "    network  U: eth0 rx %.1f kB/s, tx %.1f kB/s   E: errors+drops %d\n", ($4-$1)/1e3/($7/1e6), ($5-$2)/1e3/($7/1e6), $6-$3}'
+  echo "$c0 $c1 $i0 $i1 $w" | awk '{printf "    PSI      cpu some %.1f%%, io some %.1f%% (this container)\n", ($2-$1)*100/$5, ($4-$3)*100/$5}'
+  awk '/^Device/ {for (i = 1; i &lt;= NF; i++) h[$i] = i; next}
+       $1 == "vda" {printf "    disk     U: %%util %s   S: aqu-sz %s   w/s %s, w_await %s ms, f/s %s, f_await %s ms\n",
+                    $h["%util"], $h["aqu-sz"], $h["w/s"], $h["w_await"], $h["f/s"], $h["f_await"]}' /tmp/io.out
+  echo "$s0 $s1 $w" | awk '{printf "    switches per second: voluntary %.0f, involuntary %.0f\n", ($3-$1)*1e6/$5, ($4-$2)*1e6/$5}'
+  echo "    errors   $(grep oom_kill $CG/memory.events | head -1)"
+}
+use hot 4 "A, CPU-bound"
+use hot 32 "B, the same with 32 threads"
+use lock 8 "C, one shared lock"
+use io 4 "D, a durable log"
+
+echo "## 2 · on-CPU: perf stat, perf record, folded stacks and a flame graph (svc hot 4)"
+/tmp/svc hot 4 13 &gt; /tmp/svc.out &amp; P=$!
+sleep 2
+perf stat -e task-clock,context-switches,cpu-migrations,page-faults,cycles,instructions -p $P -- sleep 2 2&gt;&amp;1 |
+  grep -E 'task-clock|switches|migrations|faults|cycles|instructions|elapsed' | sed 's/^ */    /; s/  */ /g'
+perf record -F 999 -g -p $P -o /tmp/hot.data -- sleep 5 2&gt;&amp;1 | grep -o 'Captured.*' | sed 's/^/    perf record: /'
+echo "  perf report --no-children, by function:"
+perf report -i /tmp/hot.data --stdio --no-children -g none --sort sym --percent-limit 1 2&gt;/dev/null |
+  grep -E '^ +[0-9.]+%' | sed 's/^ */    /; s/  */ /g'
+perf script -i /tmp/hot.data 2&gt;/dev/null | python3 /lab/fold.py &gt; /lab/out/hot.folded
+python3 /lab/flame.py /lab/out/hot.folded &gt; /lab/out/hot.svg
+echo "  folded: $(wc -l &lt; /lab/out/hot.folded) distinct stacks, $(awk '{s+=$NF} END {print s}' /lab/out/hot.folded) samples; the three widest:"
+top3 /lab/out/hot.folded
+wait $P; echo "  service: $(cat /tmp/svc.out)"
+echo "  after the fix (svc fixed 4):"
+/tmp/svc fixed 4 9 &gt; /tmp/svc.out &amp; P=$!
+sleep 2
+perf record -F 999 -g -p $P -o /tmp/fixed.data -- sleep 5 2&gt;&amp;1 | grep -o 'Captured.*' | sed 's/^/    perf record: /'
+perf report -i /tmp/fixed.data --stdio --no-children -g none --sort sym --percent-limit 4 2&gt;/dev/null |
+  grep -E '^ +[0-9.]+%' | sed 's/^ */    /; s/  */ /g'
+perf script -i /tmp/fixed.data 2&gt;/dev/null | python3 /lab/fold.py &gt; /lab/out/fixed.folded
+python3 /lab/flame.py /lab/out/fixed.folded &gt; /lab/out/fixed.svg
+wait $P; echo "  service: $(cat /tmp/svc.out)"
+
+echo "## 3 · off-CPU: the lock (svc lock 8)"
+/tmp/svc lock 8 11 &gt; /tmp/svc.out &amp; P=$!
+sleep 2
+perf record -F 999 -g -p $P -o /tmp/lock.data -- sleep 3 2&gt;&amp;1 | grep -o 'Captured.*' | sed 's/^/    on-CPU, perf record: /'
+perf report -i /tmp/lock.data --stdio --no-children -g none --sort sym --percent-limit 5 2&gt;/dev/null |
+  grep -E '^ +[0-9.]+%' | sed 's/^ */    /; s/  */ /g'
+echo "  off-CPU, bpftrace offcpu.bt for 3 s, the two stacks with the most waiting (microseconds, all threads):"
+bpftrace /lab/offcpu.bt $P 3 2&gt;/dev/null | grep -v '^Attaching' | grep -v '^$' | sed 's/^/    /'
+wait $P; echo "  service: $(cat /tmp/svc.out)"
+
+echo "## 4 · run-queue latency: runqlat.bt, 3 s each"
+for t in 4 32; do
+  /tmp/svc hot $t 7 &gt; /tmp/svc.out &amp; P=$!
+  sleep 2
+  echo "  svc hot $t (microseconds from runnable to running, every task on the machine):"
+  timeout -s INT 3 bpftrace /usr/sbin/runqlat.bt 2&gt;/dev/null | grep -E '^\[' | sed 's/^/    /'
+  wait $P; echo "    service: $(cat /tmp/svc.out)"
+done
+
+echo "## 5 · the disk: biolatency.bt and offcpu.bt (svc io 4)"
+/tmp/svc io 4 11 &gt; /tmp/svc.out &amp; P=$!
+sleep 2
+echo "  block I/O latency, microseconds, 3 s:"
+timeout -s INT 3 bpftrace /usr/sbin/biolatency.bt 2&gt;/dev/null | grep -E '^\[' | sed 's/^/    /'
+echo "  off-CPU, 3 s, the two stacks with the most waiting:"
+bpftrace /lab/offcpu.bt $P 3 2&gt;/dev/null | grep -v '^Attaching' | grep -v '^$' | sed 's/^/    /'
+wait $P; echo "  service: $(cat /tmp/svc.out)"
+
+echo "## 6 · what tracing costs: dd bs=1 count=500000 makes about 1,000,000 system calls"
+ms() { s=$(date +%s%N); "$@" &gt; /dev/null 2&gt;&amp;1; e=$(date +%s%N); echo $(( (e - s) / 1000000 )); }
+three() { echo "$(ms "$@") ms, $(ms "$@") ms, $(ms "$@") ms"; }
+DD="dd if=/dev/zero of=/dev/null bs=1 count=500000"
+$DD 2&gt;/dev/null                                                  # warm up once, untimed
+echo "  untraced, three runs:                 $(three $DD)"
+bpftrace -e 'tracepoint:raw_syscalls:sys_enter /comm == "dd"/ { @calls = count(); }' &gt; /tmp/bt.out 2&gt;&amp;1 &amp; B=$!
+until grep -q Attaching /tmp/bt.out; do sleep 0.2; done; sleep 0.5
+echo "  bpftrace counting each call, three:   $(three $DD)"
+kill -INT $B; wait $B || true
+echo "    bpftrace counted, all three runs: $(grep -o '@calls: [0-9]*' /tmp/bt.out)"
+echo "  strace -c, only a summary, one run:   $(ms strace -c -o /tmp/strace.out $DD) ms"
+echo "    strace counted: $(awk '$NF == "total" {print $(NF-2), "calls"}' /tmp/strace.out)"</code></pre>
+<p class="codetag">sh · l33-lab.sh · needs Docker</p>
+<pre class="code"><code>#!/bin/sh
+# l33-lab.sh: build the image, then run inside.sh in a privileged container: perf needs kernel stacks
+# and bpftrace loads BPF programs, both of which a default container's capabilities and seccomp refuse.
+# --pid=host puts the shell and bpftrace in the VM's PID namespace, so $! and bpftrace's pid agree.
+set -u
+docker build -q -t osn-l33 -f Dockerfile.l33 . &gt;/dev/null
+docker run --rm --privileged --pid=host -v "$PWD":/lab osn-l33 sh /lab/inside.sh</code></pre>
+<p class="codetag">output from the verification run</p>
+<pre class="code"><code>## 1 · the USE method: one service, four signatures (8 CPUs, 7838 MiB)
+  disk errors in the kernel log since boot: 0
+  A, CPU-bound: svc hot 4 threads
+    service  84992 req/s, latency ms p50 0.042 p99 0.108 max 47.2, 3.99 CPUs used
+    CPU      U: us+sy 50%   S: vmstat r 4.0
+    memory   U: 526 MiB free   S: si+so 0 KiB/s, PSI memory some 0.0%
+    network  U: eth0 rx 0.0 kB/s, tx 0.0 kB/s   E: errors+drops 0
+    PSI      cpu some 0.0%, io some 0.0% (this container)
+    disk     U: %util 0.20   S: aqu-sz 0.01   w/s 33.33, w_await 0.19 ms, f/s 9.33, f_await 0.18 ms
+    switches per second: voluntary 0, involuntary 14
+    errors   oom_kill 0
+  B, the same with 32 threads: svc hot 32 threads
+    service  119640 req/s, latency ms p50 0.043 p99 10.059 max 621.1, 7.87 CPUs used
+    CPU      U: us+sy 100%   S: vmstat r 32.0
+    memory   U: 529 MiB free   S: si+so 0 KiB/s, PSI memory some 0.0%
+    network  U: eth0 rx 0.0 kB/s, tx 0.0 kB/s   E: errors+drops 0
+    PSI      cpu some 96.2%, io some 0.0% (this container)
+    disk     U: %util 0.03   S: aqu-sz 0.00   w/s 0.33, w_await 1.00 ms, f/s 0.00, f_await 0.00 ms
+    switches per second: voluntary 0, involuntary 2118
+    errors   oom_kill 0
+  C, one shared lock: svc lock 8 threads
+    service  34554 req/s, latency ms p50 0.036 p99 1.594 max 78.2, 1.45 CPUs used
+    CPU      U: us+sy 18%   S: vmstat r 1.3
+    memory   U: 531 MiB free   S: si+so 0 KiB/s, PSI memory some 0.0%
+    network  U: eth0 rx 0.0 kB/s, tx 0.0 kB/s   E: errors+drops 0
+    PSI      cpu some 1.5%, io some 0.0% (this container)
+    disk     U: %util 0.00   S: aqu-sz 0.00   w/s 0.00, w_await 0.00 ms, f/s 0.00, f_await 0.00 ms
+    switches per second: voluntary 27756, involuntary 1
+    errors   oom_kill 0
+  D, a durable log: svc io 4 threads
+    service  3140 req/s, latency ms p50 0.874 p99 7.871 max 184.5, 0.27 CPUs used
+    CPU      U: us+sy 9%   S: vmstat r 5.3
+    memory   U: 526 MiB free   S: si+so 0 KiB/s, PSI memory some 0.0%
+    network  U: eth0 rx 0.0 kB/s, tx 0.0 kB/s   E: errors+drops 0
+    PSI      cpu some 1.2%, io some 11.8% (this container)
+    disk     U: %util 73.90   S: aqu-sz 1.56   w/s 6243.67, w_await 0.19 ms, f/s 3142.33, f_await 0.12 ms
+    switches per second: voluntary 13062, involuntary 1
+    errors   oom_kill 0
+## 2 · on-CPU: perf stat, perf record, folded stacks and a flame graph (svc hot 4)
+ 8039.50 msec task-clock # 4.003 CPUs utilized 
+ 14 context-switches # 1.741 /sec 
+ 0 cpu-migrations # 0.000 /sec 
+ 309 page-faults # 38.435 /sec 
+ &lt;not supported&gt; cycles 
+ &lt;not supported&gt; instructions 
+ 2.008529834 seconds time elapsed
+    perf record: Captured and wrote 1.618 MB /tmp/hot.data (17597 samples) ]
+  perf report --no-children, by function:
+ 64.44% [.] lookup_linear
+ 19.75% [.] parse_request
+ 15.00% [.] render_response
+  folded: 25 distinct stacks, 17597 samples; the three widest:
+     11339  svc;thread_start;start_thread;worker;lookup_linear
+      3475  svc;thread_start;start_thread;worker;parse_request
+      2639  svc;thread_start;start_thread;worker;render_response
+  service: 71706 req/s, latency ms p50 0.043 p99 0.247 max 58.8, 4.01 CPUs used
+  after the fix (svc fixed 4):
+    perf record: Captured and wrote 1.743 MB /tmp/fixed.data (18931 samples) ]
+ 55.96% [.] parse_request
+ 41.51% [.] render_response
+  service: 221548 req/s, latency ms p50 0.015 p99 0.040 max 63.2, 4.01 CPUs used
+## 3 · off-CPU: the lock (svc lock 8)
+    on-CPU, perf record: Captured and wrote 0.245 MB /tmp/lock.data (2276 samples) ]
+ 37.13% [.] update_cache
+ 26.67% [.] parse_request
+ 21.35% [.] render_response
+ 9.14% [k] wake_up_q
+  off-CPU, bpftrace offcpu.bt for 3 s, the two stacks with the most waiting (microseconds, all threads):
+    @us[
+            finish_task_switch.isra.0+0
+            schedule+48
+            do_notify_resume+272
+            el0_interrupt+168
+            __el0_irq_handler_common+24
+            el0t_64_irq_handler+16
+            el0t_64_irq+400
+    , 
+            update_cache+76
+            worker+416
+            start_thread+920
+    ]: 15
+    @us[
+            finish_task_switch.isra.0+0
+            schedule+48
+            futex_wait_queue+116
+            __futex_wait+212
+            futex_wait+144
+            do_futex+256
+            __arm64_sys_futex+244
+    , 
+            __GI___lll_lock_wait+80
+            ___pthread_mutex_lock+264
+            update_cache+28
+    ]: 19730275
+  service: 37738 req/s, latency ms p50 0.034 p99 1.574 max 77.4, 1.53 CPUs used
+## 4 · run-queue latency: runqlat.bt, 3 s each
+  svc hot 4 (microseconds from runnable to running, every task on the machine):
+    [0]                  439 |@@@@@@@@@@@@@@@@@@                                  |
+    [1]                  276 |@@@@@@@@@@@                                         |
+    [2, 4)              1087 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@       |
+    [4, 8)              1242 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+    [8, 16)             1103 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@      |
+    [16, 32)             790 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                   |
+    [32, 64)             422 |@@@@@@@@@@@@@@@@@                                   |
+    [64, 128)            290 |@@@@@@@@@@@@                                        |
+    [128, 256)           253 |@@@@@@@@@@                                          |
+    [256, 512)           284 |@@@@@@@@@@@                                         |
+    [512, 1K)            243 |@@@@@@@@@@                                          |
+    [1K, 2K)             130 |@@@@@                                               |
+    [2K, 4K)             150 |@@@@@@                                              |
+    [4K, 8K)              40 |@                                                   |
+    [8K, 16K)             15 |                                                    |
+    [16K, 32K)             4 |                                                    |
+    service: 79694 req/s, latency ms p50 0.042 p99 0.170 max 56.6, 4.00 CPUs used
+  svc hot 32 (microseconds from runnable to running, every task on the machine):
+    [0]                   31 |                                                    |
+    [1]                   31 |                                                    |
+    [2, 4)                60 |@                                                   |
+    [4, 8)                93 |@@                                                  |
+    [8, 16)               69 |@                                                   |
+    [16, 32)              31 |                                                    |
+    [32, 64)              20 |                                                    |
+    [64, 128)             16 |                                                    |
+    [128, 256)             6 |                                                    |
+    [256, 512)             4 |                                                    |
+    [512, 1K)              5 |                                                    |
+    [1K, 2K)              12 |                                                    |
+    [2K, 4K)             271 |@@@@@                                               |
+    [4K, 8K)             757 |@@@@@@@@@@@@@@@@                                    |
+    [8K, 16K)           2369 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+    [16K, 32K)           560 |@@@@@@@@@@@@                                        |
+    [32K, 64K)            70 |@                                                   |
+    [64K, 128K)           36 |                                                    |
+    [128K, 256K)           9 |                                                    |
+    [256K, 512K)           0 |                                                    |
+    [512K, 1M)             0 |                                                    |
+    [1M, 2M)               1 |                                                    |
+    service: 112057 req/s, latency ms p50 0.043 p99 11.054 max 631.1, 7.76 CPUs used
+## 5 · the disk: biolatency.bt and offcpu.bt (svc io 4)
+  block I/O latency, microseconds, 3 s:
+    [8, 16)               14 |                                                    |
+    [16, 32)            2135 |@@@@@@@@@@@@@@@@@@@@                                |
+    [32, 64)            5358 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+    [64, 128)           4513 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@         |
+    [128, 256)          3668 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                 |
+    [256, 512)           475 |@@@@                                                |
+    [512, 1K)             23 |                                                    |
+    [1K, 2K)               2 |                                                    |
+    [2K, 4K)               1 |                                                    |
+  off-CPU, 3 s, the two stacks with the most waiting:
+    @us[
+            finish_task_switch.isra.0+0
+            schedule+48
+            io_schedule+68
+            folio_wait_bit_common+388
+            folio_wait_bit+32
+            folio_wait_writeback+84
+            __filemap_fdatawait_range+148
+    , 
+            0xffff837df1ec
+            __syscall_cancel+16
+            fdatasync+44
+    ]: 1208382
+    @us[
+            finish_task_switch.isra.0+0
+            schedule+48
+            jbd2_log_wait_commit+332
+            jbd2_complete_transaction+128
+            ext4_fc_commit+1196
+            ext4_sync_file+428
+            vfs_fsync_range+60
+    , 
+            0xffff837df1ec
+            __syscall_cancel+16
+            fdatasync+44
+    ]: 8315098
+  service: 4225 req/s, latency ms p50 0.831 p99 2.499 max 53.2, 0.28 CPUs used
+## 6 · what tracing costs: dd bs=1 count=500000 makes about 1,000,000 system calls
+  untraced, three runs:                 183 ms, 182 ms, 181 ms
+  bpftrace counting each call, three:   211 ms, 238 ms, 209 ms
+    bpftrace counted, all three runs: @calls: 3000141
+  strace -c, only a summary, one run:   68409 ms
+    strace counted: 1000047 calls</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li>Mode A uses about 4 CPUs with <code>r</code> near 4 and no pressure. Mode B uses about 8 with <code>r</code> near 32, CPU pressure near 100%, and a p99 roughly a hundred times A's.</li>
+<li>Mode C uses well under 2 CPUs with tens of thousands of voluntary switches a second. Mode D shows the disk busy, with flushes per second close to requests per second.</li>
+<li><code>lookup_linear</code> holds about two-thirds of mode <code>hot</code>'s samples, and the fixed build runs about three times faster.</li>
+<li>The off-CPU profile for mode <code>lock</code> is dominated by <code>futex_wait</code> under <code>update_cache</code>, and for mode <code>io</code> by journal waits under <code>fdatasync</code>.</li>
+<li>Run-queue waits move from microseconds to milliseconds between 4 and 32 threads.</li>
+<li><code>bpftrace</code> adds tens of nanoseconds per call, and <code>strace -c</code> makes the same run hundreds of times slower. Both count the same number of calls.</li>
+</ul>
+<p>Six details need the lab's context:</p>
+<ul>
+<li><strong>Software events only.</strong> The VM has no performance counters, so <code>cycles</code> and <code>instructions</code> are <code>&lt;not supported&gt;</code> and <code>perf record</code> samples the <code>cpu-clock</code> software event. On bare metal or a cloud instance with a virtual PMU, use <code>cycles</code> and read instructions per cycle as well.</li>
+<li><strong>PSI over 100%.</strong> An earlier run read CPU pressure of 102.2% for mode B. The kernel combines per-CPU stall times, weighted by each CPU's non-idle time, so a 3-second sample can land a few percent either side of 100: three runs read 99.3%, 94.9% and 102.2%, and this one 96.2%.</li>
+<li><strong>Run-to-run variation.</strong> In experiment 1, mode A's throughput ranged from 65,608 to 87,366 requests a second across four lab runs, and mode D's p99 from 3.2 to 7.9&nbsp;ms. The patterns repeated every time, and each function's share of the profile moved by less than a percentage point.</li>
+<li><strong>runqlat sees everything.</strong> Its histogram includes every task on the VM. At 4 threads most entries are other tasks waking briefly. At 32 threads most are <code>svc</code> threads preempted at the end of their slice.</li>
+<li><strong>Off-CPU totals include the run queue.</strong> A thread woken from <code>futex_wait</code> may still wait for a CPU before it runs, and <code>offcpu.bt</code> charges that time to the futex stack too. A <code>sum()</code> map can also log a warning, &ldquo;File exists&rdquo;, when two CPUs insert the same new stack at once; that event's time is dropped.</li>
+<li><strong>The strace number is this VM's.</strong> <code>ptrace</code> stops cost more inside a VM than on bare metal, so the ratio there will be smaller. It will still be large: each call still stops the process twice.</li>
+</ul>
+<p><strong>Local verification:</strong> the seven files above were run unchanged on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64, 8 CPUs) on 7 December 2026, and the listing is that run's output. Only that kernel was measured.</p></div></div>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;I start with the symptom and the USE method: for each resource, utilization, saturation and errors. That takes a few minutes with <code>vmstat</code>, <code>mpstat</code>, <code>iostat</code>, <code>free</code>, the PSI files and the kernel log. In my lab one service gave four different answers. With 4 threads, 4 CPUs were busy and nothing queued, so the time was in its own code. With 32 threads, all 8 CPUs were busy, <code>r</code> was 32 and CPU pressure was about 96%, so threads were queuing: the p99 went from 0.1 to 10&nbsp;ms. With a shared lock, nothing was busy but threads slept 27,000 times a second. With a durable log, the disk was 74% busy doing one flush per request.</p>
+<p>Then I decide whether the time is on-CPU or off-CPU. For on-CPU I sample with <code>perf record -F 999 -g</code> and read a flame graph: widest top edges first. A linear scan took 64% of samples, and an index made the service 3.09&times; faster. For off-CPU I trace context switches with eBPF and sum the sleep time by stack: 82% of the lock mode's thread time was in <code>futex_wait</code> under <code>update_cache</code>, and 69% of the I/O mode's was waiting for journal commits inside <code>fdatasync</code>. Run-queue latency with <code>runqlat</code> showed the 32-thread case waiting milliseconds for a CPU.</p>
+<p>I prefer eBPF to <code>strace</code> in production because it aggregates in the kernel without stopping the process. Counting a million system calls cost 37&nbsp;ns each with <code>bpftrace</code>. <code>strace</code> made the same program 376 times slower.&rdquo;</p>
+<p class="plain">Follow-ups: utilization against saturation, PSI some and full, <code>vmstat</code> <code>r</code>, MemAvailable against free, <code>%util</code> on SSDs, <code>aqu-sz</code> and <code>await</code>, flushes in <code>iostat</code>, voluntary against involuntary switches, <code>perf stat</code> and instructions per cycle, sampling frequency and bias, frame pointers, DWARF and LBR unwinding, missing symbols and JITs, <code>perf report --children</code> against <code>--no-children</code>, folded stacks, flame graphs, flame charts, differential and off-CPU flame graphs, <code>sched_switch</code> and <code>finish_task_switch</code>, futex contention, journal commits and group commit, <code>runqlat</code> and run-queue length, the verifier, tracepoints against kprobes and uprobes, BPF maps, <code>CAP_BPF</code> and <code>CAP_PERFMON</code>, eBPF in containers and PID namespaces, <code>ptrace</code> overhead.</p></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b><p>Run <code>l33-lab.sh</code> and open <code>out/hot.svg</code> and <code>out/fixed.svg</code> in a browser. Then, on a Linux machine you may profile:</p>
+<ul>
+<li>Run the USE pass for one minute: <code>cat /proc/pressure/*</code>, <code>vmstat 1 5</code>, <code>mpstat -P ALL 1 3</code>, <code>iostat -dxz 1 3</code>, <code>free -m</code>, <code>sar -n DEV 1 3</code>, <code>dmesg -T | tail</code>. Write one line per resource.</li>
+<li>Run <code>perf top</code> for 30 seconds, then <code>perf record -F 99 -a -g -- sleep 10</code> and <code>perf report --no-children</code>. Which processes own the widest stacks?</li>
+<li>Run <code>execsnoop.bt</code> and <code>opensnoop.bt</code> while you run a build or a test suite, and count the processes and failed opens you did not expect.</li>
+</ul></div>
+<div class="rung"><b>Diagnose · 15 minutes</b><p>Three reports. For each, name the USE signal, the next tool, and the evidence you expect it to show.</p>
+<ol type="a">
+<li>A Java service's p99 doubled after a deploy. CPU is 35% on 16 cores, <code>r</code> is 6, and voluntary context switches per thread rose tenfold.</li>
+<li>A batch job on a 4-CPU VM shows CPU 100%, <code>r</code> 4, and CPU pressure &ldquo;some&rdquo; at 2%. It is slower than last week.</li>
+<li>A database host shows <code>%util</code> 100%, <code>aqu-sz</code> 0.9, <code>w_await</code> 0.3&nbsp;ms and I/O pressure &ldquo;some&rdquo; at 1%. The team wants a faster disk.</li>
+</ol></div>
+<div class="rung"><b>Design · 25 minutes</b><p>Design always-on performance observability for a fleet of 500 Linux hosts running containerised services. Decide:</p>
+<ul>
+<li>which USE metrics to collect per host and per cgroup, at what interval, and which saturation signals to alert on;</li>
+<li>whether to run continuous profiling, at what sample rate, how to get usable stacks (frame pointers, symbols, JITs), and what the agent may cost;</li>
+<li>which eBPF tools may run on demand in production, who may run them, and how they get the capabilities they need in containers;</li>
+<li>how an engineer goes from an alert to a flame graph or an off-CPU profile of the right process within minutes.</li>
+</ul></div>
+</div><div class="callout tip"><span class="k">Practise the arithmetic</span>
+<ul>
+<li><strong>Expected samples.</strong> At <code>-F 999</code> with 4 threads busy for 5&nbsp;s, at most 4 &times; 5 &times; 999 = 19,980. The lab got 17,597, 88%. A share of 64.44% of 17,597 is 11,340 samples, and its sampling error is a fraction of a percent.</li>
+<li><strong>On-CPU share.</strong> CPUs used &divide; threads: 3.99/4 &asymp; 100%, 7.87/32 &asymp; 25%, 1.45/8 &asymp; 18%, 0.27/4 &asymp; 7%. Everything else is waiting.</li>
+<li><strong>Off-CPU share.</strong> 19,730,275&nbsp;&micro;s over 8 threads &times; 3&nbsp;s = 24,000,000&nbsp;&micro;s: 82% of the lock mode's thread time asleep on the mutex.</li>
+<li><strong>Little's law on the disk.</strong> <code>aqu-sz</code> &asymp; arrival rate &times; time in the device. 6,244 writes/s &times; 0.19&nbsp;ms &asymp; 1.2, plus 3,142 flushes/s &times; 0.12&nbsp;ms &asymp; 0.4: about 1.6, against the 1.56 measured.</li>
+<li><strong>Tracing cost.</strong> (219 &minus; 182)&nbsp;ms over 1,000,047 calls &asymp; 37&nbsp;ns per call, using the averages of three runs. <code>strace</code>: (68,409 &minus; 182)&nbsp;ms over the same calls &asymp; 68&nbsp;&micro;s per call. At 50,000 system calls a second, that is 0.2% of one CPU against 3.4 CPU-seconds every second.</li>
+<li><strong>The speed-up.</strong> 221,548 &divide; 71,706 = 3.09&times;. The scan was 64% of the time, so removing it entirely would give at most 1/(1 &minus; 0.64) &asymp; 2.8&times;. The measured 3.09&times; is a little above that: the rest of each request took about 18&nbsp;&micro;s instead of 20. Run-to-run variation, or the scan pushing other data out of the caches, could explain the difference; the lab cannot tell which.</li>
+</ul></div></section>
+
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>Method first</b><span>For every resource: utilization, saturation, errors. Four modes, four verdicts from fifteen cheap readings each.</span></div>
+<div class="tk"><span class="num">02</span><b>Saturation tells most</b><span>32 threads on 8 CPUs: r 32.0, CPU pressure 96.2%, p99 0.108 → 10.059 ms for 1.41× the throughput.</span></div>
+<div class="tk"><span class="num">03</span><b>On-CPU or off</b><span>CPUs used ÷ threads: ≈100%, 25%, 18%, 7%. A CPU profile sees only the first part.</span></div>
+<div class="tk"><span class="num">04</span><b>Wide top edges</b><span>lookup_linear held 64.44% of 17,597 samples; an index made the service 3.09× faster.</span></div>
+<div class="tk"><span class="num">05</span><b>Charge sleep to stacks</b><span>82% of the lock mode's thread time in futex_wait under update_cache; 69% of the io mode's waiting on journal commits.</span></div>
+<div class="tk"><span class="num">06</span><b>Looking costs</b><span>A million system calls: +37 ns each under bpftrace, 376× slower under strace -c.</span></div>
+</div></section>
+
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. State the USE method and define its three terms. What did the checklist show for each of the lab's four modes?</summary><p>For every resource, check utilization, saturation and errors. Utilization is the average time the resource was busy, and saturation is the extra work it could not service, usually queued. Errors are failed operations. Resources include CPUs, memory, disks, network interfaces, and software resources such as locks and pools.</p><p>Mode A, 4 threads: CPU 50% busy with <code>r</code> 4.0 and no pressure, so CPU-bound but not saturated. Mode B, 32 threads: CPU 100%, <code>r</code> 32.0, CPU pressure 96.2%, so saturated, and the p99 rose from 0.108 to 10.059&nbsp;ms. Mode C, a lock: nothing busy, 18% CPU, 27,756 voluntary switches a second, so a saturated software resource. Mode D, a durable log: disk <code>%util</code> 73.90, <code>aqu-sz</code> 1.56, I/O pressure 11.8%, and 3,142 flushes a second. Errors were zero throughout.</p></details>
+<details class="self-test-question"><summary>2. Which readings in a USE pass mislead, and why?</summary><p><code>vmstat</code>'s <code>r</code> counts running as well as waiting tasks, so compare it with the CPU count: 4.0 on 8 CPUs is no queue, 32.0 is 24 waiting. Free memory excludes the page cache, which is reclaimable. The lab showed 526&nbsp;MiB free of 7,838 with no swapping and 0.0% memory pressure, so use MemAvailable and the saturation signals. <code>%util</code> is time with any request outstanding, which understates devices that serve requests in parallel; read <code>aqu-sz</code> and <code>await</code> beside it. Averages over seconds or minutes hide bursts that saturate for less, such as a cgroup quota's 100&nbsp;ms windows (L31).</p></details>
+<details class="self-test-question"><summary>3. How does <code>perf record -F 999 -g</code> work, and what did it find in mode <code>hot</code>? What decides whether the stacks are usable?</summary><p>For each thread of the target, the kernel takes a sample 999 times per second of CPU time. It records the instruction pointer and walks the call chain, kernel and user, into a ring buffer that perf copies into <code>perf.data</code>. Counts are proportional to CPU time, and nothing is recorded while a thread is off the CPU. Mode <code>hot</code> gave 17,597 samples: <code>lookup_linear</code> 64.44%, <code>parse_request</code> 19.75%, <code>render_response</code> 15.00%.</p><p>Usable stacks need a working unwinder and symbols. The default <code>fp</code> method needs frame pointers (<code>-fno-omit-frame-pointer</code>), or the call graphs are bogus, and <code>dwarf</code> and <code>lbr</code> are the alternatives. Missing symbols show as <code>[unknown]</code>: the lab's glibc frames were named only after installing <code>libc6-dbg</code>. In this VM, <code>perf stat</code> also showed <code>cycles</code> and <code>instructions</code> as not supported, because there are no hardware counters.</p></details>
+<details class="self-test-question"><summary>4. How do you read a flame graph, and what did the lab's show before and after the fix?</summary><p>Each box is a function in sampled stacks. Width is the share of samples that passed through it, and height is call depth, with the root at the bottom. The x-axis is sorted alphabetically to merge frames, so it is not time, and colour carries no meaning. Look for wide top edges, which are self time, then walk down to the callers. Wide bottom boxes such as <code>worker</code> are inclusive time and not the cost themselves.</p><p>Before: <code>lookup_linear</code> was a plateau of 11,346 of 17,597 samples, with a thin <code>clock_gettime</code> tower at 0.6% from the service's own timer. After the hash index, <code>lookup_hash</code> was 133 of 18,931 samples, 0.7%. <code>parse_request</code> (56%) and <code>render_response</code> (41.5%) became the next targets, and throughput rose from 71,706 to 221,548 requests a second, 3.09&times;.</p></details>
+<details class="self-test-question"><summary>5. What is off-CPU analysis, how does <code>offcpu.bt</code> do it, and what did it show for the lock and the log?</summary><p>It measures time threads spend not running, charged to the stack they were waiting in. <code>offcpu.bt</code> stores a timestamp at <code>sched:sched_switch</code>, which runs as the outgoing thread. A kprobe on <code>finish_task_switch</code> runs as the incoming thread, still inside the call where it slept. There the script takes the kernel and user stacks and adds the gap to an in-kernel map. bcc's <code>offcputime</code> uses the same design.</p><p>Lock mode: 19.73 of 24 thread-seconds, 82%, in <code>futex_wait</code> under <code>pthread_mutex_lock</code> in <code>update_cache</code>, though the CPU profile had blamed <code>update_cache</code>'s running time (37%). Fix: shorten or shard the critical section. Log mode: 69% in <code>jbd2_log_wait_commit</code> and 10% in <code>folio_wait_writeback</code>, under <code>fdatasync</code>. Meanwhile 97% of block I/Os took under 256&nbsp;&micro;s and there were 3,142 flushes a second. Fix: group commit, not a faster disk.</p></details>
+<details class="self-test-question"><summary>6. Why is eBPF safe and cheap enough for production when <code>strace</code> is not? Give the lab's numbers and the caveats.</summary><p><code>strace</code> uses <code>ptrace</code>: the process stops at every system call's entry and exit while <code>strace</code> runs, which made a million-call <code>dd</code> take 68,409&nbsp;ms against 182, 376&times; slower. A <code>bpftrace</code> program attached to <code>raw_syscalls:sys_enter</code> runs inside the kernel at the event and adds to a per-CPU map, and the process never stops. It cost about 37&nbsp;ns per call, with three runs of 211, 238 and 209&nbsp;ms. The verifier checks every path of a program before it loads, and maps keep the output to summaries.</p><p>Caveats: per-event costs multiply with event rates, so filter in the kernel and keep traces short. Kprobes attach to internal functions that change between kernels; the lab needed a wildcard for <code>finish_task_switch.isra.0</code>. Tracing needs <code>CAP_BPF</code> and <code>CAP_PERFMON</code> (since Linux 5.8), or privilege. Inside a PID namespace, the lab's <code>bpftrace</code> could not translate <code>pid</code> and needed <code>--pid=host</code>.</p></details>
+</section>
+
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li>Method and visualisation:
+<ul>
+<li>Brendan Gregg, <a href="https://www.brendangregg.com/usemethod.html">The USE Method</a>: the one-sentence method, the definitions of utilization, saturation and errors, bursts hidden by averages, software resources.</li>
+<li>Brendan Gregg, <a href="https://www.brendangregg.com/flamegraphs.html">Flame Graphs</a>: what the axes, widths, top edges and colours mean; flame charts; variations.</li>
+<li>Brendan Gregg, <a href="https://www.brendangregg.com/blog/2024-03-17/the-return-of-the-frame-pointers.html">The Return of the Frame Pointers</a>; Fedora's <a href="https://fedoraproject.org/wiki/Changes/fno-omit-frame-pointer">frame-pointer change</a>; Canonical, <a href="https://ubuntu.com/blog/ubuntu-performance-engineering-with-frame-pointers-by-default">Ubuntu performance engineering with frame pointers by default</a>.</li>
+</ul></li>
+<li>perf, in the kernel tree:
+<ul>
+<li><a href="https://github.com/torvalds/linux/blob/master/tools/perf/Documentation/perf-record.txt">perf-record</a>: <code>-F</code>, <code>-g</code>, <code>--call-graph</code> with <code>fp</code>, <code>dwarf</code> and <code>lbr</code>, the warning about binaries built without frame pointers, <code>-p</code>.</li>
+<li><a href="https://github.com/torvalds/linux/blob/master/tools/perf/Documentation/perf-report.txt">perf-report</a>, <a href="https://github.com/torvalds/linux/blob/master/tools/perf/Documentation/perf-script.txt">perf-script</a> and <a href="https://github.com/torvalds/linux/blob/master/tools/perf/Documentation/perf-stat.txt">perf-stat</a>.</li>
+</ul></li>
+<li>Linux kernel documentation (docs.kernel.org):
+<ul>
+<li><a href="https://docs.kernel.org/accounting/psi.html">PSI &mdash; Pressure Stall Information</a>: the some and full lines, totals in microseconds, per-cgroup <code>cpu.pressure</code>, <code>memory.pressure</code> and <code>io.pressure</code>.</li>
+<li><a href="https://docs.kernel.org/bpf/verifier.html">eBPF verifier</a>: the two-step check and the simulation of every path.</li>
+<li><a href="https://www.kernel.org/">kernel.org</a>: 7.3.8 stable and 6.18.67 longterm, as of 7 December 2026.</li>
+</ul></li>
+<li>Man pages:
+<ul>
+<li><a href="https://man7.org/linux/man-pages/man8/vmstat.8.html">vmstat(8)</a>: <code>r</code>, <code>b</code>, <code>us</code>, <code>sy</code>, <code>wa</code>; <a href="https://github.com/sysstat/sysstat/blob/master/man/iostat.in">iostat(1) source in sysstat</a>: <code>w_await</code>, <code>f/s</code>, <code>f_await</code>, <code>aqu-sz</code>, <code>%util</code> and its caveat; <a href="https://man7.org/linux/man-pages/man1/pidstat.1.html">pidstat(1)</a>.</li>
+<li><a href="https://man7.org/linux/man-pages/man5/proc_pid_status.5.html">proc_pid_status(5)</a>: voluntary and involuntary context switches; <a href="https://man7.org/linux/man-pages/man7/capabilities.7.html">capabilities(7)</a>: <code>CAP_BPF</code> and <code>CAP_PERFMON</code>, since Linux 5.8; <a href="https://man7.org/linux/man-pages/man1/strace.1.html">strace(1)</a>; <a href="https://man7.org/linux/man-pages/man2/ptrace.2.html">ptrace(2)</a>.</li>
+</ul></li>
+<li>eBPF tools:
+<ul>
+<li><a href="https://github.com/bpftrace/bpftrace">bpftrace</a> and its <a href="https://github.com/bpftrace/bpftrace/tree/master/tools">tools</a>: <code>runqlat.bt</code> (wakeup and preemption stamps on <code>sched_switch</code>), <code>biolatency.bt</code>, <code>execsnoop.bt</code>, <code>opensnoop.bt</code>, <code>tcpretrans.bt</code>.</li>
+<li><a href="https://github.com/iovisor/bcc/blob/master/tools/offcputime.py">bcc offcputime</a>: the <code>finish_task_switch</code> kprobe and stacks taken at switch-in, the design <code>offcpu.bt</code> follows.</li>
+<li><a href="https://docs.docker.com/engine/security/seccomp/">Docker's seccomp profile</a>: <code>bpf</code> and <code>perf_event_open</code> outside the default allowlist.</li>
+</ul></li>
+<li>Earlier lessons with their own sources: L03 (<code>strace</code>), L05 (context switches), L07 (run-queue wait, <code>schedstat</code>, CPU pressure), L12 (major faults), L14 (OOM), L15 (descriptors), L16 (<code>fsync</code>, group commit), L22&ndash;L24 (TCP queues and retransmits), L31 (cgroup CPU quotas).</li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-32-container-and-kubernetes-networking.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="lesson-34-what-happens-when-you-type-a-url-end-to-end.html">Next &rarr;</a></nav>
+<footer>LESSON 33 &middot; BUILD: PERFORMANCE DEBUGGING &mdash; USE METHOD, PERF, EBPF TOOLS &amp; FLAME GRAPHS &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+  var SVGNS='http://www.w3.org/2000/svg';
+
+  /* steps that only change some fields: carry the rest over from the step before */
+  function _carry(base, raw, fresh){
+    var out=[], cur={}, k;
+    for(k in base) cur[k]=base[k];
+    raw.forEach(function(r){
+      fresh.forEach(function(f){ cur[f]=''; });
+      for(k in r) cur[k]=r[k];
+      var copy={}; for(k in cur) copy[k]=cur[k];
+      out.push(copy);
+    });
+    return out;
+  }
+
+  /* the lab's folded stacks, laid out (x, depth, width, frame, samples) */
+  var FLAME_HOT=[[0.0, 0, 640.0, "all", 17597], [0.0, 1, 640.0, "svc", 17597], [0.0, 2, 640.0, "thread_start", 17597], [0.0, 3, 640.0, "start_thread", 17597], [0.1, 4, 639.9, "worker", 17593], [0.1, 5, 3.5, "clock_gettime@@GLIBC_2.17", 97], [0.1, 6, 3.3, "__kernel_clock_gettime", 92], [4.1, 5, 412.7, "lookup_linear", 11346], [416.8, 5, 126.5, "parse_request", 3477], [543.3, 5, 96.1, "render_response", 2642]], FLAME_HOT_N=17597;
+var FLAME_FIX=[[0.0, 0, 640.0, "all", 18931], [0.0, 1, 640.0, "svc", 18931], [0.0, 2, 640.0, "thread_start", 18931], [0.0, 3, 640.0, "start_thread", 18931], [0.2, 4, 639.8, "worker", 18926], [0.2, 5, 8.0, "clock_gettime@@GLIBC_2.17", 237], [0.2, 6, 7.8, "__kernel_clock_gettime", 232], [8.4, 5, 1.0, "el0t_64_sync", 31], [8.4, 6, 1.0, "el0t_64_sync_handler", 31], [8.4, 7, 1.0, "el0_da", 31], [8.4, 8, 0.9, "do_mem_abort", 28], [9.5, 5, 4.5, "lookup_hash", 133], [14.0, 5, 358.3, "parse_request", 10599], [372.3, 5, 265.9, "render_response", 7866]], FLAME_FIX_N=18931;
+  /* FIG. 2: the USE checklist, filled in with experiment 1's readings */
+  (function(){
+    var R=['cpu','mem','disk','net','lock'], C=['u','s','e'];
+    var COL={idle:['#FDFBF6','#D2C7B0',''], ok:['#EAF3E4','#69B34C',''], busy:['#F6ECD8','#C98A2B',''], hot:['#F6E7DE','#B0532F',''], na:['#F4F1EA','#D2C7B0','4 3']};
+    var CHECK={
+      'cpu-u':['idle','us+sy (vmstat, mpstat)'], 'cpu-s':['idle','vmstat r > CPUs; PSI cpu'], 'cpu-e':['idle','machine checks (rare)'],
+      'mem-u':['idle','used vs MemAvailable'], 'mem-s':['idle','si/so; PSI memory'], 'mem-e':['idle','oom_kill, memory.events'],
+      'disk-u':['idle','iostat %util'], 'disk-s':['idle','aqu-sz, await; PSI io'], 'disk-e':['idle','I/O errors, kernel log'],
+      'net-u':['idle','rx/tx vs link speed'], 'net-s':['idle','drops; retransmits'], 'net-e':['idle','interface errors'],
+      'lock-u':['idle','time the lock is held'], 'lock-s':['idle','threads waiting for it'], 'lock-e':['idle','timeouts, failures']};
+    function quiet(memFree, disk){
+      return {'mem-u':['ok',memFree+' MiB free, rest cache'], 'mem-s':['ok','si+so 0, PSI mem 0.0%'], 'mem-e':['ok','oom_kill 0'],
+              'disk-u':['ok','%util '+disk], 'disk-e':['ok','0 in the kernel log'],
+              'net-u':['ok','eth0 0.0 kB/s'], 'net-s':['ok','no traffic'], 'net-e':['ok','errors+drops 0']};
+    }
+    function merge(a,b){ var o={},k; for(k in CHECK) o[k]=CHECK[k]; for(k in a) o[k]=a[k]; for(k in b) o[k]=b[k]; return o; }
+    var NA={'lock-u':['na','no lock in this mode'], 'lock-s':['na',''], 'lock-e':['na','']};
+    var S=[
+      {cells:CHECK, text:'Five resources, three questions each. Every cell has a cheap reading on Linux; the lock is a software resource.',
+       t:'For every resource: utilization, saturation, errors',
+       a:'Utilization: how busy it was. Saturation: work that had to queue for it.',
+       b:'Errors: operations that failed. Check all three, for every resource.',
+       c:'The method only asks questions. The pattern of answers picks the tool.', v:'', n:''},
+      {cells:merge(merge(quiet(526,'0.20'),NA),{'cpu-u':['busy','us+sy 50%: 4 of 8 CPUs'],'cpu-s':['ok','r 4.0; PSI cpu 0.0%'],'cpu-e':['ok','none logged'],'disk-s':['ok','aqu-sz 0.01; PSI io 0.0%']}),
+       text:'Mode A: four CPUs fully busy, nothing queued, nothing failing. The time is in the program’s own code.',
+       t:'A · svc hot, 4 threads: 84,992 req/s, p99 0.108 ms',
+       a:'Half the CPUs busy, and r 4.0 means four running, none waiting.',
+       b:'3.99 CPUs used by 4 threads: they are on the CPU almost all the time.',
+       c:'Memory, disk and network are quiet; no errors anywhere.',
+       v:'Verdict: CPU-bound, not saturated',
+       n:'Next: profile on-CPU time with perf and a flame graph (§03, §04)'},
+      {cells:merge(merge(quiet(529,'0.03'),NA),{'cpu-u':['hot','us+sy 100%: all 8 CPUs'],'cpu-s':['hot','r 32.0; PSI cpu 96.2%'],'cpu-e':['ok','none logged'],'disk-s':['ok','aqu-sz 0.00; PSI io 0.0%']}),
+       text:'Mode B: the same code with 32 threads. All CPUs busy and 24 threads queued: throughput up 1.41×, p99 up 93×.',
+       t:'B · the same code, 32 threads: 119,640 req/s, p99 10.059 ms',
+       a:'Throughput rose 1.41×; the p99 rose 93×, from 0.108 to 10.059 ms.',
+       b:'32 runnable threads share 8 CPUs, so each waits its turn in a run queue.',
+       c:'2,118 involuntary context switches a second: preemption at slice ends.',
+       v:'Verdict: CPU saturated',
+       n:'Next: measure the wait itself with runqlat.bt (§05)'},
+      {cells:merge(quiet(531,'0.00'),{'cpu-u':['ok','us+sy 18%'],'cpu-s':['ok','r 1.3; PSI cpu 1.5%'],'cpu-e':['ok','none logged'],'disk-s':['ok','aqu-sz 0.00; PSI io 0.0%'],
+              'lock-u':['busy','held for all cache work'],'lock-s':['hot','27,756 voluntary csw/s'],'lock-e':['ok','none']}),
+       text:'Mode C: no hardware resource is busy, yet threads sleep 27,756 times a second. The resource is a software one: the mutex.',
+       t:'C · one shared lock, 8 threads: 34,554 req/s, p99 1.594 ms',
+       a:'No hardware resource is busy: 1.45 CPUs used by 8 threads.',
+       b:'27,756 voluntary context switches a second: threads go to sleep.',
+       c:'The lock’s utilization comes from the code; its saturation from the sleeps.',
+       v:'Verdict: a saturated lock',
+       n:'Next: an off-CPU profile, to see where the threads sleep (§05)'},
+      {cells:merge(merge(quiet(526,'73.90'),NA),{'cpu-u':['ok','us+sy 9%'],'cpu-s':['ok','r 5.3 on 8; PSI cpu 1.2%'],'cpu-e':['ok','none logged'],
+              'disk-u':['hot','%util 73.90'],'disk-s':['busy','aqu-sz 1.56; PSI io 11.8%']}),
+       text:'Mode D: the disk is busy, with 1.56 requests queued on average, yet each write takes 0.19 ms. There are simply very many: one flush per request.',
+       t:'D · a durable log, 4 threads: 3,140 req/s, p99 7.871 ms',
+       a:'The disk had requests outstanding 74% of the time, 1.56 queued on average.',
+       b:'6,244 writes and 3,142 flushes a second: one flush per request.',
+       c:'Each I/O was fast (w_await 0.19 ms). There were just very many of them.',
+       v:'Verdict: disk-bound, by flushes',
+       n:'Next: biolatency.bt and an off-CPU profile (§05)'},
+      {cells:merge({},{'cpu-s':['busy','r = running + waiting'],'mem-u':['busy','free excludes the cache'],'disk-u':['busy','%util: parallel devices']}),
+       text:'Three readings mislead at face value: vmstat r includes running tasks, free excludes the page cache, and %util understates parallel devices.',
+       t:'Three readings to take with care',
+       a:'vmstat r counts running and waiting tasks: compare it with the CPU count.',
+       b:'Free memory excludes the reclaimable page cache: use MemAvailable.',
+       c:'%util is time with I/O outstanding; SSDs serve many requests at once.',
+       v:'Saturation is the stronger signal: pressure, queues, waits',
+       n:'Averages over seconds hide bursts, such as L31’s cpu.max windows'},
+      {cells:merge({},{'cpu-u':['busy','A 50% B 100% C 18% D 9%'],'cpu-s':['hot','r: B 32.0, the rest ≤ 5.3'],'cpu-e':['ok','none in any mode'],
+              'mem-u':['ok','about 530 MiB free, all'],'mem-s':['ok','no swapping, PSI 0.0%'],'mem-e':['ok','oom_kill 0'],
+              'disk-u':['hot','%util: D 73.90, rest < 1'],'disk-s':['busy','PSI io: D 11.8%, rest 0'],'disk-e':['ok','0 in the kernel log'],
+              'net-u':['ok','idle in every mode'],'net-s':['ok','no traffic'],'net-e':['ok','errors+drops 0'],
+              'lock-u':['busy','C: held for cache work'],'lock-s':['hot','C: 27,756 sleeps/s'],'lock-e':['ok','none']}),
+       text:'Four modes, four signatures, four next tools. Errors were zero throughout, but they are cheap to check.',
+       t:'Four signatures, four next tools',
+       a:'A: CPU busy, nothing queued → perf.   B: CPU queue → runqlat.',
+       b:'C: nothing busy, many sleeps → off-CPU.   D: disk busy → biolatency.',
+       c:'Errors were zero in every mode. Check them anyway: they are cheap.',
+       v:'', n:''}
+    ];
+    makeStepper(_g('fig-use'), S, function(i,s){
+      R.forEach(function(r){ C.forEach(function(c){
+        var k=r+'-'+c, v=s.cells[k]||['idle',''], col=COL[v[0]];
+        var rc=_g('c-'+k); rc.setAttribute('fill',col[0]); rc.setAttribute('stroke',col[1]);
+        if(col[2]) rc.setAttribute('stroke-dasharray',col[2]); else rc.removeAttribute('stroke-dasharray');
+        _g('t-'+k).textContent=v[1];
+      }); });
+      _g('f2-t').textContent=s.t; _g('f2-1').textContent=s.a; _g('f2-2').textContent=s.b; _g('f2-3').textContent=s.c;
+      _g('f2-v').textContent=s.v; _g('f2-n').textContent=s.n;
+    });
+  })();
+
+  /* FIG. 4: a flame graph drawn to scale from experiment 2's folded stacks */
+  (function(){
+    var g=_g('flame');
+    function hue(name){ var h=0; for(var i=0;i<name.length;i++) h=(h*31+name.charCodeAt(i))%997; return 8+h%38; }
+    function draw(data, hi){
+      while(g.firstChild) g.removeChild(g.firstChild);
+      data.forEach(function(b){
+        var x=20+b[0], y=260-24*b[1], w=b[2], name=b[3];
+        var on=!hi || hi(b);
+        var r=document.createElementNS(SVGNS,'rect');
+        r.setAttribute('x',x.toFixed(1)); r.setAttribute('y',y); r.setAttribute('width',Math.max(w-0.6,0.6).toFixed(1)); r.setAttribute('height',22);
+        r.setAttribute('rx',2); r.setAttribute('fill','hsl('+hue(name)+',78%,'+(on?'62%':'86%')+')');
+        r.setAttribute('stroke', on?'#B0532F':'#E3DBCB'); r.setAttribute('stroke-width', on?'0.8':'0.5');
+        g.appendChild(r);
+        var label=name.replace('@@GLIBC_2.17','');
+        if(w > label.length*5.8+6){
+          var t=document.createElementNS(SVGNS,'text');
+          t.setAttribute('x',(x+4).toFixed(1)); t.setAttribute('y',y+15); t.setAttribute('class','lbl-xs');
+          if(!on) t.setAttribute('opacity','.45');
+          t.textContent=label; g.appendChild(t);
+        }
+      });
+    }
+    function pct(n,N){ return (100*n/N).toFixed(1)+'%'; }
+    var HOT='before the fix: svc hot, 4 threads, 17,597 samples, -F 999 for 5 s · experiment 2 · §07';
+    var FIX='after the fix: svc fixed, 4 threads, 18,931 samples, -F 999 for 5 s · experiment 2 · §07';
+    var AX='x: share of samples, sorted by name, not time · y: stack depth, root at the bottom';
+    var S=[
+      {data:FLAME_HOT, head:HOT, hi:function(b){ return ['all','svc','thread_start','start_thread','worker','lookup_linear'].indexOf(b[3])>=0; },
+       text:'perf recorded 17,597 stacks. The commonest, root first, is svc;thread_start;start_thread;worker;lookup_linear: 11,339 identical samples.',
+       t:'One sample is one stack', a:'Each sample is a call chain, from the thread’s start to the running function.',
+       b:'fold.py merges identical chains and counts them: 25 distinct stacks here.',
+       c:'Highlighted: the commonest stack, seen 11,339 times.', n:'perf script | fold.py | flame.py'},
+      {data:FLAME_HOT, head:HOT, hi:function(b){ return b[1]<=4; },
+       text:'The bottom five frames span almost the whole width: every sample passed through them. Wide bottoms are callers, not costs.',
+       t:'Merged: the bottom of the graph is everything', a:'all, svc, thread_start, start_thread and worker each hold ≈100% of samples.',
+       b:'Width at the bottom is inclusive time: the function and all it called.',
+       c:'Every request runs through worker, so worker’s width says nothing yet.', n:'Look higher up for where the width splits.'},
+      {data:FLAME_HOT, head:HOT, hi:function(b){ return b[1]===5; },
+       text:'Above worker the width splits. lookup_linear takes 64.5% of all samples; parse_request 19.8%, render_response 15.0%.',
+       t:'Width is share of samples', a:'lookup_linear 11,346 samples, '+pct(11346,17597)+' · parse_request 3,477, '+pct(3477,17597),
+       b:'render_response 2,642, '+pct(2642,17597)+' · clock_gettime 97, '+pct(97,17597),
+       c:'Within a tenth of a point of perf report: a box includes its children.', n:''},
+      {data:FLAME_HOT, head:HOT, hi:function(b){ return b[3]==='lookup_linear'; },
+       text:'lookup_linear has nothing above it: in every one of its samples, it was the function running. A wide top edge is self time.',
+       t:'Top edges: what was on the CPU', a:'Nothing sits above lookup_linear: all of its width is its own work.',
+       b:'A wide plateau is the place to look: here, a 20,000-entry linear scan.',
+       c:'Then walk down: worker calls it 8 times per request.', n:'The fix: an index instead of a scan.'},
+      {data:FLAME_HOT, head:HOT, hi:function(b){ return b[3].indexOf('clock_gettime')>=0; },
+       text:'The thin tower at the left is clock_gettime and the vDSO: the service timing its own requests, 0.6% of samples. Measuring costs too.',
+       t:'Thin towers are real', a:'clock_gettime → __kernel_clock_gettime: 97 samples, 0.6%.',
+       b:'It is the service’s own latency timer, called twice per request.',
+       c:'11 samples of page faults, from growing the latency array, are too thin to draw.', n:''},
+      {data:FLAME_HOT, head:HOT, hi:null,
+       text:'Left to right is alphabetical, chosen so identical frames merge. It is not a timeline; a chart with time on the x-axis is a flame chart.',
+       t:'Not a timeline', a:'Children are sorted by name: clock_gettime, lookup_linear, parse_…, render_….',
+       b:'Sorting merges identical frames into one box, whenever they ran.',
+       c:'Colours are random warm hues and carry no meaning.', n:''},
+      {data:FLAME_FIX, head:FIX, hi:function(b){ return b[1]===5; },
+       text:'After the fix the scan is gone: lookup_hash is 133 samples, 0.7%. Throughput rose 3.09×, from 71,706 to 221,548 requests a second.',
+       t:'After the fix: the plateau is gone', a:'lookup_hash 133 samples, '+pct(133,18931)+' · perf report: parse 55.96%, render 41.51%',
+       b:'71,706 → 221,548 requests a second, 3.09×; p99 0.247 → 0.040 ms.',
+       c:'clock_gettime grew to 1.3%: the same timer, on shorter requests.', n:''},
+      {data:FLAME_FIX, head:FIX, hi:function(b){ return b[3]==='parse_request'||b[3]==='render_response'; },
+       text:'The next plateaus are parse_request and render_response. A CPU profile shows only running code; modes B, C and D need §05.',
+       t:'What the next profile is for', a:'The two remaining plateaus are the next targets, if more speed is needed.',
+       b:'Compare before and after: the old plateau gone, the next one visible.',
+       c:'Waiting never appears here: a thread asleep is not sampled.', n:'Off-CPU time needs a different tool (§05).'}
+    ];
+    makeStepper(_g('fig-flame'), S, function(i,s){
+      draw(s.data, s.hi);
+      _g('f4-head').textContent=s.head; _g('f4-axis').textContent=AX;
+      _g('f4-t').textContent=s.t; _g('f4-1').textContent=s.a; _g('f4-2').textContent=s.b; _g('f4-3').textContent=s.c; _g('f4-n').textContent=s.n;
+    });
+  })();
+</script></body></html>
