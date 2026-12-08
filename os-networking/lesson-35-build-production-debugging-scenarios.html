@@ -1,0 +1,1230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Build 35 — Production Debugging Scenarios (Interactive)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F3EB; --paper-2:#FDFBF6; --ink:#20201D; --ink-soft:#5A574E;
+    --blueprint:#1F4E79; --blueprint-soft:#4A7BA6; --blueprint-wash:#E9EFF5;
+    --rust:#B0532F; --rust-wash:#F6E7DE; --line:#E3DBCB; --line-strong:#D2C7B0;
+    --amber:#C98A2B; --amber-wash:#F6ECD8; --green:#69B34C; --green-wash:#EAF3E4;
+    --violet:#6E59A5; --violet-wash:#ECE7F4;
+    --accent:#5C7A2E; --accent-soft:#86A05A; --accent-wash:#ECF1E1; --accent-deep:#44591F;
+    --maxw:780px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:19px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(31,78,121,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.035) 1px,transparent 1px);background-size:32px 32px;}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:60;background:var(--rust);transition:width .1s linear;}
+  .shell{position:relative;z-index:1;display:flex;max-width:1240px;margin:0 auto;}
+  nav.toc{width:288px;flex:0 0 288px;align-self:flex-start;position:sticky;top:0;height:100vh;
+    padding:40px 26px 40px 34px;overflow-y:auto;border-right:1px solid var(--line);}
+  main{flex:1 1 auto;min-width:0;padding:64px 56px 140px;max-width:calc(var(--maxw) + 112px);}
+  .brandmark{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+  .brandtitle{font-family:"Fraunces",serif;font-weight:700;font-size:22px;line-height:1.15;margin:0 0 26px;color:var(--ink);}
+  .toc h4{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--ink-soft);margin:0 0 12px;font-weight:600;}
+  .toc ol{list-style:none;margin:0;padding:0;} .toc li{margin:0;}
+  .toc a{display:flex;gap:11px;align-items:baseline;padding:7px 10px;margin:1px 0;border-radius:7px;
+    text-decoration:none;color:var(--ink-soft);font-family:"JetBrains Mono",monospace;font-size:12.5px;
+    line-height:1.35;transition:background .15s,color .15s;}
+  .toc a .n{color:var(--accent);font-weight:600;flex:0 0 22px;}
+  .toc a:hover{background:var(--accent-wash);color:var(--ink);}
+  .toc a.active{background:var(--accent);color:#fff;} .toc a.active .n{color:#dde6cc;}
+  .lessonmeta{display:flex;align-items:center;gap:14px;margin-bottom:18px;font-family:"JetBrains Mono",monospace;
+    font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--rust);}
+  .lessonmeta .num{display:inline-grid;place-items:center;width:54px;height:54px;border:2px solid var(--rust);
+    border-radius:50%;font-family:"Fraunces",serif;font-weight:700;font-size:24px;letter-spacing:0;color:var(--rust);}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(36px,5.3vw,58px);line-height:1.03;
+    letter-spacing:-.015em;margin:0 0 22px;color:var(--ink);}
+  .lede{font-size:21px;color:var(--ink-soft);max-width:62ch;margin:0 0 14px;}
+  .disclaimer{margin-top:30px;padding:16px 20px;border-radius:10px;background:var(--paper-2);
+    border:1px solid var(--line);font-size:15px;color:var(--ink-soft);line-height:1.55;}
+  .disclaimer strong{color:var(--ink);}
+  .rule{height:1px;background:var(--line-strong);border:none;margin:54px 0;}
+  section{scroll-margin-top:28px;margin-top:64px;}
+  .steptag{display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;font-family:"JetBrains Mono",monospace;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-deep);}
+  .steptag b{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;
+    background:var(--accent);color:#fff;border-radius:6px;font-weight:600;letter-spacing:.05em;}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(27px,3.6vw,36px);line-height:1.1;
+    letter-spacing:-.01em;margin:0 0 18px;color:var(--ink);}
+  h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:34px 0 10px;color:var(--ink);}
+  p{margin:0 0 18px;} main a{color:var(--blueprint);text-underline-offset:2px;}
+  strong{font-weight:600;color:var(--ink);}
+  em{font-style:italic;}
+  code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--blueprint-wash);
+    color:var(--blueprint);padding:1px 6px;border-radius:5px;}
+  ul{margin:0 0 18px;padding-left:0;list-style:none;} ul li{position:relative;padding-left:24px;margin-bottom:9px;}
+  ul li::before{content:"";position:absolute;left:4px;top:.66em;width:7px;height:7px;background:var(--rust);
+    border-radius:1.5px;transform:rotate(45deg);}
+  figure{margin:30px 0;}
+  .blueprint{background:linear-gradient(rgba(31,78,121,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(31,78,121,.06) 1px,transparent 1px),var(--paper-2);
+    background-size:18px 18px,18px 18px,auto;border:1px solid var(--line-strong);border-radius:12px;padding:26px 22px 18px;}
+  .blueprint svg{display:block;width:100%;height:auto;}
+  figcaption{margin-top:12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+  .node{fill:var(--paper-2);stroke:var(--blueprint);stroke-width:2;}
+  .node-b{fill:var(--blueprint-wash);stroke:var(--blueprint);stroke-width:2;}
+  .node-r{fill:var(--rust-wash);stroke:var(--rust);stroke-width:2;}
+  .node-v{fill:var(--violet-wash);stroke:var(--violet);stroke-width:2;}
+  .node-g{fill:var(--green-wash);stroke:var(--green);stroke-width:2;}
+  .node-a{fill:var(--amber-wash);stroke:var(--amber);stroke-width:2;}
+  .node-o{fill:var(--accent-wash);stroke:var(--accent);stroke-width:2;}
+  .node-dash{fill:var(--paper-2);stroke:var(--line-strong);stroke-width:1.6;stroke-dasharray:5 4;}
+  .lbl{font-family:"JetBrains Mono",monospace;font-size:13px;fill:var(--ink);font-weight:500;}
+  .lbl-sm{font-family:"JetBrains Mono",monospace;font-size:11px;fill:var(--ink-soft);}
+  .lbl-xs{font-family:"JetBrains Mono",monospace;font-size:10px;fill:var(--ink-soft);}
+  .flow{stroke:var(--blueprint);stroke-width:2;fill:none;}
+  .flow-r{stroke:var(--rust);stroke-width:2;fill:none;stroke-dasharray:5 4;}
+  .flow-d{stroke:var(--blueprint-soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4;}
+  .flow-g{stroke:var(--green);stroke-width:2;fill:none;}
+  .flow-o{stroke:var(--accent);stroke-width:2;fill:none;}
+  .readout{font-family:"JetBrains Mono",monospace;font-size:14px;fill:var(--ink);}
+  .wire-mono{font-family:"JetBrains Mono",monospace;font-size:11.5px;fill:var(--ink);}
+  .t-rust{fill:var(--rust);} .t-blue{fill:var(--blueprint);} .t-green{fill:#3f7a2e;} .t-violet{fill:var(--violet);} .t-olive{fill:var(--accent-deep);}
+  .callout{margin:26px 0;padding:18px 22px;border-radius:10px;border-left:4px solid var(--blueprint);
+    background:var(--blueprint-wash);font-size:17px;}
+  .callout .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--blueprint);margin-bottom:7px;font-weight:600;}
+  .callout.tip{border-left-color:var(--rust);background:var(--rust-wash);} .callout.tip .k{color:var(--rust);}
+  .callout.note{border-left-color:var(--accent);background:var(--accent-wash);} .callout.note .k{color:var(--accent-deep);}
+  .callout p:last-child{margin-bottom:0;}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;}
+  .vs.three{grid-template-columns:1fr 1fr 1fr;}
+  .vs .col{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .vs h4{font-family:"Fraunces",serif;font-size:18px;font-weight:600;margin:0 0 12px;}
+  .vs ul{margin:0;} .vs li{font-size:15.5px;line-height:1.5;}
+  .tradeoff{margin:28px 0;overflow-x:auto;}
+  .tradeoff table{width:100%;border-collapse:collapse;background:var(--paper-2);font-size:15.5px;}
+  .tradeoff th,.tradeoff td{padding:12px 14px;border:1px solid var(--line);text-align:left;vertical-align:top;}
+  .tradeoff th{background:var(--blueprint-wash);font-family:"JetBrains Mono",monospace;font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-weight:600;}
+  .takeaways{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:24px;}
+  .tk{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;}
+  .tk .num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--rust);letter-spacing:.1em;}
+  .tk b{display:block;font-family:"Fraunces",serif;font-size:17px;margin:4px 0 5px;}
+  .tk span{font-size:14.5px;color:var(--ink-soft);line-height:1.45;}
+  /* ---- interactive stepper ---- */
+  .stepper .stepcap{display:flex;gap:10px;align-items:baseline;margin-top:16px;flex-wrap:wrap;}
+  .stepper .stepnum{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--rust);
+    white-space:nowrap;border:1px solid var(--rust);border-radius:20px;padding:3px 11px;}
+  .stepper .steptext{font-family:"Newsreader",serif;font-size:16px;color:var(--ink);line-height:1.4;flex:1;min-width:220px;}
+  .stepper .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+  .stepper .controls button{font-family:"JetBrains Mono",monospace;font-size:12px;cursor:pointer;
+    border:1px solid var(--line-strong);background:var(--paper-2);color:var(--ink);padding:7px 13px;border-radius:8px;
+    transition:background .15s,border-color .15s,transform .05s;}
+  .stepper .controls button:hover{background:var(--blueprint-wash);border-color:var(--blueprint-soft);}
+  .stepper .controls button:active{transform:translateY(1px);}
+  .stepper .controls [data-act="play"]{background:var(--blueprint);color:#fff;border-color:var(--blueprint);min-width:96px;}
+  .stepper .controls [data-act="play"]:hover{background:#173c5e;}
+  .stepper .controls [data-act="restart"]{font-size:15px;line-height:1;padding:6px 12px;}
+  .st{transition:opacity .3s ease;} .st.dim{opacity:.16;}
+  .packet{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));}
+  /* ---- worked example + narration ---- */
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .pill.e{background:#E6F1DF;color:#3f7a2e;} .pill.m{background:#FBEEDB;color:#9a6515;} .pill.h{background:var(--rust-wash);color:var(--rust);}
+  .worked{margin:30px 0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper-2);overflow:hidden;box-shadow:0 1px 0 rgba(31,78,121,.04);}
+  .worked .whead{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:14px 22px;background:var(--blueprint-wash);border-bottom:1px solid var(--line);}
+  .worked .wk{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--blueprint);font-weight:600;}
+  .worked .lc{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--line-strong);border-radius:20px;padding:3px 10px;margin-left:auto;white-space:nowrap;}
+  .worked .wbody{padding:4px 22px 20px;}
+  .worked .wname{font-family:"Fraunces",serif;font-weight:600;font-size:22px;color:var(--ink);margin:18px 0 7px;}
+  .worked .wprompt{font-size:16.5px;color:var(--ink);margin:0;}
+  .worked .wh{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:22px 0 6px;}
+  .wsteps{margin:6px 0 4px;border-left:2px solid var(--line-strong);}
+  .ws{padding:0 0 0 16px;margin:0 0 13px;} .ws:last-child{margin-bottom:0;}
+  .wsk{display:block;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--blueprint);font-weight:600;margin-bottom:3px;}
+  .ws p{margin:0;font-size:16.5px;line-height:1.55;} .ws p b{color:var(--ink);}
+  .codetag{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 6px;}
+  pre.code{margin:0 0 4px;background:#FBF7EE;border:1px solid var(--line-strong);border-left:3px solid var(--blueprint-soft);border-radius:10px;padding:15px 18px;overflow-x:auto;line-height:1.6;}
+  pre.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:none;color:#2c2a25;padding:0;border-radius:0;display:block;white-space:pre;}
+  pre.code .cm{color:#9a8e76;font-style:italic;} pre.code .kw{color:var(--rust);font-weight:600;}
+  pre.code .fn{color:var(--blueprint);font-weight:600;} pre.code .lit{color:var(--violet);} pre.code .st2{color:#3f7a2e;}
+  .say{margin:18px 0 0;padding:16px 20px;border-radius:10px;background:var(--rust-wash);border-left:4px solid var(--rust);}
+  .say .k{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:8px;font-weight:600;}
+  .say p{margin:0 0 10px;font-size:16px;font-style:italic;color:var(--ink);line-height:1.55;} .say p:last-child{margin-bottom:0;}
+  .say .plain{font-style:normal;color:var(--ink-soft);font-size:14.5px;}
+  /* ---- practice ladder, self-test, sources, course-nav ---- */
+  .ladder{display:grid;gap:13px;margin:24px 0;}
+  .rung{padding:17px 19px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);}
+  .rung b{display:block;margin-bottom:5px;color:var(--rust);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;}
+  .self-test-question{margin:11px 0;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);}
+  .self-test-question summary{padding:14px 17px;cursor:pointer;font-weight:600;}
+  .self-test-question p{padding:0 17px 15px;margin:0;color:var(--ink-soft);font-size:16px;}
+  .sources-section ol{padding-left:22px;}
+  .sources-section li{margin-bottom:10px;}
+  .course-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:58px;padding-top:24px;border-top:1px solid var(--line-strong);}
+  .course-nav a{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--blueprint);}
+  .course-nav a:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+  .course-nav span.done{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper-2);text-align:center;
+    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.55;display:block;}
+  footer{margin-top:36px;padding-top:24px;border-top:1px solid var(--line);
+    font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-soft);line-height:1.7;}
+  .menubtn{display:none;}
+  @media(max-width:980px){
+    nav.toc{position:fixed;z-index:50;top:0;left:0;height:100vh;width:280px;background:var(--paper);
+      transform:translateX(-105%);transition:transform .28s ease;box-shadow:0 0 40px rgba(0,0,0,.12);}
+    nav.toc.open{transform:translateX(0);}
+    main{padding:78px 22px 100px;}
+    .menubtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:55;top:14px;left:14px;
+      background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;
+      font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;cursor:pointer;
+      box-shadow:0 4px 14px rgba(92,122,46,.32);}
+    body{font-size:18px;} .vs,.vs.three{grid-template-columns:1fr;}
+    .worked .lc{margin-left:0;} .worked .wbody{padding:4px 16px 18px;} pre.code code{font-size:12.5px;}
+    .course-nav{grid-template-columns:1fr;}
+  }
+  @media(max-width:520px){main{padding:74px 16px 90px;} h1{font-size:33px;}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#1F4E79"/></marker>
+  <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#B0532F"/></marker>
+  <marker id="arrow-s" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4A7BA6"/></marker>
+  <marker id="arrow-g" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#69B34C"/></marker>
+  <marker id="arrow-o" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5C7A2E"/></marker>
+</defs></svg>
+
+<button class="menubtn" id="menubtn" type="button">&#9776; Contents</button>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="Lesson contents">
+<div class="brandmark">OS &amp; Networking &middot; Phase 9</div>
+<div class="brandtitle">Build: Production Debugging Scenarios</div><h4>The build-up</h4><ol><li><a href="#s0"><span class="n">00</span><span>Five tickets, one night</span></a></li>
+<li><a href="#s1"><span class="n">01</span><span>Split before you fix</span></a></li>
+<li><a href="#s2"><span class="n">02</span><span>CPU at 100%, nothing served ▸</span></a></li>
+<li><a href="#s3"><span class="n">03</span><span>Too many open files</span></a></li>
+<li><a href="#s4"><span class="n">04</span><span>Refused, reset, timed out ▸</span></a></li>
+<li><a href="#s5"><span class="n">05</span><span>The TIME-WAIT wall</span></a></li>
+<li><a href="#s6"><span class="n">06</span><span>OOMKilled, exit 137</span></a></li>
+<li><a href="#s7"><span class="n">07</span><span>Build: five tickets, reproduced</span></a></li>
+<li><a href="#practice"><span class="n">↗</span><span>Practice ladder</span></a></li>
+<li><a href="#summary"><span class="n">★</span><span>Takeaways</span></a></li>
+<li><a href="#self-test"><span class="n">?</span><span>Self-test</span></a></li>
+<li><a href="#sources"><span class="n">↗</span><span>Primary sources</span></a></li></ol>
+<p style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--blueprint-soft);margin-top:22px;">&#9656; marks an interactive figure</p>
+</nav>
+<main>
+<header><div class="lessonmeta"><span class="num">35</span><span>Build &middot; Phase 9 &middot; OS &amp; Networking</span></div>
+<h1>Build: Production Debugging Scenarios</h1><p class="lede">Five tickets come in overnight. A service burns a whole CPU while it serves almost nothing. Another logs &ldquo;Too many open files&rdquo;. Clients report connections refused, reset and timed out as if those were one problem. A batch job fails with &ldquo;Cannot assign requested address&rdquo;, and a pod keeps restarting with exit code 137. Every one of these symptoms has a look-alike with the opposite fix, and the first command you run should tell them apart. This lab reproduces all five on one small server, one client, and a handful of memory-capped containers. Each scenario follows the same path: the symptom, the command that splits it into two causes, the evidence that settles it, and the fix. The spinning server answered 2,072 requests a second instead of 15,489. The leaky one failed after 1,018 requests that never closed a file. A connection to a dropped port took 7.2&nbsp;s to fail, and a refused one took 13&nbsp;ms. Exit code 137 turned up once with no memory problem at all.</p><div class="disclaimer"><strong>Original study chapter &middot; Build &middot; interview capstone.</strong> Kernel behaviour targets <strong>Linux 7.3 stable (7.3.8) and the 6.18 LTS line (6.18.67)</strong>, checked against kernel.org on 8 December 2026. It follows the kernel's ip-sysctl and cgroup&nbsp;v2 documentation on docs.kernel.org, and man-pages 6.19: <code>epoll</code>(7), <code>accept</code>(2), <code>getrlimit</code>(2) and <code>tcp</code>(7). TCP behaviour follows RFC&nbsp;9293. Kubernetes behaviour follows the v1.37 documentation and the kubelet's source. The lab runs Debian 13 user space in Docker 28.4's <code>6.10.14-linuxkit</code> kernel on an Apple M1 Pro with 8 CPUs. Its tools are Python 3.13.5, curl 8.14.1, sysstat 12.7.5, strace 6.13, perf 6.12.121, iproute2 6.15.0, tcpdump 4.99.5, iptables 1.8.11 (nf_tables) and util-linux 2.41.5. Every listing and number comes from one run of the &sect;07 script, except where two earlier runs are quoted to show variation. Only that kernel was measured. The mechanisms live in earlier lessons, each with its own sources: L14 (the OOM killer), L15 (descriptors), L17 (<code>epoll</code>), L22 (connection states and failures), L24 (<code>TIME-WAIT</code>), L31 (cgroups) and L33 (the USE method). Contains <strong>six original SVG figures, two interactive</strong>.</div></header>
+<hr class="rule">
+
+<section id="s0"><div class="steptag"><b>00</b> Failure first</div><h2>Five tickets, one night</h2>
+<p>An on-call engineer inherits five tickets. Each comes with a first guess from whoever filed it, and every first guess is reasonable and wrong:</p>
+<ul>
+<li><strong>&ldquo;The service is at 100% CPU. Give it more cores.&rdquo;</strong> The lab's server used a full CPU, 71% user and 29% system, while no client was sending anything. It made 1.47 million system calls a second. Its throughput on a test connection was 2,072 requests a second, against 15,489 once the bug was fixed. More cores would have given it more room to spin.</li>
+<li><strong>&ldquo;Too many open files: raise the ulimit.&rdquo;</strong> The server hit its limit of 1,024 with one client connected at a time. 1,018 of its descriptors pointed at the same audit log. A higher limit would only have moved the outage.</li>
+<li><strong>&ldquo;The network is flaky: connections fail.&rdquo;</strong> Five different failures turned up. Two were refusals in 13&nbsp;ms, one with a TCP reset and one with an ICMP error from a firewall. One was a timeout after 7.2&nbsp;s of unanswered SYNs. One was a reset in mid-request, and one was an empty reply from a server that had crashed. They have five different causes and five different owners.</li>
+<li><strong>&ldquo;The upstream is down: Cannot assign requested address.&rdquo;</strong> The upstream was fine. The client had used every local port it was allowed for that destination, and each one would stay in <code>TIME-WAIT</code> for a minute.</li>
+<li><strong>&ldquo;Exit code 137, so it ran out of memory.&rdquo;</strong> One container exited 137 after <code>docker kill</code>, with no memory problem at all. Another had a process OOM-killed and still exited 0.</li>
+</ul>
+<div class="callout"><span class="k">The invariant to keep</span><p><strong>Every symptom has a look-alike with the opposite fix. Before you change anything, run the one cheap command that splits the symptom into its two likely causes, and let the evidence pick between them.</strong></p>
+<ul>
+<li><strong>Read the error at the lowest layer that reports it.</strong> curl's &ldquo;Could not connect to server&rdquo; covered both a refusal and a timeout. The kernel's errno, <code>ECONNREFUSED</code> or <code>ETIMEDOUT</code>, did not.</li>
+<li><strong>Ask whether the count tracks load or time.</strong> Descriptors, <code>CLOSE-WAIT</code> sockets and memory that grow with uptime are a leak. If they grow with concurrency, it is real demand.</li>
+<li><strong>Prefer counters to tracers first.</strong> <code>/proc</code>, <code>ss</code>, <code>pidstat</code>, <code>perf stat</code> and the cgroup's <code>memory.events</code> cost almost nothing. Reach for <code>strace</code> or <code>tcpdump</code> once you know which process and which port to point them at.</li>
+</ul></div>
+<p>The chapter takes the five tickets in turn. First comes a map of the splitting questions. Then the spinning loop, the descriptor leak, the five ways a connection ends, the port budget, and the three ways a container ends with 137. Each section links back to the lesson that teaches its mechanism. This one is about recognising the mechanism from the evidence, under time pressure, and saying so in an interview.</p></section>
+
+<section id="s1"><div class="steptag"><b>01</b> The method</div><h2>Split before you fix</h2>
+<p>L33's USE method asks, for every resource, how busy it is, how much work queues for it, and whether anything fails. It finds the resource. Production tickets usually arrive one level more specific, as an error string or a single hot metric. For those, a faster move works: name the two causes the symptom most often has, and run the command whose output differs between them.</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 430" role="img" aria-label="Static triage map with five rows. CPU at 100 percent and low throughput: split on whether the thread sleeps, using pidstat -u -w; zero voluntary switches with many system calls means a spin loop, confirmed with perf stat and ss; many involuntary switches means CPU saturation or a cgroup quota. Too many open files: split on what the descriptors point at, using /proc/PID/limits and ls -l /proc/PID/fd; many of the same target that grow with time means a leak; a count that tracks connections means real demand. Connection errors: split on what came back, using the errno and tcpdump; a RST or ICMP in one round trip means refused; silence and SYN retries means a timeout; a RST mid-stream means reset; a FIN with no reply means the peer closed or crashed. Cannot assign requested address: split on which side holds TIME-WAIT and to which destination, using ss -s and ss state time-wait; client-side TIME-WAIT to one destination means port exhaustion from a connection per request. Exit code 137: split on who sent SIGKILL, using memory.events oom_kill and the kernel log; an oom_kill count and a Memory cgroup out of memory line means the OOM killer; neither means something else sent SIGKILL">
+<text class="lbl-xs" x="20" y="18">SYMPTOM → THE QUESTION THAT SPLITS IT → THE CHEAP COMMAND → TWO CAUSES WITH DIFFERENT FIXES</text>
+<g class="lbl-xs"><text x="20" y="40">SYMPTOM</text><text x="168" y="40">SPLIT ON</text><text x="316" y="40">FIRST COMMAND</text><text x="474" y="40">WHAT EACH ANSWER MEANS</text></g>
+<rect class="node-r" x="20" y="50" width="136" height="64" rx="7"/><text class="lbl" x="30" y="72">CPU 100%,</text><text class="lbl" x="30" y="90">low throughput</text><text class="lbl-xs" x="30" y="106">§02</text>
+<rect class="node" x="168" y="50" width="136" height="64" rx="7"/><text class="lbl-sm" x="178" y="72">does the thread</text><text class="lbl-sm" x="178" y="88">ever sleep?</text>
+<rect class="node-b" x="316" y="50" width="146" height="64" rx="7"/><text class="wire-mono" x="326" y="72">pidstat -u -w</text><text class="wire-mono" x="326" y="90">perf stat</text><text class="lbl-xs" x="326" y="106">-e raw_syscalls…</text>
+<g class="lbl-xs"><text x="474" y="68" class="t-rust">cswch 0, 10⁶ calls/s: spin loop</text><text x="474" y="86">nvcswch high: saturation (L33)</text><text x="474" y="104">nr_throttled up: a quota (L31)</text></g>
+<rect class="node-r" x="20" y="124" width="136" height="64" rx="7"/><text class="lbl" x="30" y="146">Too many</text><text class="lbl" x="30" y="164">open files</text><text class="lbl-xs" x="30" y="180">§03</text>
+<rect class="node" x="168" y="124" width="136" height="64" rx="7"/><text class="lbl-sm" x="178" y="146">what do the</text><text class="lbl-sm" x="178" y="162">descriptors hold?</text>
+<rect class="node-b" x="316" y="124" width="146" height="64" rx="7"/><text class="wire-mono" x="326" y="146">/proc/PID/limits</text><text class="wire-mono" x="326" y="164">ls -l /proc/PID/fd</text>
+<g class="lbl-xs"><text x="474" y="142" class="t-rust">one target, growing: a leak</text><text x="474" y="160">sockets, track load: demand</text><text x="474" y="178">ENFILE, not EMFILE: whole host</text></g>
+<rect class="node-r" x="20" y="198" width="136" height="64" rx="7"/><text class="lbl" x="30" y="220">Connection</text><text class="lbl" x="30" y="238">errors</text><text class="lbl-xs" x="30" y="254">§04</text>
+<rect class="node" x="168" y="198" width="136" height="64" rx="7"/><text class="lbl-sm" x="178" y="220">what came</text><text class="lbl-sm" x="178" y="236">back, and when?</text>
+<rect class="node-b" x="316" y="198" width="146" height="64" rx="7"/><text class="wire-mono" x="326" y="220">the errno</text><text class="wire-mono" x="326" y="238">tcpdump flags</text>
+<g class="lbl-xs"><text x="474" y="214">RST or ICMP in 1 RTT: refused</text><text x="474" y="230" class="t-rust">silence, SYN retries: timed out</text><text x="474" y="246">RST mid-stream: reset</text><text x="474" y="262">FIN, no reply: peer closed</text></g>
+<rect class="node-r" x="20" y="272" width="136" height="64" rx="7"/><text class="lbl" x="30" y="294">Cannot assign</text><text class="lbl" x="30" y="312">requested addr.</text><text class="lbl-xs" x="30" y="328">§05</text>
+<rect class="node" x="168" y="272" width="136" height="64" rx="7"/><text class="lbl-sm" x="178" y="294">TIME-WAIT: which</text><text class="lbl-sm" x="178" y="310">side, which peer?</text>
+<rect class="node-b" x="316" y="272" width="146" height="64" rx="7"/><text class="wire-mono" x="326" y="294">ss -s</text><text class="wire-mono" x="326" y="312">ss state time-wait</text>
+<g class="lbl-xs"><text x="474" y="290" class="t-rust">client, one peer: ports gone</text><text x="474" y="308">server, many peers: harmless</text><text x="474" y="326">no TIME-WAIT: bind or IP issue</text></g>
+<rect class="node-r" x="20" y="346" width="136" height="64" rx="7"/><text class="lbl" x="30" y="368">Exit code 137</text><text class="lbl" x="30" y="386">(OOMKilled?)</text><text class="lbl-xs" x="30" y="402">§06</text>
+<rect class="node" x="168" y="346" width="136" height="64" rx="7"/><text class="lbl-sm" x="178" y="368">who sent</text><text class="lbl-sm" x="178" y="384">SIGKILL?</text>
+<rect class="node-b" x="316" y="346" width="146" height="64" rx="7"/><text class="wire-mono" x="326" y="368">memory.events</text><text class="wire-mono" x="326" y="386">dmesg | grep -i oom</text>
+<g class="lbl-xs"><text x="474" y="364" class="t-rust">oom_kill &gt; 0 + kernel log: OOM</text><text x="474" y="382">mostly anon: growth, not cache</text><text x="474" y="400">neither: someone else's SIGKILL</text></g>
+<g stroke="#4A7BA6" stroke-width="1.5"><path d="M156 82 H166"/><path d="M304 82 H314"/><path d="M462 82 H470"/><path d="M156 156 H166"/><path d="M304 156 H314"/><path d="M462 156 H470"/><path d="M156 230 H166"/><path d="M304 230 H314"/><path d="M462 230 H470"/><path d="M156 304 H166"/><path d="M304 304 H314"/><path d="M462 304 H470"/><path d="M156 378 H166"/><path d="M304 378 H314"/><path d="M462 378 H470"/></g>
+<text class="lbl-xs" x="20" y="424">Rust: the cause each lab scenario turned out to be. Every first command reads a counter.</text>
+</svg></div><figcaption>FIG. 1 — five symptoms, five splitting questions: the first command is chosen because its answer differs between the two likely causes.</figcaption></figure>
+<p>Three habits make the split work under pressure:</p>
+<ul>
+<li><strong>Read the process's own view.</strong> The shell you open has its own limits, its own namespace and its own cgroup. <code>/proc/PID/limits</code>, <code>/proc/PID/fd</code>, <code>ss -p</code> and the container's cgroup files describe the process that is failing. <code>ulimit -n</code> in your shell does not.</li>
+<li><strong>Take two samples.</strong> One reading of a descriptor count, a <code>TIME-WAIT</code> count or a memory figure cannot tell growth from a plateau. Two readings a minute apart, against the request rate, can.</li>
+<li><strong>Decide what the evidence would look like before running the command.</strong> &ldquo;If it is a spin loop, voluntary switches will be near zero&rdquo; is a prediction that can fail. If it does, you have learned something.</li>
+</ul>
+<div class="tradeoff"><table><thead><tr><th>Question</th><th>Command</th><th>Cost</th><th>Lesson</th></tr></thead><tbody>
+<tr><td>Is it on the CPU, and does it ever sleep?</td><td><code>pidstat -u -w -p PID 1</code>; <code>/proc/PID/status</code> context switches</td><td>reads <code>/proc</code></td><td>L05, L33</td></tr>
+<tr><td>How many system calls, and which?</td><td><code>perf stat -e raw_syscalls:sys_enter -p PID</code>, then a short <code>strace -c</code></td><td>a counter; then about 60&times; slower while attached here</td><td>L03, L33</td></tr>
+<tr><td>Which sockets, in which states, owned by whom?</td><td><code>ss -tanp state close-wait</code>; <code>ss -ltn</code> for <code>Recv-Q</code> on a listener</td><td>a netlink dump</td><td>L22</td></tr>
+<tr><td>What are the descriptors, and what is the limit?</td><td><code>ls -l /proc/PID/fd</code>; <code>/proc/PID/limits</code>; <code>/proc/sys/fs/file-nr</code></td><td>reads <code>/proc</code></td><td>L15</td></tr>
+<tr><td>What happened on the wire?</td><td><code>tcpdump 'tcp[tcpflags] &amp; (tcp-syn|tcp-rst|tcp-fin) != 0 or icmp'</code></td><td>a copy per matching packet</td><td>L03, L22</td></tr>
+<tr><td>Did the kernel kill it for memory?</td><td>the cgroup's <code>memory.events</code> and <code>memory.stat</code>; <code>dmesg</code></td><td>reads files</td><td>L14, L31</td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;You get paged for X. What do you do first?&rdquo; The weak answer names a fix (&ldquo;restart it&rdquo;, &ldquo;raise the limit&rdquo;, &ldquo;add replicas&rdquo;). The strong answer names the two most likely causes and the one command that separates them, says what each outcome would look like, and only then names the fix for each.</p>
+<p>The follow-up tests whether you would preserve evidence. Restarting a leaking process clears the leak's evidence along with the symptom. Before mitigating, take the descriptor listing, the <code>ss</code> output or the cgroup's <code>memory.events</code>, which takes seconds. Then restart.</p></div></section>
+
+<section id="s2"><div class="steptag"><b>02</b> Scenario one</div><h2>CPU at 100%, nothing to show for it ▸</h2>
+<p>The ticket: the service's CPU graph is pinned at one full core at three in the morning, when traffic is near zero, and its latency on the few requests that arrive is worse than at peak. In the lab, 500 clients each sent one request to <code>svc spin</code> and hung up. After that, nobody sent anything, and the server kept a CPU busy anyway.</p>
+<p>&ldquo;High CPU&rdquo; has several causes, and they look identical on a CPU graph. One question splits most of them: <strong>does the busy thread ever go to sleep?</strong> A thread that waits for anything, a lock, a disk or a packet, makes <em>voluntary</em> context switches. A thread that the scheduler takes the CPU from, because others are waiting, makes <em>involuntary</em> ones (L05, L33). A thread with neither is running continuously without being asked to wait. It is either computing something real or looping on work that never completes.</p>
+<figure><div class="blueprint stepper" id="fig-spin"><svg viewBox="0 0 680 400" role="img" aria-label="Interactive evidence chain for the spinning server, with the lab's readings. Step 1: pidstat over 3 seconds shows 71.33 percent user, 28.67 percent system, 100 percent CPU, 0.00 voluntary and 6.33 involuntary context switches a second: the thread never waits. Step 2: perf stat counts 2,935,916 system calls in 2 seconds, 1,467,958 a second. Step 3: strace -c for 2 seconds counts 23,399 recvfrom calls and 47 epoll_pwait calls, about 498 recvfrom per wake-up; strace itself slowed the loop about sixtyfold. Step 4: ss shows 500 sockets in CLOSE-WAIT on port 8080, owned by python3, for example fd 336, and the process holds 501 socket descriptors. Step 5: the code returns when recv gives an empty result instead of closing; with level-triggered epoll an end-of-file stays readable, so every epoll_wait returns at once with all 500 sockets. Step 6: the cost to real traffic: 2,072 requests a second on a test connection against 15,489 for the fixed build. Step 7: the fix, closing on end-of-file, gives 0 percent CPU and no CLOSE-WAIT sockets">
+<text class="lbl-xs" x="20" y="18">ONE CORE BUSY, NO TRAFFIC · svc spin after 500 clients hung up · §07, experiment 1</text>
+<g class="st" id="f2-s0"><rect class="node-b" x="20" y="30" width="116" height="58" rx="8"/><text class="lbl" x="30" y="52">pidstat</text><text class="lbl-xs" x="30" y="70">does it sleep?</text></g>
+<g class="st" id="f2-s1"><rect class="node-o" x="148" y="30" width="116" height="58" rx="8"/><text class="lbl" x="158" y="52">perf stat</text><text class="lbl-xs" x="158" y="70">how many calls?</text></g>
+<g class="st" id="f2-s2"><rect class="node-a" x="276" y="30" width="116" height="58" rx="8"/><text class="lbl" x="286" y="52">strace -c</text><text class="lbl-xs" x="286" y="70">which calls?</text></g>
+<g class="st" id="f2-s3"><rect class="node-v" x="404" y="30" width="116" height="58" rx="8"/><text class="lbl" x="414" y="52">ss, /proc</text><text class="lbl-xs" x="414" y="70">which sockets?</text></g>
+<g class="st" id="f2-s4"><rect class="node-r" x="532" y="30" width="128" height="58" rx="8"/><text class="lbl" x="542" y="52">the code</text><text class="lbl-xs" x="542" y="70">why, and the fix</text></g>
+<path class="flow" d="M137 59 H145" marker-end="url(#arrow)"/><path class="flow" d="M265 59 H273" marker-end="url(#arrow)"/><path class="flow" d="M393 59 H401" marker-end="url(#arrow)"/><path class="flow" d="M521 59 H529" marker-end="url(#arrow)"/>
+<text class="lbl-xs" x="20" y="112">READING</text><text id="f2-clk" class="wire-mono t-blue" x="80" y="112"></text>
+<rect x="20" y="124" width="640" height="268" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="f2-t" class="lbl" x="36" y="150"></text>
+<text id="f2-1" class="lbl-sm" x="36" y="176"></text>
+<text id="f2-2" class="lbl-sm" x="36" y="198"></text>
+<text id="f2-3" class="lbl-sm" x="36" y="220"></text>
+<text id="f2-lk" class="lbl-xs" x="36" y="254"></text>
+<text id="f2-r1" class="wire-mono t-blue" style="white-space:pre" x="36" y="276"></text>
+<text id="f2-r2" class="wire-mono t-blue" style="white-space:pre" x="36" y="296"></text>
+<text id="f2-r3" class="wire-mono t-blue" style="white-space:pre" x="36" y="316"></text>
+<text id="f2-v" class="lbl-sm t-rust" x="36" y="352"></text>
+<text id="f2-n" class="lbl-xs" x="36" y="376"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 2 — interactive: from &ldquo;it is busy&rdquo; to &ldquo;it never closes a socket&rdquo; in four counters and a short trace.</figcaption></figure>
+<p>What each step established:</p>
+<ul>
+<li><strong>It never waits.</strong> <code>pidstat -u -w</code> over 3 seconds: 100% CPU, 0.00 voluntary switches a second, 6.33 involuntary. A thread with work to wait for would show hundreds of voluntary switches. A saturated machine would show many involuntary ones. This shows neither. The 29% system time also says the loop spends much of its time inside the kernel, which points to system calls.</li>
+<li><strong>It calls the kernel constantly.</strong> <code>perf stat -e raw_syscalls:sys_enter</code> counts in the kernel without stopping the process: 2,935,916 calls in 2 seconds. A server with no traffic should make almost none.</li>
+<li><strong>Which calls.</strong> A 2-second <code>strace -c</code> showed 23,399 <code>recvfrom</code> and 47 <code>epoll_pwait</code>: about 498 reads per wake-up. strace stopped the process on every call, so it caught 23,446 calls where perf counted about 2.9 million. That is the sixtyfold slowdown L33 measured, which is why the counter came first.</li>
+<li><strong>On which sockets.</strong> <code>ss -tanp state close-wait</code> listed 500 sockets on port 8080, every one owned by the server. <code>CLOSE-WAIT</code> means the peer has sent its FIN and this side has not closed (L22). 500 clients hung up, and the server never closed any of them.</li>
+</ul>
+<p>The mechanism takes one sentence from each of two earlier lessons. A socket whose peer has closed is permanently readable, because <code>recv</code> returns 0 bytes at once, meaning end of file. A level-triggered <code>epoll</code>, the default, reports a descriptor for as long as it is readable (L17). The server's handler saw the empty read and returned without closing, so the next <code>epoll_wait</code> returned all 500 sockets immediately, and the one after that, forever.</p>
+<p>That also explains the throughput. Every real request now waits in line behind 500 pointless reads per loop iteration: 2,072 requests a second on a test connection, against 15,489 for the fixed build. Across three lab runs the spinning server managed 1,251 to 2,072 and the fixed one 12,640 to 19,283. The cost grows with every client that hangs up.</p>
+<div class="tradeoff"><table><thead><tr><th>Cause of high CPU</th><th>pidstat <code>-w</code></th><th>The tell</th><th>Confirm with</th></tr></thead><tbody>
+<tr><td>A spin loop: an event that never clears, a retry with no backoff</td><td>voluntary near 0, involuntary low</td><td>Huge system-call rate for no work; often <code>CLOSE-WAIT</code> or a full listen queue</td><td><code>perf stat</code>, a short <code>strace -c</code>, <code>ss</code></td></tr>
+<tr><td>Real work on a hot path</td><td>voluntary low</td><td>Mostly user time; throughput scales with CPU</td><td><code>perf record -g</code> and a flame graph (L33)</td></tr>
+<tr><td>CPU saturation: more runnable threads than CPUs</td><td>involuntary high</td><td><code>vmstat</code> <code>r</code> above the CPU count; CPU pressure</td><td><code>runqlat</code>, <code>cpu.pressure</code> (L33)</td></tr>
+<tr><td>A cgroup CPU quota</td><td>involuntary high</td><td>Looks idle by average; <code>nr_throttled</code> climbing</td><td>the cgroup's <code>cpu.stat</code> (L31)</td></tr>
+<tr><td>Lock spinning, garbage collection</td><td>varies</td><td>Time in spin or GC frames; GC logs</td><td>A CPU profile; the runtime's own GC metrics</td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;A service shows 100% CPU but low throughput. How do you find out why?&rdquo; Split on sleeping first. With <code>pidstat -w</code>: no voluntary switches and a high system-call rate means a loop that never blocks. Then find which call and which descriptor: <code>perf stat</code> for the rate, a short <code>strace -c</code> for the names, <code>ss</code> or <code>/proc/PID/fd</code> for the descriptors. Mostly user time with a normal call rate means real computation, and a profiler is the next tool.</p>
+<p>The follow-up is the fix and its rule. On <code>recv</code> returning 0, close the descriptor, which also removes it from <code>epoll</code>. Ask for <code>EPOLLRDHUP</code> to learn about a half-close without a read. The general rule is that an event which is not consumed is reported again, with level triggering for ever, and with edge triggering never, which is a different bug: a stall.</p></div></section>
+
+<section id="s3"><div class="steptag"><b>03</b> Scenario two</div><h2>&ldquo;Too many open files&rdquo;</h2>
+<p>The ticket: after two days of uptime, a service starts returning 500s and its log says <code>Too many open files</code>. The first guess is to raise the limit. L15 covered what the limit is. This scenario is about the order of the evidence, and about what happens to the service after the wall, which is less obvious than the error.</p>
+<p>The lab started <code>svc leak</code> under <code>prlimit --nofile=1024:1024</code>, systemd's default soft limit and the one Docker Engine&nbsp;29 now gives containers (L15). The client then sent 2,400 requests, each on a new connection and one at a time, half of them to <code>/bad</code>. The bad path returns before it closes the audit log it opened. Three readings settled it:</p>
+<ul>
+<li><strong>The limit the process actually has.</strong> <code>/proc/PID/limits</code>: <code>Max open files 1024 1024</code>. The shell that ran the script had 1,048,576. They often differ, and only the first one matters.</li>
+<li><strong>The count.</strong> 1,023 descriptors open, with exactly one client connected at a time. A count far above the number of concurrent connections cannot be demand.</li>
+<li><strong>What they point at.</strong> <code>ls -l /proc/PID/fd</code>, grouped by target: 1,018 links to <code>/tmp/audit.log</code>, and one each of the listening socket, a pipe, the <code>epoll</code> instance, the log and <code>/dev/null</code>. A leak names itself: one target, repeated, growing with requests and not with load.</li>
+</ul>
+<figure><div class="blueprint"><svg viewBox="0 0 680 400" role="img" aria-label="Static figure of what happened at the descriptor limit. A bar of 1,024 descriptor slots: 5 base descriptors (stdin, stdout, stderr, epoll, listening socket) plus 1,018 leaked audit.log descriptors fill 1,023, leaving one for a connection. The 2,400 requests produced 1,018 responses with status 200, 1,018 with 400, and then 364 with 500, when opening the audit log failed with EMFILE. Then two idle clients connect: the first takes the last descriptor; the second completes the TCP handshake in the kernel and waits in the listen queue, shown as Recv-Q 1, because accept fails with EMFILE. The listening socket stays readable, so the level-triggered loop spins: 100 percent CPU, 84 percent user, and at least 100,000 failed accept calls logged within 1.5 seconds. A new curl request completes its connect but receives nothing and times out after 3.0 seconds with exit code 28">
+<text class="lbl-xs" x="20" y="18">THE WALL AT 1,024 DESCRIPTORS · svc leak, one client at a time · §07, experiment 2</text>
+<text class="lbl-sm" x="20" y="44">the descriptor table, 1,024 slots (soft = hard = 1,024)</text>
+<rect x="20" y="54" width="640" height="34" rx="4" fill="#FDFBF6" stroke="#D2C7B0"/>
+<rect x="20" y="54" width="10" height="34" fill="#E9EFF5" stroke="#1F4E79"/>
+<rect x="30" y="54" width="629" height="34" fill="#F6E7DE" stroke="#B0532F"/>
+<text class="lbl-xs" x="40" y="75">1,018 × /tmp/audit.log, opened by GET /bad and never closed</text>
+<text class="lbl-xs" x="20" y="104">↑ 0, 1, 2, epoll, listener: 5</text><text class="lbl-xs" x="660" y="104" text-anchor="end">1 slot left for a connection ↑</text>
+<text class="lbl" x="20" y="136">The 2,400 requests, one connection each</text>
+<rect x="20" y="146" width="269" height="22" fill="#EAF3E4" stroke="#3f7a2e"/><text class="lbl-xs" x="28" y="161">200 OK: 1,018</text>
+<rect x="289" y="146" width="269" height="22" fill="#F6ECD8" stroke="#C98A2B"/><text class="lbl-xs" x="297" y="161">400 bad: 1,018 (each leaks one)</text>
+<rect x="558" y="146" width="102" height="22" fill="#F6E7DE" stroke="#B0532F"/><text class="lbl-xs" x="564" y="161">500: 364</text>
+<text class="lbl-xs t-rust" x="20" y="186">open(audit.log) → EMFILE: the service still answers, but every request now fails</text>
+<text class="lbl" x="20" y="218">Then two idle clients connect, as a burst would</text>
+<rect class="node-b" x="20" y="230" width="196" height="84" rx="8"/><text class="lbl-sm" x="30" y="250">client 1</text><text class="lbl-xs" x="30" y="268">accept4 → the last slot</text><text class="lbl-xs" x="30" y="284">connected, idle</text><text class="lbl-xs" x="30" y="300">table now full: 1,024</text>
+<rect class="node-a" x="230" y="230" width="196" height="84" rx="8"/><text class="lbl-sm" x="240" y="250">client 2</text><text class="lbl-xs" x="240" y="268">handshake done by the kernel</text><text class="lbl-xs" x="240" y="284">accept4 → EMFILE</text><text class="lbl-xs" x="240" y="300">stays queued: Recv-Q 1</text>
+<rect class="node-r" x="440" y="230" width="220" height="84" rx="8"/><text class="lbl-sm" x="450" y="250">the loop</text><text class="lbl-xs" x="450" y="268">listener readable for ever</text><text class="lbl-xs" x="450" y="284">CPU 100%: 84% user, 16% sys</text><text class="lbl-xs" x="450" y="300">≥ 100,000 failed accepts / 1.5 s</text>
+<rect x="20" y="326" width="640" height="66" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text class="wire-mono" x="34" y="348">curl: exit 28 after 3.008457 s: Operation timed out … with 0 bytes received</text>
+<text class="lbl-xs" x="34" y="370">The client's connect() succeeded: the kernel finished the handshake. Nothing ever read the request.</text>
+<text class="lbl-xs" x="34" y="386">So the server logs EMFILE, and its clients see timeouts, not errors.</text>
+</svg></div><figcaption>FIG. 3 — the wall has two sides: requests fail fast while <code>open</code> fails, then connections hang and the loop spins once <code>accept</code> does.</figcaption></figure>
+<p>What happened after the wall matters as much as the wall itself:</p>
+<ul>
+<li><strong>Fast failures first.</strong> Once <code>open</code> failed with <code>EMFILE</code>, the server still accepted connections and answered, but with 500s: 364 of the last requests. A load balancer's health check that only opens a TCP connection would have called this server healthy.</li>
+<li><strong>Then hangs.</strong> Two idle clients connected. The first took the last descriptor. The second finished its handshake in the kernel, which needs no descriptor, and waited in the listen queue: <code>ss -ltn</code> showed <code>Recv-Q 1</code>. <code>accept</code> failed with <code>EMFILE</code> each time the loop tried, and the connection stayed queued. A new request from curl connected, sent its request, and timed out after 3.0&nbsp;s with nothing received.</li>
+<li><strong>Then the spin from &sect;02, by a second route.</strong> A listening socket with a queued connection is readable. With level-triggered <code>epoll</code>, every wait returned at once, so the server logged its 100,000th failed <code>accept</code> within about 1.5 seconds and used a full CPU. One earlier run logged a million in the same time.</li>
+</ul>
+<div class="vs"><div class="col"><h4>A leak</h4><ul>
+<li>The count grows with requests or uptime, and does not fall when traffic does.</li>
+<li><code>/proc/PID/fd</code> shows many links to one target: a file, a pipe, or sockets in <code>CLOSE-WAIT</code>.</li>
+<li>Raising the limit buys time in proportion to the leak rate, and the outage comes back.</li>
+<li>Fix the path that skips <code>close</code>: <code>try</code>/<code>finally</code>, <code>with</code>, <code>defer</code>, RAII. Leaks usually live on error paths.</li>
+</ul></div><div class="col"><h4>Real demand</h4><ul>
+<li>The count tracks concurrent connections and falls when load falls.</li>
+<li><code>/proc/PID/fd</code> shows mostly established sockets, matching <code>ss</code>.</li>
+<li>Raise the soft limit where the process starts: in code, <code>LimitNOFILE=</code>, or <code>--ulimit nofile=</code>. Check nothing still uses <code>select</code> (L15).</li>
+<li>A system-wide <code>ENFILE</code> instead of <code>EMFILE</code> means the host's <code>fs.file-max</code>, not this process.</li>
+</ul></div></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Production logs show &lsquo;too many open files&rsquo;. What do you do?&rdquo; Read the process's real limit in <code>/proc/PID/limits</code>, count its descriptors twice a minute apart, and group them by target with <code>ls -l /proc/PID/fd</code>. One repeated target growing with uptime is a leak; fix the missing <code>close</code>. A count tracking connections is demand; raise the soft limit at the process's start.</p>
+<p>The probe behind it is what clients saw. They saw 500s, then timeouts with no error, while the server sat at 100% CPU. That is why some event-loop libraries keep one spare descriptor open. When <code>accept</code> fails with <code>EMFILE</code>, they close the spare, accept the waiting connection, close it at once, and reopen the spare. Others stop watching the listener for a moment. The rule they share is never to leave a readable listener in a level-triggered set while <code>accept</code> keeps failing.</p></div></section>
+
+<section id="s4"><div class="steptag"><b>04</b> Scenario three</div><h2>Refused, reset or timed out ▸</h2>
+<p>The ticket: &ldquo;connections to the payments service are failing.&rdquo; Attached are a dozen log lines, some saying refused, some reset, some timed out, and one saying &ldquo;empty reply&rdquo;. L22 explained what each error means to TCP. In an incident they arrive mixed together, often translated by a library, and the job is to sort them by what actually came back from the network. The lab produced five endings to one client against five ports on one server, 10&nbsp;ms of round trip apart. Step through them with the packets each one put on the wire:</p>
+<figure><div class="blueprint stepper" id="fig-end"><svg viewBox="0 0 680 470" role="img" aria-label="Interactive sequence diagrams of five ways a connection ended in the lab, with times seen at the client. Port 8081, nothing listening: SYN, then RST-ACK from the server 6.7 milliseconds later; curl exit 7 after 13.8 milliseconds; Python ConnectionRefusedError, errno 111 ECONNREFUSED. Port 8082, iptables REJECT: SYN, then an ICMP port unreachable from the server's firewall after 6.9 milliseconds; the same exit 7 and the same ECONNREFUSED. Port 8083, iptables DROP with tcp_syn_retries 2: SYNs at 0, 1.02, 2.05, 3.07, 4.10 and 5.12 seconds and no reply; curl exit 28 after 7.17 seconds; Python TimeoutError, errno 110 ETIMEDOUT after 7.18 seconds. Port 8084, a server that closes without reading: handshake, the request, the server's ACK, then RST 102 milliseconds later; curl exit 56, Recv failure: Connection reset by peer; Python errno 104 ECONNRESET. Port 8085, a server killed by SIGKILL after reading: handshake, request, ACK, then FIN from the server's kernel; curl exit 52, Empty reply from server; Python recv returned 0 bytes. Final step: a summary table">
+<text id="f4-head" class="lbl-xs" x="20" y="18"></text>
+<g id="f4-life"><text class="lbl" x="232" y="44" text-anchor="middle">client 10.35.1.10</text>
+<text class="lbl" x="512" y="44" text-anchor="middle">server 10.35.1.20</text>
+<line x1="232" y1="52" x2="232" y2="300" stroke="#1F4E79" stroke-width="2"/>
+<line x1="512" y1="52" x2="512" y2="300" stroke="#3f7a2e" stroke-width="2"/>
+<text class="lbl-xs" x="20" y="44">CLIENT TIME</text></g>
+<g id="f4-wire"></g>
+<rect x="20" y="312" width="640" height="150" rx="9" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text id="f4-t" class="lbl" x="36" y="338"></text>
+<text id="f4-1" class="lbl-sm" x="36" y="364"></text>
+<text id="f4-2" class="lbl-sm" x="36" y="386"></text>
+<text id="f4-3" class="lbl-sm" x="36" y="408"></text>
+<text id="f4-c" class="wire-mono t-blue" style="white-space:pre" x="36" y="432"></text>
+<text id="f4-p" class="wire-mono t-violet" style="white-space:pre" x="36" y="452"></text>
+<circle class="packet" r="7" style="display:none"/>
+</svg><div class="stepcap"><span class="stepnum"></span><span class="steptext" aria-live="polite"></span></div><div class="controls"><button type="button" data-act="restart" title="Restart">↻</button><button type="button" data-act="prev">◀ Prev</button><button type="button" data-act="play">▶ Play</button><button type="button" data-act="next">Next ▶</button></div></div><figcaption>FIG. 4 — interactive: an answer in one round trip, silence and retries, a reset mid-request, and an orderly close nobody expected.</figcaption></figure>
+<div class="tradeoff"><table><thead><tr><th>Port</th><th>What came back</th><th>Kernel errno</th><th>curl</th><th>Look at</th></tr></thead><tbody>
+<tr><td>8081, nothing listening</td><td>RST in 6.7&nbsp;ms</td><td><code>ECONNREFUSED</code> (111)</td><td>exit 7 in 14&nbsp;ms</td><td><code>ss -ltn</code> on the server: wrong port, process down, or bound to <code>127.0.0.1</code> (L21)</td></tr>
+<tr><td>8082, firewall <code>REJECT</code></td><td>ICMP port unreachable in 6.9&nbsp;ms</td><td><code>ECONNREFUSED</code> (111)</td><td>exit 7 in 13&nbsp;ms</td><td>Firewall rules and their counters: <code>iptables -nvL</code>, <code>nft list ruleset</code>, security groups</td></tr>
+<tr><td>8083, firewall <code>DROP</code></td><td>nothing; six SYNs a second apart</td><td><code>ETIMEDOUT</code> (110)</td><td>exit 28 in 7.2&nbsp;s</td><td>Anything that drops: firewalls, routes, a host that is down, a full SYN or accept queue</td></tr>
+<tr><td>8084, closed with the request unread</td><td>RST after the request</td><td><code>ECONNRESET</code> (104)</td><td>exit 56</td><td>The server's code and logs; middlebox idle timeouts; <code>SO_LINGER</code> 0</td></tr>
+<tr><td>8085, process killed after reading</td><td>FIN from the dead process's kernel</td><td>none: <code>recv</code> returns 0</td><td>exit 52, &ldquo;Empty reply&rdquo;</td><td>Crash logs, OOM kills, restarts: the server died mid-request</td></tr>
+</tbody></table></div>
+<p>Four things in that table mislead people in incidents:</p>
+<ul>
+<li><strong>&ldquo;Refused&rdquo; does not prove that nothing listens.</strong> A firewall rule with <code>REJECT</code> returned an ICMP error, and Linux reported it to the application as the same <code>ECONNREFUSED</code> that a missing listener produces. Only the capture told them apart: an RST from the server's TCP against an ICMP message. A <code>REJECT --reject-with tcp-reset</code> rule would have been indistinguishable even on the wire, except in the firewall's counters.</li>
+<li><strong>curl's wording hides the split.</strong> curl said &ldquo;Could not connect to server&rdquo; for the refusals and for the timeout. Its exit code, 7 against 28, and the elapsed time, 13&nbsp;ms against 7.2&nbsp;s, separated them. Application logs that print only the library's message lose both.</li>
+<li><strong>Timeouts are slow by default, and the SYNs no longer back off evenly.</strong> The lab lowered <code>tcp_syn_retries</code> to 2 so that the drop failed in 7.2&nbsp;s. The SYNs still went out one second apart: since Linux 6.5, the first <code>tcp_syn_linear_timeouts</code> retries, 4 by default, use a linear backoff. With the defaults, the kernel documentation puts the last retransmission at 67&nbsp;s and the failure at 131&nbsp;s. A client without its own connect timeout waits that long.</li>
+<li><strong>A crash is not a reset.</strong> The process killed with <code>SIGKILL</code> had read the request, so its kernel closed the socket with an ordinary FIN, and the client saw an empty reply. The reset came from the server that closed <em>without</em> reading: RFC&nbsp;9293 says a TCP implementation that closes with received data still pending &ldquo;SHOULD send a RST to show that data was lost&rdquo;. Resets also come from <code>SO_LINGER</code> with a zero timeout, and from NAT gateways and load balancers that have forgotten an idle flow (L20, L29).</li>
+</ul>
+<p>&sect;03 adds a sixth ending to the list. A server out of descriptors still completes handshakes in the kernel, so its clients connect, send, and time out waiting for an answer: a read timeout, with no error at the TCP level at all.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Connection refused, connection reset, connection timed out: what does each tell you?&rdquo; Refused means something answered the SYN with a refusal, so the network path works up to that host or its firewall. Timed out means nothing answered, so the problem is anywhere a packet can be dropped. Reset means an established connection was aborted: by the peer's code, its kernel closing with unread data, or a middlebox. Then name the evidence: the errno or exit code, the time to fail, and a capture filtered on SYN, RST, FIN and ICMP.</p>
+<p>The follow-ups: why a client should always set a connect timeout well under 131&nbsp;s and a separate read timeout, and how retries interact with them. And why &ldquo;the server crashed&rdquo; usually shows up as an empty reply or <code>EOF</code>, not as a reset.</p></div></section>
+
+<section id="s5"><div class="steptag"><b>05</b> Scenario four</div><h2>The <code>TIME-WAIT</code> wall</h2>
+<p>The ticket: a batch job calls an internal API in a tight loop and starts failing with <code>Cannot assign requested address</code> after a few seconds. The API team sees no errors and no load. The message is <code>EADDRNOTAVAIL</code> from <code>connect</code>, and it comes from the client's own kernel: it has no local port left for that destination.</p>
+<p>L24 measured this wall and its fixes in depth. In an incident, the questions are shorter: which side holds the <code>TIME-WAIT</code> sockets, to which destination, and how fast new connections are being opened. The lab narrowed the client's <code>ip_local_port_range</code> to 200 ports, 40000&ndash;40199, and opened a new connection per request, closing it from the client side:</p>
+<ul>
+<li><strong>The symptom.</strong> Request 200 failed after 5.5&nbsp;s with <code>OSError: [Errno 99] Cannot assign requested address</code>. 199 requests had completed, from 199 distinct ports. The 200th port was already in use: it held the one connection that had carried 2,000 requests just before, now itself in <code>TIME-WAIT</code>.</li>
+<li><strong>Which side.</strong> On the client, <code>ss -s</code> reported <code>timewait 201</code>, and 200 of them were to port 8080 from the narrowed range. The server held one <code>TIME-WAIT</code> socket on 8080, left over from experiment 2. The side that closes first keeps the <code>TIME-WAIT</code>.</li>
+<li><strong>For how long.</strong> <code>ss -tano</code> showed <code>timer:(timewait,57sec,0)</code> on a socket closed three seconds earlier. Linux holds the state for 60 seconds, a constant, while RFC&nbsp;9293 defines it as twice a maximum segment lifetime of 2 minutes.</li>
+</ul>
+<figure><div class="blueprint"><svg viewBox="0 0 680 360" role="img" aria-label="Static figure of the client's port budget. With 200 local ports, 40000 to 40199, and a new connection per request that the client closes, each request holds a port for 60 seconds in TIME-WAIT after it finishes. The lab used port 40104 for one connection carrying 2,000 requests, then opened 199 new connections in 5.5 seconds, after which connect failed with EADDRNOTAVAIL, errno 99; ss -s showed 201 TIME-WAIT sockets, 200 of them to port 8080, each with about 57 seconds left. The sustainable rate is ports divided by 60 seconds: 200 ports give 3.3 new connections a second to one destination, and the default range of 28,232 ports gives about 470. One reused connection needs one port for any number of requests">
+<text class="lbl-xs" x="20" y="18">THE CLIENT'S PORT BUDGET TO ONE DESTINATION · 200 ports, 60 s each · §07, experiment 4</text>
+<text class="lbl" x="20" y="46">a new connection per request, the client closes first</text>
+<g id="ports-grid"><rect x="20" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="45" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="70" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="95" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="120" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="145" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="170" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="195" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="220" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="245" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="270" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="295" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="320" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="345" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="370" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="395" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="420" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="445" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="470" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="495" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="520" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="545" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="570" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="595" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="620" y="56" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="20" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="45" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="70" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="95" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="120" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="145" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="170" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="195" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="220" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="245" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="270" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="295" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="320" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="345" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="370" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="395" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="420" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="445" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="470" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="495" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="520" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="545" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="570" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="595" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="620" y="71" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="20" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="45" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="70" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="95" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="120" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="145" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="170" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="195" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="220" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="245" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="270" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="295" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="320" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="345" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="370" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="395" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="420" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="445" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="470" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="495" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="520" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="545" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="570" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="595" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="620" y="86" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="20" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="45" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="70" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="95" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="120" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="145" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="170" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="195" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="220" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="245" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="270" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="295" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="320" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="345" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="370" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="395" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="420" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="445" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="470" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="495" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="520" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="545" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="570" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="595" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="620" y="101" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="20" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="45" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="70" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="95" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="120" y="116" width="22" height="12" rx="2" fill="#EAF3E4" stroke="#3f7a2e" stroke-width="1.6"/><rect x="145" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="170" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="195" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="220" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="245" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="270" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="295" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="320" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="345" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="370" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="395" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="420" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="445" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="470" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="495" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="520" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="545" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="570" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="595" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="620" y="116" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="20" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="45" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="70" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="95" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="120" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="145" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="170" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="195" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="220" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="245" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="270" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="295" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="320" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="345" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="370" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="395" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="420" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="445" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="470" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="495" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="520" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="545" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="570" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="595" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="620" y="131" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="20" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="45" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="70" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="95" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="120" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="145" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="170" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="195" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="220" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="245" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="270" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="295" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="320" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="345" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="370" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="395" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="420" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="445" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="470" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="495" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="520" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="545" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="570" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="595" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="620" y="146" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="20" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="45" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="70" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="95" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="120" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="145" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="170" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="195" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="220" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="245" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="270" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="295" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="320" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="345" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="370" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="395" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="420" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="445" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="470" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="495" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="520" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="545" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="570" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="595" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/><rect x="620" y="161" width="22" height="12" rx="2" fill="#F6E7DE" stroke="#B0532F" stroke-width="0.8"/></g>
+<text class="lbl-xs" x="20" y="186">each square is one local port: 199 used by the churn, 1 by the reused connection, all now in TIME-WAIT</text>
+<rect class="node-r" x="20" y="198" width="310" height="72" rx="8"/>
+<text class="lbl-sm" x="32" y="218">request 200, after 5.517 s:</text>
+<text class="wire-mono" x="32" y="238">[Errno 99] Cannot assign</text>
+<text class="wire-mono" x="32" y="256">requested address</text>
+<rect class="node-g" x="350" y="198" width="310" height="72" rx="8"/>
+<text class="lbl-sm" x="362" y="218">one connection, reused:</text>
+<text class="wire-mono" x="362" y="238">2,000 requests, 1 port</text>
+<text class="lbl-xs" x="362" y="256">local port 40104, 29.5 s</text>
+<rect x="20" y="282" width="640" height="70" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text class="lbl-sm" x="34" y="304">sustainable new connections per second to one destination = ports ÷ 60 s</text>
+<text class="wire-mono" x="34" y="326">200 ports ÷ 60 s ≈ 3.3/s</text><text class="wire-mono" x="300" y="326">default 28,232 ports ÷ 60 s ≈ 470/s</text>
+<text class="lbl-xs" x="34" y="344">A burst can go faster until the ports run out: the lab used all 199 in 5.5 s.</text>
+</svg></div><figcaption>FIG. 5 — closing first costs a port for a minute; a connection that is reused costs one port, ever.</figcaption></figure>
+<p>The diagnosis is three commands on the client:</p>
+<ul>
+<li><code>ss -s</code> for the <code>timewait</code> total;</li>
+<li><code>ss -tan state time-wait</code>, counted by peer address and port, to find the destination that holds most of them;</li>
+<li>the request rate to that destination, against the range in <code>net.ipv4.ip_local_port_range</code> divided by 60.</li>
+</ul>
+<p>If the rate is above the budget, the fix is to stop opening a connection per request. That usually means a client object, session or pool created once and reused instead of one per call. In the lab, one reused connection carried 2,000 requests on one port. Widening the port range, adding destination addresses, or <code>tcp_tw_reuse</code> raise the ceiling, and L24 measured each. <code>tcp_tw_recycle</code>, the fix in old blog posts, was removed from Linux in 4.12 because it broke clients behind NAT.</p>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;Our servers show tens of thousands of sockets in <code>TIME-WAIT</code>. Is that a problem?&rdquo; On a server, usually not. Its <code>TIME-WAIT</code> sockets have many different peer addresses and ports, they are small, and the kernel caps them with <code>tcp_max_tw_buckets</code>. It is a problem on a client, a proxy or a NAT gateway that opens many connections to <em>one</em> destination, because the 4-tuple has only the source port left to vary. The strong answer counts <code>TIME-WAIT</code> by destination on the side that is failing, compares the connection rate with ports &divide; 60, and fixes reuse before touching sysctls.</p></div></section>
+
+<section id="s6"><div class="steptag"><b>06</b> Scenario five</div><h2><code>OOMKilled</code>, exit code 137</h2>
+<p>The ticket: a pod restarts every few hours, <code>kubectl get pod</code> shows <code>OOMKilled</code>, and its last state says <code>exitCode: 137</code>. The first guess, &ldquo;double the memory limit&rdquo;, is sometimes right. L14 explained the OOM killer and how to read its report. This scenario is about what the exit code does and does not prove, and about which memory counts.</p>
+<p>137 is 128 + 9: the process ended on signal 9, <code>SIGKILL</code>. The OOM killer sends <code>SIGKILL</code>, but so do <code>docker kill</code>, <code>kill -9</code>, a kubelet whose grace period ran out after a liveness-probe failure, and a supervisor giving up. The lab ran five containers. Four had a 128&nbsp;MiB limit and no swap; the fifth had no memory problem at all:</p>
+<figure><div class="blueprint"><svg viewBox="0 0 680 400" role="img" aria-label="Static evidence matrix of five containers. a: an unbounded in-memory cache as PID 1 grew to 112 MiB with memory.current at 115 MiB and was killed: exit code 137, OOMKilled true. b: a shell as PID 1 ran the same cache as a child: the child's exit status was 137, memory.events showed max 36, oom 1, oom_kill 1, oom_group_kill 0, memory.peak 128 MiB, and the container exited 0 with OOMKilled true. c: reading a 512 MiB file into a 128 MiB container: file cache 125 MiB, memory.events max 1,559, oom_kill 0, exit 0, OOMKilled false. d: writing 512 MiB through the page cache: dd was killed with file_dirty at 122 MiB, oom_kill 1, exit 0, OOMKilled true. e: a container with no memory limit killed with docker kill -s KILL: exit 137, OOMKilled false. The kernel log for the cache said Memory cgroup out of memory: Killed process (python3) total-vm 144,948 kB, anon-rss 129,660 kB">
+<text class="lbl-xs" x="20" y="18">FIVE CONTAINERS, TWO SIGNALS TO READ · 128 MiB limit, no swap (a–d) · §07, experiment 5</text>
+<g class="lbl-xs"><text x="20" y="42">CONTAINER</text><text x="262" y="42">EXIT CODE</text><text x="338" y="42">OOMKilled</text><text x="420" y="42">memory.events / memory.stat</text></g>
+<line x1="20" y1="50" x2="660" y2="50" stroke="#D2C7B0"/>
+<rect class="node-r" x="20" y="58" width="232" height="52" rx="7"/><text class="lbl-sm" x="30" y="78">a · cache as PID 1</text><text class="lbl-xs" x="30" y="96">grew to 112 MiB, then killed</text>
+<text class="wire-mono t-rust" x="262" y="88">137</text><text class="wire-mono t-rust" x="338" y="88">true</text><text class="lbl-xs" x="420" y="80">gone with the container</text><text class="lbl-xs" x="420" y="96">kernel log: anon-rss 129,660 kB</text>
+<rect class="node-a" x="20" y="118" width="232" height="52" rx="7"/><text class="lbl-sm" x="30" y="138">b · shell PID 1, cache child</text><text class="lbl-xs" x="30" y="156">child status 137; shell lived</text>
+<text class="wire-mono t-green" x="262" y="148">0</text><text class="wire-mono t-rust" x="338" y="148">true</text><text class="lbl-xs" x="420" y="140">max 36 · oom 1 · oom_kill 1</text><text class="lbl-xs" x="420" y="156">oom_group_kill 0 · peak 128 MiB</text>
+<rect class="node-g" x="20" y="178" width="232" height="52" rx="7"/><text class="lbl-sm" x="30" y="198">c · read a 512 MiB file</text><text class="lbl-xs" x="30" y="216">clean page cache</text>
+<text class="wire-mono t-green" x="262" y="208">0</text><text class="wire-mono t-green" x="338" y="208">false</text><text class="lbl-xs" x="420" y="200">file 125 MiB · max 1,559</text><text class="lbl-xs" x="420" y="216">oom_kill 0: reclaimed, not killed</text>
+<rect class="node-a" x="20" y="238" width="232" height="52" rx="7"/><text class="lbl-sm" x="30" y="258">d · write 512 MiB, buffered</text><text class="lbl-xs" x="30" y="276">dirty page cache; dd killed</text>
+<text class="wire-mono t-green" x="262" y="268">0</text><text class="wire-mono t-rust" x="338" y="268">true</text><text class="lbl-xs" x="420" y="260">file_dirty 122 MiB · max 39</text><text class="lbl-xs" x="420" y="276">oom_kill 1: dirty pages pinned</text>
+<rect class="node" x="20" y="298" width="232" height="52" rx="7"/><text class="lbl-sm" x="30" y="318">e · docker kill -s KILL</text><text class="lbl-xs" x="30" y="336">no memory limit, no pressure</text>
+<text class="wire-mono t-rust" x="262" y="328">137</text><text class="wire-mono t-green" x="338" y="328">false</text><text class="lbl-xs" x="420" y="320">no OOM at all:</text><text class="lbl-xs" x="420" y="336">137 is just SIGKILL</text>
+<rect x="20" y="360" width="640" height="34" rx="8" fill="#FDFBF6" stroke="#D2C7B0"/>
+<text class="lbl-xs" x="34" y="381">Exit 137 without OOM (e); OOM with exit 0 (b, d). oom_kill and the kernel log decide it.</text>
+</svg></div><figcaption>FIG. 6 — exit code 137 means <code>SIGKILL</code>; only the cgroup's <code>oom_kill</code> counter and the kernel's log say the OOM killer sent it.</figcaption></figure>
+<p>Four readings from FIG. 6 carry over to any cluster:</p>
+<ul>
+<li><strong>137 alone proves only <code>SIGKILL</code>.</strong> Container e exited 137 with <code>OOMKilled false</code>. It had no memory problem; something killed it. On Kubernetes, check the events for a failed liveness probe or a preemption before blaming memory.</li>
+<li><strong>The OOM flag can be true with exit code 0.</strong> In container b, the OOM killer chose the cache, the biggest process, and the shell that was PID 1 survived, printed the child's 137, and exited 0. Docker still reported <code>OOMKilled true</code>: the flag followed the OOM kill inside the container, not PID 1's exit. Kubernetes avoids this half-dead state on cgroup&nbsp;v2. Since v1.28 the kubelet sets <code>memory.oom.group</code> to 1 on each container's cgroup, so the kernel kills all of its processes together. The kubelet option <code>singleProcessOOMKill</code>, added in v1.32, turns that off.</li>
+<li><strong>The cgroup's counters are the proof.</strong> <code>memory.events</code> in container b: <code>max 36</code>, the times usage reached the limit and reclaim ran; <code>oom 1</code>; and <code>oom_kill 1</code>, the number of processes killed. <code>memory.peak</code> read 128&nbsp;MiB, the limit itself. The kernel log named the victim and its memory: <code>Memory cgroup out of memory: Killed process … (python3) total-vm:144948kB, anon-rss:129660kB</code>. Anonymous memory, the cache's bytes, was almost all of it.</li>
+<li><strong>Clean cache is reclaimed; dirty cache must be written first.</strong> Reading a 512&nbsp;MiB file into the 128&nbsp;MiB container hit the limit 1,559 times, and each time the kernel dropped clean file pages: <code>oom_kill 0</code>. Writing 512&nbsp;MiB through the page cache was different. <code>dd</code> was killed with 122&nbsp;MiB of dirty pages charged to the cgroup, which cannot be dropped until they reach the disk. That happened in all nine tries across the lab's runs, on a kernel with cgroup writeback enabled. The same write with <code>O_DIRECT</code>, which bypasses the cache, finished both times it was tried.</li>
+</ul>
+<div class="tradeoff"><table><thead><tr><th>What you see</th><th>What it means</th><th>Confirm with</th><th>First fix</th></tr></thead><tbody>
+<tr><td><code>OOMKilled</code>, exit 137; <code>oom_kill</code> rising; anonymous memory near the limit</td><td>The container's own memory hit <code>memory.max</code></td><td><code>memory.events</code>, <code>memory.stat</code> <code>anon</code>, the kernel log line</td><td>Find the growth: a heap profile, an unbounded cache, a leak. Raise the limit only to measured peak plus headroom</td></tr>
+<tr><td>Exit 137, <code>OOMKilled</code> false</td><td>Someone else sent <code>SIGKILL</code></td><td>Pod events: probe failures, preemption, a grace period that ran out</td><td>Fix the probe or the shutdown path (L06)</td></tr>
+<tr><td>A runtime's own error, such as Java's <code>OutOfMemoryError</code>, and an exit code the process chose</td><td>The runtime's heap cap, set below the container's limit</td><td>The application log; the runtime's heap flags</td><td>Size the heap from the container limit, leaving room for everything off-heap</td></tr>
+<tr><td>Pod phase <code>Failed</code> with an eviction message, then a new pod elsewhere</td><td>Node-pressure eviction by the kubelet, not the OOM killer</td><td>Node conditions, kubelet events, the node's available memory</td><td>Requests closer to real usage, so the scheduler stops overpacking the node</td></tr>
+<tr><td><code>file_dirty</code> large at the kill; the writer died</td><td>Dirty page cache filled the limit faster than writeback emptied it</td><td><code>memory.stat</code> <code>file_dirty</code> and <code>file_writeback</code></td><td>Flush as you write (<code>fdatasync</code> every few MiB), <code>O_DIRECT</code>, or more headroom</td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="k">What the interviewer probes next</span><p>&ldquo;A pod shows <code>OOMKilled</code>. Walk me through it.&rdquo; Exit code 137 means <code>SIGKILL</code>, and the <code>OOMKilled</code> reason says the runtime saw an OOM kill in the container's cgroup. Confirm with <code>memory.events</code> and the kernel log. Then decide whether the usage was legitimate, so the limit is too low, or growth, so there is a leak. <code>memory.stat</code> splits anonymous memory from file cache, and clean cache does not cause OOM kills.</p>
+<p>The follow-ups: the difference between the container's limit and the node running out (L14), what <code>memory.oom.group</code> does to a container with several processes, why a JVM needs its heap sized below the limit, and why a pod can be <code>OOMKilled</code> while the node has plenty of free memory: the limit is per container.</p></div></section>
+
+<section id="s7"><div class="steptag"><b>07</b> Build</div><h2>Five tickets, reproduced</h2>
+<div class="worked"><div class="whead"><span class="wk">Verification checkpoint</span><span class="pill e">Runnable</span><span class="lc">Docker · Debian 13 · Python 3.13 · sysstat 12.7 · perf 6.12 · strace 6.13 · tcpdump 4.99</span></div><div class="wbody">
+<div class="wname">One server, one client, five capped containers: every symptom produced, then split by its evidence</div><p class="wprompt"><code>l35-lab.sh</code> builds the image and runs <code>inside.sh</code> in one privileged container. Inside, two network namespaces, <code>cli</code> and <code>srv</code>, are joined by a veth pair with 5&nbsp;ms of <code>netem</code> delay each way. It runs four experiments:</p>
+<ul>
+<li><code>svc spin</code> after 500 clients hang up: <code>pidstat</code>, <code>perf stat</code>, <code>strace -c</code>, <code>ss</code> and throughput, then the same for <code>svc fixed</code> (1);</li>
+<li><code>svc leak</code> under a 1,024-descriptor limit: 2,400 requests, <code>/proc/PID/limits</code>, the descriptors grouped by target, then a burst of idle clients, the listen queue, CPU and a curl timeout (2);</li>
+<li>five ways a connection ends: no listener, <code>REJECT</code>, <code>DROP</code>, a close with the request unread, and a process killed mid-request, each seen by curl, by Python's errno and by <code>tcpdump</code> (3);</li>
+<li>a connection per request against 200 client ports, then the <code>TIME-WAIT</code> sockets counted by side and destination (4).</li>
+</ul>
+<p>Then, from the host, it runs five containers for experiment 5. Four are capped with <code>--memory 128m --memory-swap 128m</code>: the cache as PID 1, the cache under a shell, a 512&nbsp;MiB read, and a 512&nbsp;MiB buffered write. The fifth is killed with <code>docker kill -s KILL</code>. Experiment 5 also drops the VM's page cache once, from a privileged container, so that the read starts cold.</p>
+<p>Nothing on the host changes. The namespaces, firewall rules and sysctls disappear with the privileged container, and the script removes its containers and volume at the end.</p>
+<div class="wsteps"><div class="ws"><span class="wsk">1 · Predict</span><p>Before running, predict:</p>
+<ul>
+<li>the spinning server's voluntary context switches, its system-call rate, and its throughput against the fixed build;</li>
+<li>how many requests the leaky server serves before the first 500, and what a new client sees once <code>accept</code> fails;</li>
+<li>which of the five endings give the same errno, and how long the dropped one takes;</li>
+<li>which request number fails with 200 client ports, and which side holds the <code>TIME-WAIT</code> sockets;</li>
+<li>each container's exit code and <code>OOMKilled</code> flag.</li>
+</ul></div><div class="ws"><span class="wsk">2 · Run</span><p>Put the eight files in one folder and run <code>sh l35-lab.sh</code>. It takes about four minutes once the image is built. Most of that is experiment 2's 2,400 requests, which run one at a time.</p></div><div class="ws"><span class="wsk">3 · Read the evidence</span><p>For each experiment, write the command whose output separated the two candidate causes, and the line of output that did it.</p></div></div>
+<p class="codetag">dockerfile · Dockerfile.l35</p>
+<pre class="code"><code>FROM debian:13
+RUN apt-get update &amp;&amp; DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      iproute2 iptables procps sysstat strace tcpdump curl python3 util-linux linux-perf \
+    &amp;&amp; rm -rf /var/lib/apt/lists/*
+WORKDIR /lab</code></pre>
+<p class="codetag">python · svc.py</p>
+<pre class="code"><code># svc.py: a tiny HTTP server on one level-triggered epoll loop, with one bug per mode.
+#   usage: python3 svc.py MODE PORT        MODE is fixed, spin or leak
+#   fixed  when recv() returns b'' the peer has closed: unregister and close the socket
+#   spin   BUG: on b'' it just returns, so the socket stays registered, in CLOSE-WAIT, readable forever
+#   leak   BUG: every request opens the audit log; GET /bad returns before closing it
+import os, select, socket, sys
+
+mode, port = sys.argv[1], int(sys.argv[2])
+OK = b'HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nok\n'
+BAD = b'HTTP/1.1 400 Bad Request\r\nContent-Length: 4\r\n\r\nbad\n'
+FAIL = b'HTTP/1.1 500 Internal Server Error\r\nContent-Length: 5\r\n\r\nfail\n'
+seen = {}
+
+def note(err):                                    # log an error the 1st, 10th, 100th ... time only
+    seen[err] = seen.get(err, 0) + 1
+    if seen[err] in (1, 10, 100, 1000, 10000, 100000, 1000000):
+        print(f'svc: {err} (x{seen[err]})', file=sys.stderr, flush=True)
+
+ls = socket.socket()
+ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+ls.bind(('0.0.0.0', port)); ls.listen(128); ls.setblocking(False)
+ep = select.epoll()                               # level-triggered unless EPOLLET is asked for
+ep.register(ls, select.EPOLLIN)
+conns = {}
+
+def handle(fd):
+    s = conns[fd]
+    try:
+        data = s.recv(4096)
+    except ConnectionError:
+        data = b''
+    if not data:                                  # the peer sent FIN: this socket is in CLOSE-WAIT
+        if mode == 'spin':
+            return                                # BUG: no close, so epoll reports it again at once
+        ep.unregister(fd); s.close(); del conns[fd]
+        return
+    bad = data.startswith(b'GET /bad')
+    if mode == 'leak':
+        try:
+            log = os.open('/tmp/audit.log', os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+        except OSError as e:
+            note(f'open audit.log: {e.strerror}'); s.sendall(FAIL); return
+        if bad:
+            s.sendall(BAD); return                # BUG: returns before os.close(log)
+        os.write(log, data.split(b'\r\n', 1)[0] + b'\n'); os.close(log)
+    s.sendall(BAD if bad else OK)
+
+while True:
+    for fd, ev in ep.poll():
+        if fd == ls.fileno():
+            try:
+                c, _ = ls.accept()
+            except OSError as e:
+                note(f'accept: {e.strerror}'); continue
+            c.setblocking(False); conns[c.fileno()] = c; ep.register(c, select.EPOLLIN)
+        else:
+            handle(fd)</code></pre>
+<p class="codetag">python · load.py</p>
+<pre class="code"><code># load.py: the client side of the experiments.
+#   load.py hangup HOST PORT N    N connections: one request each, read the reply, close (the client closes first)
+#   load.py rate   HOST PORT S    one keep-alive connection, requests back to back for S seconds: req/s
+#   load.py mixed  HOST PORT N    N requests, a new connection each, every other one GET /bad
+#   load.py churn  HOST PORT N    like hangup, as fast as possible, until connect fails or N is reached
+#   load.py reuse  HOST PORT N    N requests on one connection
+#   load.py hold   HOST PORT N    open N connections, send nothing, and keep them open for 60 s
+import socket, sys, time
+
+cmd, host, port, n = sys.argv[1], sys.argv[2], int(sys.argv[3]), float(sys.argv[4])
+REQ = b'GET / HTTP/1.1\r\nHost: svc\r\n\r\n'
+
+def ask(s, req=REQ):
+    s.sendall(req); buf = b''
+    while not buf.endswith(b'\n\n') and not buf.endswith((b'ok\n', b'bad\n', b'fail\n')):
+        chunk = s.recv(4096)
+        if not chunk:
+            raise ConnectionError('server closed')
+        buf += chunk
+    return buf.split(b' ', 2)[1].decode()          # the status code
+
+if cmd in ('hangup', 'churn', 'mixed'):
+    t0, done, codes, ports = time.monotonic(), 0, {}, set()
+    try:
+        for i in range(int(n)):
+            s = socket.create_connection((host, port), timeout=2)
+            ports.add(s.getsockname()[1])
+            req = b'GET /bad HTTP/1.1\r\nHost: svc\r\n\r\n' if cmd == 'mixed' and i % 2 else REQ
+            code = ask(s, req); codes[code] = codes.get(code, 0) + 1
+            s.close(); done += 1
+    except OSError as e:
+        print(f'  request {done + 1} failed after {time.monotonic() - t0:.3f} s: {type(e).__name__}: {e}')
+    print(f'  {done} requests completed in {time.monotonic() - t0:.3f} s, status codes {codes}, '
+          f'{len(ports)} distinct local ports')
+elif cmd == 'rate':
+    s = socket.create_connection((host, port)); t0 = time.monotonic(); k = 0; worst = 0.0
+    while time.monotonic() - t0 &lt; n:
+        t = time.monotonic(); ask(s); worst = max(worst, time.monotonic() - t); k += 1
+    print(f'  {k / n:,.0f} requests/s on one connection, slowest {worst * 1e3:.2f} ms')
+elif cmd == 'reuse':
+    s = socket.create_connection((host, port)); t0 = time.monotonic()
+    for i in range(int(n)):
+        ask(s)
+    print(f'  {int(n)} requests on one connection from local port {s.getsockname()[1]} '
+          f'in {time.monotonic() - t0:.3f} s')
+    s.close()
+elif cmd == 'hold':
+    held = [socket.create_connection((host, port)) for i in range(int(n))]
+    print(f'  holding {len(held)} idle connections; every connect() returned', flush=True)
+    time.sleep(60)</code></pre>
+<p class="codetag">python · edge.py</p>
+<pre class="code"><code># edge.py: two servers that end a connection badly, one connection each.
+#   edge.py reset PORT   accept, wait 0.1 s so the request arrives, close without reading it
+#   edge.py crash PORT   accept, read the request, then die from SIGKILL before replying
+import os, signal, socket, sys, time
+
+how, port = sys.argv[1], int(sys.argv[2])
+ls = socket.socket(); ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+ls.bind(('0.0.0.0', port)); ls.listen(8)
+c, _ = ls.accept()
+if how == 'reset':
+    time.sleep(0.1); c.close()                    # unread data in the receive queue: the kernel sends RST
+else:
+    c.recv(4096); os.kill(os.getpid(), signal.SIGKILL)   # nothing unread: the kernel closes with FIN</code></pre>
+<p class="codetag">python · probe.py</p>
+<pre class="code"><code># probe.py: what an application sees. Connect, send one request, read; print the outcome and its errno.
+import errno, socket, sys, time
+
+host, port = sys.argv[1], int(sys.argv[2]); t = time.monotonic()
+try:
+    s = socket.create_connection((host, port))
+    s.sendall(b'GET / HTTP/1.1\r\nHost: svc\r\n\r\n')
+    data = s.recv(4096)
+    outcome = f'recv returned {len(data)} bytes' + (' (EOF: the peer closed)' if not data else '')
+except OSError as e:
+    outcome = f'{type(e).__name__}, errno {e.errno} {errno.errorcode.get(e.errno, "")}'
+print(f'    python: {outcome} after {time.monotonic() - t:.3f} s')</code></pre>
+<p class="codetag">python · hog.py</p>
+<pre class="code"><code># hog.py: an in-memory cache that never evicts. It grows 16 MiB a step, writing every byte,
+# and prints what its cgroup has charged so far.
+import sys, time
+
+cache = []
+for step in range(1, 65):
+    cache.append(b'x' * (16 &lt;&lt; 20))               # 16 MiB, every page touched
+    cur = int(open('/sys/fs/cgroup/memory.current').read()) &gt;&gt; 20
+    print(f'  hog: cache {step * 16} MiB, cgroup memory.current {cur} MiB', flush=True)
+    time.sleep(0.05)
+print('  hog: finished without being killed', flush=True)</code></pre>
+<p class="codetag">sh · inside.sh</p>
+<pre class="code"><code>#!/bin/sh
+# inside.sh: runs in one privileged container. A client and a server namespace, joined by a veth pair
+# with 5 ms of delay each way, reproduce four production tickets; l35-lab.sh adds the fifth, OOMKilled.
+set -u
+W=/tmp/w; mkdir -p $W
+C="ip netns exec cli"; S="ip netns exec srv"; SRV=10.35.1.20
+ip netns add cli; ip netns add srv
+ip link add c0 netns cli type veth peer name s0 netns srv
+ip -n cli addr add 10.35.1.10/24 dev c0; ip -n srv addr add $SRV/24 dev s0
+for n in cli srv; do ip -n $n link set lo up; done; ip -n cli link set c0 up; ip -n srv link set s0 up
+$C tc qdisc add dev c0 root netem delay 5ms; $S tc qdisc add dev s0 root netem delay 5ms
+mountpoint -q /sys/kernel/tracing || mount -t tracefs tracefs /sys/kernel/tracing
+start() { $S "$@" 2&gt;&gt; $W/svc.log &amp; sleep 0.5; PID=$(pgrep -nf "svc.py"); }
+use() {  # one line of pidstat: CPU split and context switches per second, over 3 s
+  pidstat -u -w -h -p $1 3 1 | awk 'NR == 4 { print "  pidstat -u -w, 3 s: %usr " $4 "  %system " $5 "  %CPU " $8 "  cswch/s " $10 "  nvcswch/s " $11 }'
+}
+
+echo "## 1 · CPU at 100% with almost no traffic: svc spin, after 500 clients came and went"
+start python3 /lab/svc.py spin 8080
+$C python3 /lab/load.py hangup $SRV 8080 500
+sleep 1; use $PID
+perf stat -e raw_syscalls:sys_enter -p $PID -- sleep 2 2&gt;&amp;1 | awk '/raw_syscalls/ { gsub(",", "", $1); printf "  perf stat, 2 s: %d system calls, %.0f per second\n", $1, $1 / 2 }'
+timeout -s INT 2 strace -c -p $PID 2&gt;&amp;1 | awk 'NR &lt;= 2 || / (epoll_wait|epoll_pwait|recvfrom|total)$/' | sed 's/^/  strace -c: /'
+echo "  CLOSE-WAIT sockets on :8080: $($S ss -tan state close-wait '( sport = :8080 )' | tail -n +2 | wc -l)"
+$S ss -tanp state close-wait '( sport = :8080 )' | sed -n 2p | tr -s ' ' | sed 's/^/  ss -tanp: /'
+echo "  socket descriptors held by svc: $(ls -l /proc/$PID/fd | grep -c socket)"
+$S python3 /lab/load.py rate 127.0.0.1 8080 3
+kill $PID; sleep 0.5
+echo "  -- the same 500 clients against svc fixed:"
+start python3 /lab/svc.py fixed 8080
+$C python3 /lab/load.py hangup $SRV 8080 500
+sleep 1; use $PID
+echo "  CLOSE-WAIT sockets on :8080: $($S ss -tan state close-wait '( sport = :8080 )' | tail -n +2 | wc -l)"
+$S python3 /lab/load.py rate 127.0.0.1 8080 3
+kill $PID; sleep 0.5
+
+echo "## 2 · Too many open files: svc leak, soft and hard limit 1,024, one client at a time"
+start prlimit --nofile=1024:1024 python3 /lab/svc.py leak 8080
+$C python3 /lab/load.py mixed $SRV 8080 2400
+sed 's/^/  log: /' $W/svc.log | tail -2
+grep 'open files' /proc/$PID/limits | tr -s ' ' | sed 's/^/  \/proc\/PID\/limits: /'
+echo "  descriptors open: $(ls /proc/$PID/fd | wc -l)"
+ls -l /proc/$PID/fd | awk 'NR &gt; 1 { print $NF }' | sed -E 's/\[[0-9]+\]//' | sort | uniq -c | sort -rn | sed 's/^ */  by target: /'
+echo "  -- two idle clients connect, as a burst would:"
+$C python3 /lab/load.py hold $SRV 8080 2 &amp; H=$!; sleep 1.5
+sed 's/^/  log: /' $W/svc.log | tail -1
+$S ss -ltn '( sport = :8080 )' | tr -s ' ' | sed 's/^/  ss -ltn: /'
+use $PID
+$C curl -s -m 3 -o /dev/null -w '  curl: exit %{exitcode} after %{time_total} s: %{errormsg}\n' http://$SRV:8080/
+kill $H $PID; sleep 0.5
+
+echo "## 3 · Refused, reset or timed out: five ways a connection ends, seen by curl and tcpdump"
+$S iptables -A INPUT -p tcp --dport 8082 -j REJECT
+$S iptables -A INPUT -p tcp --dport 8083 -j DROP
+$S python3 /lab/edge.py reset 8084 &amp; $S python3 /lab/edge.py crash 8085 &amp; sleep 0.5
+$C sysctl -qw net.ipv4.tcp_syn_retries=2
+for p in 8081 8082 8083 8084 8085; do
+  case $p in 8081) d="nothing listening";; 8082) d="iptables REJECT";; 8083) d="iptables DROP, tcp_syn_retries 2";;
+             8084) d="server closes without reading";; 8085) d="server killed after reading";; esac
+  $C tcpdump -i c0 -n --immediate-mode -U -w $W/$p.pcap "port $p or icmp" 2&gt;/dev/null &amp; T=$!; sleep 0.5
+  echo "  :$p, $d"
+  $C curl -s -o /dev/null -w '    curl: exit %{exitcode} after %{time_total} s: %{errormsg}\n' http://$SRV:$p/
+  sleep 0.3; kill $T; sleep 0.2
+  case $p in 8084) $S python3 /lab/edge.py reset 8084 &amp; sleep 0.3;; 8085) $S python3 /lab/edge.py crash 8085 &amp; sleep 0.3;; esac
+  $C python3 /lab/probe.py $SRV $p
+  tcpdump -n -ttttt -r $W/$p.pcap 2&gt;/dev/null | sed -E 's/^ *00:00:0?//; s/(seq|ack|win|options|length) .*//; s/, $//' \
+    | cut -c1-96 | sed 's/^/    /'
+done
+
+echo "## 4 · TIME-WAIT: a new connection per request, client port range cut to 200 ports"
+start python3 /lab/svc.py fixed 8080
+$C sysctl -qw net.ipv4.ip_local_port_range="40000 40199"
+$C python3 /lab/load.py reuse $SRV 8080 2000
+$C python3 /lab/load.py churn $SRV 8080 1000
+$C ss -s | grep -E '^TCP:' | sed 's/^/  client ss -s: /'
+echo "  client TIME-WAIT to :8080 from ports 40000-40199: $($C ss -tan state time-wait '( dport = :8080 and sport &gt;= :40000 and sport &lt;= :40199 )' | tail -n +2 | wc -l)"
+$C ss -tano state time-wait | sed -n 2p | tr -s ' ' | sed 's/^/  client ss -tano: /'
+echo "  server TIME-WAIT on :8080: $($S ss -tan state time-wait '( sport = :8080 )' | tail -n +2 | wc -l)"
+kill $PID</code></pre>
+<p class="codetag">sh · l35-lab.sh</p>
+<pre class="code"><code>#!/bin/sh
+# l35-lab.sh: build the image, run inside.sh in one privileged container (network namespaces, netem,
+# iptables, perf and strace need it), then reproduce OOMKilled in containers capped at 128 MiB.
+set -u
+docker build -q -t osn-l35 -f Dockerfile.l35 . &gt;/dev/null
+docker run --rm --privileged -v "$PWD":/lab osn-l35 sh -c 'uname -r; python3 --version; curl --version | head -1
+  pidstat -V | head -1; strace -V | head -1; perf --version; sh /lab/inside.sh'
+
+M="--memory 128m --memory-swap 128m"
+echo "## 5 · OOMKilled: four containers capped at 128 MiB without swap, and one killed by hand"
+echo "  -- a: the cache is PID 1"
+docker run --name l35-a $M -v "$PWD":/lab osn-l35 python3 /lab/hog.py | tail -2
+docker inspect -f '  docker inspect: ExitCode {{.State.ExitCode}}  OOMKilled {{.State.OOMKilled}}' l35-a
+echo "  -- b: a shell is PID 1 and runs the cache as its child"
+docker run --name l35-b $M -v "$PWD":/lab osn-l35 sh -c 'python3 /lab/hog.py &gt; /tmp/hog.out; echo "  child exit status $?"
+  tail -1 /tmp/hog.out; sed "s/^/  memory.events: /" /sys/fs/cgroup/memory.events
+  echo "  memory.peak: $(($(cat /sys/fs/cgroup/memory.peak) &gt;&gt; 20)) MiB"'
+docker inspect -f '  docker inspect: ExitCode {{.State.ExitCode}}  OOMKilled {{.State.OOMKilled}}' l35-b
+echo "  -- c: read a 512 MiB file, after dropping the VM's page cache: clean cache, reclaimable"
+docker volume create l35-data &gt;/dev/null
+docker run --rm -v l35-data:/v osn-l35 dd if=/dev/zero of=/v/big bs=1M count=512 conv=fsync 2&gt;/dev/null
+docker run --rm --privileged osn-l35 sh -c 'sync; echo 3 &gt; /proc/sys/vm/drop_caches'
+docker run --name l35-c $M -v l35-data:/v osn-l35 sh -c 'dd if=/v/big of=/dev/null bs=1M 2&gt;&amp;1 | tail -1 | sed "s/^/  dd: /"
+  awk "/^(anon|file) / { printf \"  memory.stat: %s %d MiB\n\", \$1, \$2 / 1048576 }" /sys/fs/cgroup/memory.stat
+  grep -E "^(max|oom_kill) " /sys/fs/cgroup/memory.events | sed "s/^/  memory.events: /"'
+docker inspect -f '  docker inspect: ExitCode {{.State.ExitCode}}  OOMKilled {{.State.OOMKilled}}' l35-c
+echo "  -- d: write 512 MiB through the page cache instead: dirty pages must reach the disk first"
+docker run --name l35-d $M -v l35-data:/v osn-l35 sh -c 'dd if=/dev/zero of=/v/big2 bs=1M count=512 2&gt;&amp;1 | tail -1 | sed "s/^/  dd: /"
+  awk "/^(anon|file|file_dirty|file_writeback) / { printf \"  memory.stat: %s %d MiB\n\", \$1, \$2 / 1048576 }" /sys/fs/cgroup/memory.stat
+  grep -E "^(max|oom_kill) " /sys/fs/cgroup/memory.events | sed "s/^/  memory.events: /"'
+docker inspect -f '  docker inspect: ExitCode {{.State.ExitCode}}  OOMKilled {{.State.OOMKilled}}' l35-d
+echo "  -- e: no memory problem at all, killed with docker kill -s KILL"
+docker run -d --name l35-e osn-l35 sleep 300 &gt;/dev/null; sleep 1; docker kill -s KILL l35-e &gt;/dev/null; docker wait l35-e &gt;/dev/null
+docker inspect -f '  docker inspect: ExitCode {{.State.ExitCode}}  OOMKilled {{.State.OOMKilled}}' l35-e
+echo "  -- the kernel's own account, from the VM's log:"
+docker run --rm --privileged osn-l35 dmesg | grep -E 'Memory cgroup out of memory: Killed process [0-9]+ \(python3\)' | tail -1 \
+  | sed -E 's/^\[ *[0-9.]+\] //; s/(.{0,150}).*/\1/; s/^/  dmesg: /'
+docker rm l35-a l35-b l35-c l35-d l35-e &gt;/dev/null; docker volume rm l35-data &gt;/dev/null</code></pre>
+<p class="codetag">output from the verification run</p>
+<pre class="code"><code>6.10.14-linuxkit
+Python 3.13.5
+curl 8.14.1 (aarch64-unknown-linux-gnu) libcurl/8.14.1 OpenSSL/3.5.9 zlib/1.3.1 brotli/1.1.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0.21.2 libssh2/1.11.1 nghttp2/1.64.0 nghttp3/1.8.0 librtmp/2.3 OpenLDAP/2.6.10
+sysstat version 12.7.5
+strace -- version 6.13
+perf version 6.12.121
+## 1 · CPU at 100% with almost no traffic: svc spin, after 500 clients came and went
+  500 requests completed in 12.251 s, status codes {'200': 500}, 500 distinct local ports
+  pidstat -u -w, 3 s: %usr 71.33  %system 28.67  %CPU 100.00  cswch/s 0.00  nvcswch/s 6.33
+  perf stat, 2 s: 2935916 system calls, 1467958 per second
+  strace -c: strace: Process 30 attached
+  strace -c: strace: Process 30 detached
+  strace -c:  97.75    0.148579           6     23399           recvfrom
+  strace -c:   2.25    0.003427          72        47           epoll_pwait
+  strace -c: 100.00    0.152006           6     23446           total
+  CLOSE-WAIT sockets on :8080: 500
+  ss -tanp: 0 0 10.35.1.20:8080 10.35.1.10:52868 users:(("python3",pid=30,fd=336))
+  socket descriptors held by svc: 501
+  2,072 requests/s on one connection, slowest 5.71 ms
+  -- the same 500 clients against svc fixed:
+  500 requests completed in 13.505 s, status codes {'200': 500}, 500 distinct local ports
+  pidstat -u -w, 3 s: %usr 0.00  %system 0.00  %CPU 0.00  cswch/s 0.00  nvcswch/s 0.00
+  CLOSE-WAIT sockets on :8080: 0
+  15,489 requests/s on one connection, slowest 12.41 ms
+## 2 · Too many open files: svc leak, soft and hard limit 1,024, one client at a time
+  2400 requests completed in 72.221 s, status codes {'200': 1018, '400': 1018, '500': 364}, 2400 distinct local ports
+  log: svc: open audit.log: Too many open files (x10)
+  log: svc: open audit.log: Too many open files (x100)
+  /proc/PID/limits: Max open files 1024 1024 files 
+  descriptors open: 1023
+  by target: 1018 /tmp/audit.log
+  by target: 1 socket:
+  by target: 1 pipe:
+  by target: 1 anon_inode:[eventpoll]
+  by target: 1 /tmp/w/svc.log
+  by target: 1 /dev/null
+  -- two idle clients connect, as a burst would:
+  holding 2 idle connections; every connect() returned
+  log: svc: accept: Too many open files (x100000)
+  ss -ltn: State Recv-Q Send-Q Local Address:Port Peer Address:Port
+  ss -ltn: LISTEN 1 128 0.0.0.0:8080 0.0.0.0:* 
+  pidstat -u -w, 3 s: %usr 84.00  %system 16.33  %CPU 100.33  cswch/s 0.00  nvcswch/s 7.33
+  curl: exit 28 after 3.008457 s: Operation timed out after 3008 milliseconds with 0 bytes received
+## 3 · Refused, reset or timed out: five ways a connection ends, seen by curl and tcpdump
+  :8081, nothing listening
+    curl: exit 7 after 0.013802 s: Failed to connect to 10.35.1.20 port 8081 after 13 ms: Could not connect to server
+    python: ConnectionRefusedError, errno 111 ECONNREFUSED after 0.020 s
+    0.000000 IP 10.35.1.10.49148 &gt; 10.35.1.20.8081: Flags [S]
+    0.006728 IP 10.35.1.20.8081 &gt; 10.35.1.10.49148: Flags [R.]
+  :8082, iptables REJECT
+    curl: exit 7 after 0.012928 s: Failed to connect to 10.35.1.20 port 8082 after 12 ms: Could not connect to server
+    python: ConnectionRefusedError, errno 111 ECONNREFUSED after 0.015 s
+    0.000000 IP 10.35.1.10.40366 &gt; 10.35.1.20.8082: Flags [S]
+    0.006889 IP 10.35.1.20 &gt; 10.35.1.10: ICMP 10.35.1.20 tcp port 8082 unreachable
+  :8083, iptables DROP, tcp_syn_retries 2
+    curl: exit 28 after 7.165503 s: Failed to connect to 10.35.1.20 port 8083 after 7166 ms: Could not connect to server
+    python: TimeoutError, errno 110 ETIMEDOUT after 7.181 s
+    0.000000 IP 10.35.1.10.40842 &gt; 10.35.1.20.8083: Flags [S]
+    1.020851 IP 10.35.1.10.40842 &gt; 10.35.1.20.8083: Flags [S]
+    2.048297 IP 10.35.1.10.40842 &gt; 10.35.1.20.8083: Flags [S]
+    3.070610 IP 10.35.1.10.40842 &gt; 10.35.1.20.8083: Flags [S]
+    4.098255 IP 10.35.1.10.40842 &gt; 10.35.1.20.8083: Flags [S]
+    5.117609 IP 10.35.1.10.40842 &gt; 10.35.1.20.8083: Flags [S]
+  :8084, server closes without reading
+    curl: exit 56 after 0.128518 s: Recv failure: Connection reset by peer
+    python: ConnectionResetError, errno 104 ECONNRESET after 0.132 s
+    0.000000 IP 10.35.1.10.58102 &gt; 10.35.1.20.8084: Flags [S]
+    0.006722 IP 10.35.1.20.8084 &gt; 10.35.1.10.58102: Flags [S.]
+    0.013176 IP 10.35.1.10.58102 &gt; 10.35.1.20.8084: Flags [.]
+    0.013188 IP 10.35.1.10.58102 &gt; 10.35.1.20.8084: Flags [P.]
+    0.020096 IP 10.35.1.20.8084 &gt; 10.35.1.10.58102: Flags [.]
+    0.122020 IP 10.35.1.20.8084 &gt; 10.35.1.10.58102: Flags [R.]
+  :8085, server killed after reading
+    curl: exit 52 after 0.029104 s: Empty reply from server
+    python: recv returned 0 bytes (EOF: the peer closed) after 0.026 s
+    0.000000 IP 10.35.1.10.45738 &gt; 10.35.1.20.8085: Flags [S]
+    0.006564 IP 10.35.1.20.8085 &gt; 10.35.1.10.45738: Flags [S.]
+    0.012388 IP 10.35.1.10.45738 &gt; 10.35.1.20.8085: Flags [.]
+    0.012403 IP 10.35.1.10.45738 &gt; 10.35.1.20.8085: Flags [P.]
+    0.018626 IP 10.35.1.20.8085 &gt; 10.35.1.10.45738: Flags [.]
+    0.022445 IP 10.35.1.20.8085 &gt; 10.35.1.10.45738: Flags [F.]
+    0.029155 IP 10.35.1.10.45738 &gt; 10.35.1.20.8085: Flags [F.]
+    0.036425 IP 10.35.1.20.8085 &gt; 10.35.1.10.45738: Flags [.]
+## 4 · TIME-WAIT: a new connection per request, client port range cut to 200 ports
+  2000 requests on one connection from local port 40104 in 29.478 s
+  request 200 failed after 5.517 s: OSError: [Errno 99] Cannot assign requested address
+  199 requests completed in 5.517 s, status codes {'200': 199}, 199 distinct local ports
+  client ss -s: TCP:   238 (estab 0, closed 238, orphaned 0, timewait 201)
+  client TIME-WAIT to :8080 from ports 40000-40199: 200
+  client ss -tano: 0 0 10.35.1.10:40006 10.35.1.20:8080 timer:(timewait,57sec,0) 
+  server TIME-WAIT on :8080: 1
+## 5 · OOMKilled: four containers capped at 128 MiB without swap, and one killed by hand
+  -- a: the cache is PID 1
+  hog: cache 96 MiB, cgroup memory.current 99 MiB
+  hog: cache 112 MiB, cgroup memory.current 115 MiB
+  docker inspect: ExitCode 137  OOMKilled true
+  -- b: a shell is PID 1 and runs the cache as its child
+Killed
+  child exit status 137
+  hog: cache 112 MiB, cgroup memory.current 116 MiB
+  memory.events: low 0
+  memory.events: high 0
+  memory.events: max 36
+  memory.events: oom 1
+  memory.events: oom_kill 1
+  memory.events: oom_group_kill 0
+  memory.peak: 128 MiB
+  docker inspect: ExitCode 0  OOMKilled true
+  -- c: read a 512 MiB file, after dropping the VM's page cache: clean cache, reclaimable
+  dd: 536870912 bytes (537 MB, 512 MiB) copied, 0.596724 s, 900 MB/s
+  memory.stat: anon 0 MiB
+  memory.stat: file 125 MiB
+  memory.events: max 1559
+  memory.events: oom_kill 0
+  docker inspect: ExitCode 0  OOMKilled false
+  -- d: write 512 MiB through the page cache instead: dirty pages must reach the disk first
+Killed
+  memory.stat: anon 0 MiB
+  memory.stat: file 122 MiB
+  memory.stat: file_dirty 122 MiB
+  memory.stat: file_writeback 0 MiB
+  memory.events: max 39
+  memory.events: oom_kill 1
+  docker inspect: ExitCode 0  OOMKilled true
+  -- e: no memory problem at all, killed with docker kill -s KILL
+  docker inspect: ExitCode 137  OOMKilled false
+  -- the kernel's own account, from the VM's log:
+  dmesg: Memory cgroup out of memory: Killed process 38185 (python3) total-vm:144948kB, anon-rss:129660kB, file-rss:5308kB, shmem-rss:0kB, UID:0 pgtables:340kB</code></pre>
+<p>What to confirm in your own output:</p>
+<ul>
+<li>The spinning server uses a full CPU with almost no voluntary switches and on the order of a million system calls a second. <code>strace -c</code> shows hundreds of <code>recvfrom</code> per <code>epoll_pwait</code>, <code>ss</code> shows 500 <code>CLOSE-WAIT</code> sockets, and the fixed build idles at 0%.</li>
+<li>The leaky server's descriptors are almost all one file. The first 500 comes after about 1,018 leaked descriptors. Once <code>accept</code> fails, <code>Recv-Q</code> is non-zero, the CPU is at 100%, and curl times out instead of getting an error.</li>
+<li>The two refusals share an errno and differ only on the wire, as an RST against an ICMP message. The drop times out after six SYNs one second apart. The reset arrives after the request, and the killed server sends a FIN.</li>
+<li>Request 200 fails with errno 99, with the <code>TIME-WAIT</code> sockets on the client and about a minute left on each.</li>
+<li>Exit code 137 appears once without an OOM. <code>OOMKilled true</code> appears with exit code 0, and the clean read is never killed.</li>
+</ul>
+<p>Six details need the lab's context:</p>
+<ul>
+<li><strong>Python's share of the spin.</strong> The loop is Python, so most of its CPU was user time, 71%, spent in the interpreter between system calls. A C or Go server with the same bug spends a larger share in the kernel and makes more calls a second. The tells are the same: no voluntary switches, a huge call rate, and <code>CLOSE-WAIT</code>.</li>
+<li><strong>Run-to-run variation.</strong> Across three runs, the spin made 1.05, 1.48 and 1.47 million calls a second. It served 1,729, 1,251 and 2,072 requests a second, against 19,283, 12,640 and 15,489 for the fixed build. The failed-<code>accept</code> log line reached 1,000,000 in one run and 100,000 in the other two, within the same 1.5&nbsp;s. The status-code split, the descriptor count, the five endings, the port count and the OOM flags were identical every time.</li>
+<li><strong>The SYN timing is this kernel's.</strong> 6.10 has <code>tcp_syn_linear_timeouts</code> (4), so the SYNs went out one second apart. On kernels before 6.5, the same experiment would show 1, 2 and 4&nbsp;s gaps.</li>
+<li><strong>The extra <code>TIME-WAIT</code> sockets.</strong> The client's <code>ss -s</code> counted 201: the 200 from experiment 4 and one older one. The server's single <code>TIME-WAIT</code> on 8080 came from experiment 2. Killing <code>svc leak</code> closed its held connection from the server side first.</li>
+<li><strong>The page-cache drop is VM-wide.</strong> <code>echo 3 &gt; /proc/sys/vm/drop_caches</code> in a privileged container empties the page cache of the whole Docker VM. Do it only on a lab machine.</li>
+<li><strong>Dirty pages and OOM depend on the kernel and the disk.</strong> On this kernel and its virtual disk, a 512&nbsp;MiB buffered write into 128&nbsp;MiB was killed every time. How fast writeback drains, and how hard the kernel throttles the writer, differ between kernels and storage. The safe lesson is the general one: only clean cache is free to reclaim.</li>
+</ul>
+<p><strong>Local verification:</strong> the eight files above were run unchanged on Docker Desktop's <code>6.10.14-linuxkit</code> kernel (aarch64, 8 CPUs) on 8 December 2026, and the listing is that run's output. Only that kernel was measured. The behaviour it relies on was checked against the kernel documentation, the man pages, RFC&nbsp;9293 and the Kubernetes sources listed below.</p></div></div>
+<div class="say"><span class="k">Explain it aloud</span><p>&ldquo;Every production symptom has a look-alike, so I split before I fix. For 100% CPU with low throughput, I check whether the thread ever sleeps. In my lab it made zero voluntary context switches and 1.5 million system calls a second, almost all <code>recvfrom</code>. <code>ss</code> showed 500 <code>CLOSE-WAIT</code> sockets: the code returned on end-of-file without closing, so level-triggered <code>epoll</code> reported them for ever. Throughput fell from 15,000 requests a second to 2,000.</p>
+<p>For &lsquo;too many open files&rsquo; I read <code>/proc/PID/limits</code> and group <code>/proc/PID/fd</code> by target. 1,018 descriptors on one log file with one client at a time is a leak, not demand. Once <code>accept</code> failed, the connection sat in the listen queue, the loop spun, and clients saw timeouts rather than errors.</p>
+<p>For connection errors I sort by what came back. A refusal is an RST or an ICMP error in one round trip, and both give <code>ECONNREFUSED</code>. A timeout is silence and SYN retries, 131&nbsp;s by default. A reset arrives on an established connection, for example when a server closes without reading. A process that crashes usually sends a FIN, so the client sees an empty reply.</p>
+<p>&lsquo;Cannot assign requested address&rsquo; means the client ran out of ports to one destination, because the side that closes first holds <code>TIME-WAIT</code> for 60 seconds. The fix is connection reuse. And exit code 137 only means <code>SIGKILL</code>, so I confirm OOM with the cgroup's <code>oom_kill</code> counter and the kernel log, and I check anonymous memory against file cache before I raise a limit.&rdquo;</p>
+<p class="plain">Follow-ups: voluntary against involuntary switches, <code>perf stat</code> against <code>strace</code> cost, <code>CLOSE-WAIT</code> and who must close, level- against edge-triggered <code>epoll</code>, <code>EPOLLRDHUP</code>, <code>EMFILE</code> against <code>ENFILE</code>, soft and hard limits, the accept-queue spin and the spare-descriptor trick, health checks that only connect, RST against ICMP refusals, <code>REJECT</code> against <code>DROP</code>, <code>tcp_syn_retries</code> and linear SYN backoff, connect and read timeouts, RST on close with unread data, <code>SO_LINGER</code> 0, middlebox idle timeouts, <code>EADDRNOTAVAIL</code>, ports &divide; 60, which side holds <code>TIME-WAIT</code>, <code>tcp_tw_reuse</code> and the removed <code>tcp_tw_recycle</code>, 128 + signal number, <code>memory.events</code> and <code>memory.peak</code>, <code>memory.oom.group</code> and <code>singleProcessOOMKill</code>, clean against dirty page cache, eviction against OOM kill, JVM heap sizing.</p></div></section>
+
+<section id="practice"><div class="steptag"><b>↗</b> Practice</div><h2>Observe → Diagnose → Design</h2><div class="ladder">
+<div class="rung"><b>Observe · 20 minutes</b><p>Run <code>l35-lab.sh</code>. Then, on a Linux machine of your own:</p>
+<ul>
+<li>Pick a long-running service and record <code>ls /proc/PID/fd | wc -l</code>, <code>grep 'open files' /proc/PID/limits</code> and <code>ss -tanp state close-wait | grep -c pid=PID</code>. Take them again an hour later. Did anything grow?</li>
+<li>Run <code>pidstat -u -w 1 5</code> for the busiest processes, and name each one's pattern: computing, waiting, saturated, or spinning.</li>
+<li>Run <code>curl -s -o /dev/null -w '%{exitcode} %{time_total} %{errormsg}\n'</code> against a closed port on <code>localhost</code>, a port you <code>DROP</code> with a local firewall rule, and a host on your network that is switched off. Capture each with <code>tcpdump</code>.</li>
+<li>Read <code>memory.events</code> and <code>memory.stat</code> for a container you run: <code>cat /sys/fs/cgroup/memory.events</code> inside it, or the container's directory under <code>/sys/fs/cgroup</code> on the host.</li>
+</ul></div>
+<div class="rung"><b>Diagnose · 15 minutes</b><p>Four reports. For each, give the splitting question, the command, the output that would confirm your leading cause, and the fix.</p>
+<ol type="a">
+<li>A Node.js API's CPU sits at 100% on one core after a deploy, even at night. <code>pidstat -w</code> shows 2 voluntary switches a second, and <code>ss</code> shows 3,000 sockets in <code>CLOSE-WAIT</code> on its port.</li>
+<li>A Java service logs <code>Too many open files</code> once a week, always about six days after a restart. Its traffic peaks daily at 400 concurrent connections, and its limit is 65,536.</li>
+<li>Calls from one service to another fail with <code>connection reset by peer</code> roughly every few minutes, always on the first request after a quiet period. Both sides log nothing unusual.</li>
+<li>A pod is <code>OOMKilled</code> every night during a backup job that streams a 20&nbsp;GiB database dump to a file on a volume. The application's heap is steady at 300&nbsp;MiB against a 1&nbsp;GiB limit.</li>
+</ol></div>
+<div class="rung"><b>Design · 25 minutes</b><p>Write the runbook entries an on-call engineer would follow for these five symptoms in a Kubernetes fleet. For each, decide:</p>
+<ul>
+<li>the first command, and what output would point each way;</li>
+<li>what evidence to capture before restarting anything;</li>
+<li>which metrics to alert on so the symptom is caught early. Candidates are descriptors as a share of the limit, <code>CLOSE-WAIT</code> counts, <code>TIME-WAIT</code> by destination, <code>oom_kill</code> and <code>memory.peak</code> against the limit, and connect errors split by errno;</li>
+<li>which client defaults to change everywhere: connect and read timeouts, connection pooling, and retries with backoff.</li>
+</ul></div>
+</div><div class="callout tip"><span class="k">Practise the arithmetic</span>
+<ul>
+<li><strong>Spin cost.</strong> 23,399 <code>recvfrom</code> over 47 <code>epoll_pwait</code> &asymp; 498 reads per wake-up, one for each of the 500 <code>CLOSE-WAIT</code> sockets. At 1.47 million calls a second, that is about 2,900 empty loops a second. Each real request waits behind one of them.</li>
+<li><strong>Descriptor budget.</strong> 1,024 &minus; 5 base &minus; 1 for the connection being served = 1,018 leaks before the first <code>EMFILE</code>. Half the requests leaked, so the wall came after 2,036 requests: 1,018 &times; 200 and 1,018 &times; 400, with the 364 that followed returning 500.</li>
+<li><strong>Connect timeout.</strong> With <code>tcp_syn_linear_timeouts</code> 4, SYN retransmissions wait 1, 1, 1, 1, 1, 2, 4, 8, 16 and 32&nbsp;s, which is 67&nbsp;s to the last one. Add a final 64&nbsp;s wait and the default connect fails after 131&nbsp;s.</li>
+<li><strong>Port budget.</strong> Ports &divide; 60&nbsp;s: 200 &rarr; 3.3 new connections a second to one destination, and the default 28,232 &rarr; about 470. A job making 1,000 requests a second with a new connection each runs out of the default range in about 28&nbsp;s at most, and sooner if other connections share the range.</li>
+<li><strong>Exit codes.</strong> 128 + signal: 137 is <code>SIGKILL</code> (9), 143 is <code>SIGTERM</code> (15), and 139 is <code>SIGSEGV</code> (11). Only the first can come from the OOM killer, and it can come from many other places.</li>
+</ul></div></section>
+
+<section id="summary"><div class="steptag"><b>★</b> Review</div><h2>Six takeaways</h2><div class="takeaways">
+<div class="tk"><span class="num">01</span><b>Split before you fix</b><span>Every symptom has a look-alike with the opposite fix. The first command should separate them: a counter, not a tracer.</span></div>
+<div class="tk"><span class="num">02</span><b>A thread that never sleeps</b><span>100% CPU, 0 voluntary switches, 1.47M calls/s, 500 CLOSE-WAIT: a level-triggered EOF never consumed. Throughput 2,072 against 15,489.</span></div>
+<div class="tk"><span class="num">03</span><b>Leaks name themselves</b><span>1,018 descriptors on one file with one client: a leak. After the wall, accept fails, the loop spins, and clients time out.</span></div>
+<div class="tk"><span class="num">04</span><b>Sort errors by the wire</b><span>RST or ICMP in 13 ms: refused. Silence and SYN retries: timed out, 131 s by default. RST mid-request: reset. A crash sends FIN.</span></div>
+<div class="tk"><span class="num">05</span><b>Closing first costs a port</b><span>200 ports, 60 s each: request 200 failed with errno 99. One reused connection carried 2,000 requests on one port.</span></div>
+<div class="tk"><span class="num">06</span><b>137 means SIGKILL</b><span>Exit 137 with no OOM, and OOMKilled with exit 0. memory.events oom_kill and the kernel log decide; clean cache never caused a kill.</span></div>
+</div></section>
+
+<section id="self-test"><div class="steptag"><b>?</b> Active recall</div><h2>Self-test</h2>
+<details class="self-test-question"><summary>1. A service uses a full CPU while traffic is near zero. Which counters split the likely causes, what did each show in the lab, and what was the bug?</summary><p><code>pidstat -u -w</code> splits on sleeping. Voluntary switches near zero with involuntary ones low means a thread that never waits and is not being preempted: a loop. Many involuntary switches would mean saturation or a quota instead. The lab showed 100% CPU, 0.00 voluntary and 6.33 involuntary switches a second.</p><p><code>perf stat -e raw_syscalls:sys_enter</code> counted 1.47 million system calls a second. A 2-second <code>strace -c</code> showed about 498 <code>recvfrom</code> for every <code>epoll_pwait</code>, and <code>ss</code> showed 500 <code>CLOSE-WAIT</code> sockets owned by the server. The handler returned on <code>recv</code> giving 0 bytes without closing. With level-triggered <code>epoll</code>, an end of file stays readable, so every wait returned all 500 at once. The fix is to close on end of file. Throughput went from 2,072 to 15,489 requests a second.</p></details>
+<details class="self-test-question"><summary>2. Logs say &ldquo;Too many open files&rdquo;. In what order do you collect evidence, how do you tell a leak from demand, and what did the lab's clients see after the wall?</summary><p>First the process's real limit in <code>/proc/PID/limits</code>, not the shell's <code>ulimit -n</code>. Then the count, twice and some time apart. Then <code>ls -l /proc/PID/fd</code> grouped by target. A count far above concurrent connections that grows with uptime, pointing at one repeated target, is a leak. The lab had 1,018 links to one audit log with one client at a time. A count that tracks connections and falls with load is demand.</p><p>After the wall, <code>open</code> failed first, so requests got 500s: 364 of them. Then <code>accept</code> failed. The queued connection stayed in the listen queue (<code>Recv-Q 1</code>), the listener stayed readable, and the level-triggered loop spun at 100% CPU, logging at least 100,000 failed accepts in 1.5&nbsp;s. A new curl request connected, because the kernel completes handshakes, and then timed out after 3&nbsp;s with nothing received.</p></details>
+<details class="self-test-question"><summary>3. Two connection attempts both fail with <code>ECONNREFUSED</code> in about 13&nbsp;ms. How can they have different causes, and how do you tell? How does a timeout differ, and how long does one take by default?</summary><p>One port had no listener, so the server's TCP answered the SYN with an RST. The other was blocked by a firewall <code>REJECT</code> rule, which answered with an ICMP port-unreachable message, and Linux reports that to the application as the same <code>ECONNREFUSED</code>. Only the capture separates them: an RST against an ICMP message. The firewall's rule counters also show it. A <code>REJECT</code> rule that sends a TCP reset would look identical on the wire.</p><p>A <code>DROP</code> returns nothing. The client retransmits its SYN and finally fails with <code>ETIMEDOUT</code>: after 7.2&nbsp;s with <code>tcp_syn_retries</code> 2 in the lab, with SYNs one second apart because of <code>tcp_syn_linear_timeouts</code>. With the defaults, the kernel documentation gives 131&nbsp;s, which is why clients need their own connect timeout.</p></details>
+<details class="self-test-question"><summary>4. When does a client get &ldquo;connection reset by peer&rdquo;, and why did the server that was killed with <code>SIGKILL</code> not cause one?</summary><p>A reset is an RST on an established connection. In the lab it came from a server that closed its socket while the request was still unread in the receive queue: RFC&nbsp;9293 says the TCP should then send an RST to show that data was lost. Other sources are <code>SO_LINGER</code> with a zero timeout, a write to a socket the peer has already reset, and NAT gateways or load balancers that dropped an idle flow and answer the next packet with an RST.</p><p>The killed server had already read the request, so nothing was pending. When the process died, its kernel closed the socket normally with a FIN. The client got an end of file: curl's exit 52, &ldquo;Empty reply from server&rdquo;, and <code>recv</code> returning 0 bytes in Python.</p></details>
+<details class="self-test-question"><summary>5. A batch job fails with &ldquo;Cannot assign requested address&rdquo; while the upstream is healthy. What is happening, how do you confirm it, and what is the fix?</summary><p><code>connect</code> failed with <code>EADDRNOTAVAIL</code>: the client has no free local port for that destination. Each connection it closes first stays in <code>TIME-WAIT</code> for 60 seconds on Linux, holding its 4-tuple. Confirm on the client with <code>ss -s</code> for the total and <code>ss -tan state time-wait</code> counted by destination. Then compare the connection rate with the port range divided by 60. The lab's 200 ports allowed 199 new connections in 5.5&nbsp;s, then request 200 failed, with each socket showing about 57&nbsp;s left.</p><p>The fix is reuse: one client object or pool, not a connection per request. One reused connection carried 2,000 requests on one port. Widening the range or <code>tcp_tw_reuse</code> raise the ceiling (L24). <code>tcp_tw_recycle</code> was removed in Linux 4.12. On a server, a large <code>TIME-WAIT</code> count across many peers is usually harmless.</p></details>
+<details class="self-test-question"><summary>6. A container exits with code 137. What does that prove, how do you confirm an OOM kill, and why did the lab's file read never get killed when the file write did?</summary><p>137 is 128 + 9: the process died from <code>SIGKILL</code>. The lab's <code>docker kill -s KILL</code> produced 137 with <code>OOMKilled false</code>, and a container whose child was OOM-killed exited 0 with <code>OOMKilled true</code>. To confirm, read the cgroup's <code>memory.events</code> (<code>oom_kill</code> above 0) and the kernel log line &ldquo;Memory cgroup out of memory: Killed process …&rdquo;, which names the victim and its anonymous RSS. On Kubernetes with cgroup&nbsp;v2, <code>memory.oom.group</code> is set by the kubelet since v1.28, so all of the container's processes die together unless <code>singleProcessOOMKill</code> is set.</p><p>Reading fills the cache with clean pages, which the kernel can drop at once. The 512&nbsp;MiB read hit the limit 1,559 times with <code>oom_kill 0</code>. Writing fills it with dirty pages, which must reach the disk before they can be dropped. The buffered write was killed with 122&nbsp;MiB of <code>file_dirty</code> charged to the cgroup in every try on the lab's kernel, while the same write with <code>O_DIRECT</code> finished.</p></details>
+</section>
+
+<section id="sources" class="sources-section"><div class="steptag"><b>↗</b> Primary sources</div><h2>Official sources &amp; further reading</h2><ol>
+<li>Linux kernel documentation (docs.kernel.org):
+<ul>
+<li><a href="https://docs.kernel.org/networking/ip-sysctl.html">IP Sysctl</a>: <code>tcp_syn_retries</code> (67&nbsp;s to the last retransmission and 131&nbsp;s to the failure with the defaults), <code>tcp_syn_linear_timeouts</code> (default 4), <code>ip_local_port_range</code> (32768&ndash;60999), <code>tcp_tw_reuse</code> (default 2) and <code>tcp_tw_reuse_delay</code>, <code>tcp_max_tw_buckets</code>, <code>somaxconn</code>.</li>
+<li><a href="https://docs.kernel.org/admin-guide/cgroup-v2.html">Control Group v2</a>: <code>memory.events</code> (<code>max</code>, <code>oom</code>, <code>oom_kill</code>, <code>oom_group_kill</code>), <code>memory.oom.group</code>, <code>memory.peak</code>, <code>memory.current</code>, and the <code>memory.stat</code> fields <code>anon</code>, <code>file</code>, <code>file_dirty</code> and <code>file_writeback</code>.</li>
+<li>The commit that made the first SYN backoffs linear, <a href="https://github.com/torvalds/linux/commit/ccce324dabfe">tcp: make the first N SYN RTO backoffs linear</a> (ccce324dabfe, in Linux 6.5); <a href="https://www.kernel.org/">kernel.org</a>: 7.3.8 stable and 6.18.67 longterm, as of 8 December 2026.</li>
+</ul></li>
+<li>Man pages (man-pages 6.19):
+<ul>
+<li><a href="https://man7.org/linux/man-pages/man7/epoll.7.html">epoll(7)</a>: level-triggered as the default, edge-triggered delivery only on change, reading until <code>EAGAIN</code>; <a href="https://man7.org/linux/man-pages/man2/epoll_ctl.2.html">epoll_ctl(2)</a>: <code>EPOLLRDHUP</code>.</li>
+<li><a href="https://man7.org/linux/man-pages/man2/accept.2.html">accept(2)</a>: <code>EMFILE</code>, the per-process limit, against <code>ENFILE</code>, the system-wide one; <a href="https://man7.org/linux/man-pages/man2/getrlimit.2.html">getrlimit(2)</a>: <code>RLIMIT_NOFILE</code>; <a href="https://man7.org/linux/man-pages/man5/proc_pid_limits.5.html">proc_pid_limits(5)</a>.</li>
+<li><a href="https://man7.org/linux/man-pages/man2/connect.2.html">connect(2)</a>: <code>ECONNREFUSED</code>, <code>ETIMEDOUT</code>, <code>EADDRNOTAVAIL</code>; <a href="https://man7.org/linux/man-pages/man7/tcp.7.html">tcp(7)</a>; <a href="https://man7.org/linux/man-pages/man7/socket.7.html">socket(7)</a>: <code>SO_LINGER</code>.</li>
+<li><a href="https://man7.org/linux/man-pages/man1/pidstat.1.html">pidstat(1)</a>: <code>cswch/s</code> and <code>nvcswch/s</code>; <a href="https://man7.org/linux/man-pages/man8/ss.8.html">ss(8)</a>: state filters and <code>-p</code>; <a href="https://man7.org/linux/man-pages/man1/prlimit.1.html">prlimit(1)</a>; <a href="https://man7.org/linux/man-pages/man8/iptables-extensions.8.html">iptables-extensions(8)</a>: <code>REJECT</code> and <code>--reject-with</code>.</li>
+</ul></li>
+<li>Protocols and tools:
+<ul>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9293.html">RFC 9293 — TCP</a>: &sect;3.6.1, an RST when a connection is closed with received data pending (SHLD-3), and <code>TIME-WAIT</code> for 2&times;MSL (MUST-13).</li>
+<li><a href="https://curl.se/libcurl/c/libcurl-errors.html">libcurl error codes</a>: 7 <code>CURLE_COULDNT_CONNECT</code>, 28 <code>CURLE_OPERATION_TIMEDOUT</code>, 52 <code>CURLE_GOT_NOTHING</code>, 56 <code>CURLE_RECV_ERROR</code>; the <a href="https://curl.se/docs/manpage.html">curl manual</a> for <code>--write-out</code>.</li>
+<li><a href="https://github.com/torvalds/linux/blob/master/tools/perf/Documentation/perf-stat.txt">perf-stat</a> in the kernel tree; <a href="https://docs.docker.com/reference/cli/docker/container/run/">docker container run</a>: <code>--memory</code> and <code>--memory-swap</code>.</li>
+</ul></li>
+<li>Kubernetes (v1.37):
+<ul>
+<li><a href="https://kubernetes.io/docs/tasks/configure-pod-container/assign-memory-resource/">Assign Memory Resources to Containers and Pods</a>: a container over its limit is terminated, shown as <code>OOMKilled</code> with <code>exitCode: 137</code>, and restarted.</li>
+<li><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/">Node-pressure Eviction</a>: the kubelet sets an evicted pod's phase to <code>Failed</code>, and controllers replace it.</li>
+<li>Kubelet: <a href="https://github.com/kubernetes/kubernetes/blob/master/staging/src/k8s.io/kubelet/config/v1beta1/types.go">KubeletConfiguration types</a>, <code>singleProcessOOMKill</code> (default false on cgroup&nbsp;v2); <a href="https://github.com/kubernetes/kubernetes/blob/master/pkg/kubelet/kuberuntime/kuberuntime_container_linux.go">kuberuntime_container_linux.go</a>, where <code>memory.oom.group</code> is set to 1; changelogs for <a href="https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.28.md">v1.28</a> (#117793) and <a href="https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.32.md">v1.32</a> (#126096).</li>
+</ul></li>
+<li>Earlier lessons with their own sources: L05 (context switches), L06 (signals and shutdown), L14 (the OOM killer), L15 (descriptors and <code>RLIMIT_NOFILE</code>), L17 (<code>epoll</code>), L20 (NAT), L21 (sockets), L22 (states, refused, reset and timed out), L24 (<code>TIME-WAIT</code> and ports), L29 (load balancers), L31 (cgroups), L33 (the USE method, <code>perf</code> and <code>strace</code> costs).</li>
+</ol></section>
+
+<nav class="course-nav" aria-label="Course navigation">
+<a data-nav="previous" href="lesson-34-what-happens-when-you-type-a-url-end-to-end.html">&larr; Previous</a><a data-nav="index" href="index.html">Course index</a><a data-nav="next" href="index.html">Next: course index &rarr;</a></nav>
+<footer>LESSON 35 &middot; BUILD: PRODUCTION DEBUGGING SCENARIOS &middot; ORIGINAL INTERACTIVE STUDY CHAPTER<br>Review, replay, and quiz yourself freely.</footer>
+</main></div>
+
+<script>
+  /* progress bar */
+  var bar=document.getElementById('progress');
+  function onScroll(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;
+    bar.style.width=(m>0?(h.scrollTop/m*100):0)+'%';}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  /* scroll-spy nav */
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        if(map[e.target.id])map[e.target.id].classList.add('active');}});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){obs.observe(s);});
+  }
+
+  /* mobile drawer */
+  var toc=document.getElementById('toc'),btn=document.getElementById('menubtn');
+  btn.addEventListener('click',function(){toc.classList.toggle('open');});
+  toc.addEventListener('click',function(e){if(e.target.closest('a'))toc.classList.remove('open');});
+
+  /* ---- reusable animated stepper engine ---- */
+  function makeStepper(root, steps, onStep){
+    if(!root) return;
+    var svg=root.querySelector('svg');
+    var packet=svg.querySelector('.packet');
+    var numEl=root.querySelector('.stepnum');
+    var txtEl=root.querySelector('.steptext');
+    var btnPlay=root.querySelector('[data-act="play"]');
+    var stage=Array.prototype.slice.call(svg.querySelectorAll('.st'));
+    var i=0, playing=false, raf=null, timer=null;
+
+    function pointAt(path,t){var L=path.getTotalLength(),p=path.getPointAtLength(L*t);
+      packet.setAttribute('cx',p.x);packet.setAttribute('cy',p.y);}
+    function animate(path){cancelAnimationFrame(raf);var dur=850,start=null;
+      function frame(ts){if(start===null)start=ts;var t=Math.min((ts-start)/dur,1);
+        pointAt(path,t);if(t<1)raf=requestAnimationFrame(frame);}
+      raf=requestAnimationFrame(frame);}
+
+    function show(idx,doAnim){
+      i=idx;var s=steps[idx];
+      numEl.textContent='Step '+(idx+1)+' / '+steps.length;
+      txtEl.textContent=s.text;
+      var act=s.active||[];
+      stage.forEach(function(el){var on=act.indexOf(el.id)!==-1;
+        el.classList.toggle('dim',act.length>0 && !on);});
+      if(onStep)onStep(idx,s);
+      if(s.path){var p=svg.querySelector('#'+s.path);
+        if(p){packet.style.display='';
+          packet.setAttribute('fill',s.reject?'var(--rust)':'var(--blueprint)');
+          if(doAnim)animate(p);else pointAt(p,1);}
+      }else{packet.style.display='none';}
+    }
+    function stop(){playing=false;btnPlay.innerHTML='&#9654; Play';clearInterval(timer);cancelAnimationFrame(raf);}
+    function play(){
+      if(playing){stop();return;}
+      playing=true;btnPlay.innerHTML='&#10073;&#10073; Pause';
+      if(i>=steps.length-1)show(0,true);else show(i,true);
+      timer=setInterval(function(){if(i>=steps.length-1){stop();return;}show(i+1,true);},1900);
+    }
+    root.querySelector('[data-act="next"]').onclick=function(){stop();show(Math.min(i+1,steps.length-1),true);};
+    root.querySelector('[data-act="prev"]').onclick=function(){stop();show(Math.max(i-1,0),false);};
+    root.querySelector('[data-act="restart"]').onclick=function(){stop();show(0,false);};
+    btnPlay.onclick=play;
+    show(0,false);
+  }
+
+  function _g(id){return document.getElementById(id);}
+  var SVGNS='http://www.w3.org/2000/svg';
+
+  /* steps that only change some fields: carry the rest over from the step before */
+  function _carry(base, raw, fresh){
+    var out=[], cur={}, k;
+    for(k in base) cur[k]=base[k];
+    raw.forEach(function(r){
+      fresh.forEach(function(f){ cur[f]=''; });
+      for(k in r) cur[k]=r[k];
+      var copy={}; for(k in cur) copy[k]=cur[k];
+      out.push(copy);
+    });
+    return out;
+  }
+  function _el(tag, attrs, text){
+    var e=document.createElementNS(SVGNS, tag), k;
+    for(k in attrs) e.setAttribute(k, attrs[k]);
+    if(text!==undefined) e.textContent=text;
+    return e;
+  }
+
+  /* FIG 2: the spinning server, one counter at a time */
+  makeStepper(_g('fig-spin'), _carry(
+    {clk:'', lk:'', r1:'', r2:'', r3:'', v:'', n:''},
+    [
+    {text:'pidstat over 3 s: one full CPU, 71% user and 29% system, and 0.00 voluntary context switches a second. The thread never waits for anything.',
+     active:['f2-s0'], clk:'svc spin, 500 clients gone, no traffic',
+     t:'Does the busy thread ever sleep?', a:'A thread waiting on a lock, a disk or a packet makes voluntary switches: here 0.00 a second.', b:'A thread preempted because others want the CPU makes involuntary ones: only 6.33 a second.', c:'So it is neither waiting nor crowded out. It runs all the time, 29% of it in the kernel.',
+     lk:'PIDSTAT -U -W -P PID 3 1', r1:'%usr 71.33  %system 28.67  %CPU 100.00', r2:'cswch/s 0.00  nvcswch/s 6.33', r3:'',
+     v:'So far: a loop. Not saturation, and not waiting.', n:'Saturation would show many involuntary switches; a quota, nr_throttled in cpu.stat (L31).'},
+    {text:'perf stat counts system calls inside the kernel without stopping the process: 2,935,916 in 2 s, about 1.47 million a second, with no traffic at all.',
+     active:['f2-s1'], clk:'a 2 s sample',
+     t:'How often does it call the kernel?', a:'perf stat -e raw_syscalls:sys_enter counts each entry in the kernel, with no ptrace stops.', b:'2,935,916 calls in 2 s: 1,467,958 a second, from a server with nothing to do.', c:'A loop that calls the kernel this often and gets nothing done is retrying something.',
+     lk:'PERF STAT -E RAW_SYSCALLS:SYS_ENTER -P PID -- SLEEP 2', r1:'2935916      raw_syscalls:sys_enter', r2:'', r3:'',
+     v:'Next: which calls? Now a short, expensive trace is worth it.', n:'Count first: strace stops the process twice on every call (L33).'},
+    {text:'A 2-second strace -c names them: 23,399 recvfrom and 47 epoll_pwait, about 498 reads per wake-up. strace itself slowed the loop about sixtyfold.',
+     active:['f2-s2'], clk:'a 2 s trace',
+     t:'Which calls? 498 recvfrom for every epoll_pwait', a:'Each epoll_pwait returns hundreds of ready sockets, and each recvfrom returns at once.', b:'Under strace the loop made 23,446 calls in 2 s, against 2.9 million counted by perf.', c:'That is the ptrace cost from L33: attach briefly, once a counter has pointed the way.',
+     lk:'STRACE -C -P PID, 2 S (EXCERPT)', r1:'% time   seconds  usecs/call   calls  syscall', r2:' 97.75  0.148579           6   23399  recvfrom', r3:'  2.25  0.003427          72      47  epoll_pwait',
+     v:'Next: what are those hundreds of ready sockets?', n:''},
+    {text:'ss lists 500 sockets in CLOSE-WAIT on port 8080, all owned by the server. The peers sent their FIN and left; the server never closed its end.',
+     active:['f2-s3'], clk:'a snapshot',
+     t:'500 sockets in CLOSE-WAIT, all owned by svc', a:'CLOSE-WAIT: the peer has closed, and this side has not yet called close() (L22).', b:'ss -p names the owner and the descriptor. /proc/PID/fd agrees: 501 socket descriptors.', c:'One per client that hung up: the count grows with each disconnect, not with load.',
+     lk:'SS -TANP STATE CLOSE-WAIT \'( SPORT = :8080 )\'', r1:'0 0 10.35.1.20:8080 10.35.1.10:52868 users:(("python3",pid=30,fd=336))', r2:'CLOSE-WAIT sockets on :8080: 500', r3:'socket descriptors held by svc: 501',
+     v:'The ready sockets are the dead connections.', n:''},
+    {text:'The handler returns when recv gives 0 bytes, instead of closing. A closed peer stays readable for ever, and level-triggered epoll reports it every time.',
+     active:['f2-s4'], clk:'the source',
+     t:'Why: an end of file that is never consumed', a:'recv() returning 0 bytes means the peer closed. The handler just returned (L17).', b:'Level-triggered epoll reports a descriptor while it is readable, and EOF stays readable.', c:'So each epoll_wait returns all 500 at once, and the loop never sleeps.',
+     lk:'SVC.PY, MODE SPIN', r1:'if not data:', r2:'    if mode == \'spin\':', r3:'        return    # BUG: no close, so epoll reports it again at once',
+     v:'Edge-triggered would not spin. It would stall instead: another bug.', n:''},
+    {text:'Real requests now wait behind about 500 empty reads per loop: 2,072 requests a second on a test connection, against 15,489 for the fixed build.',
+     active:['f2-s4'], clk:'3 s of requests on loopback, each build',
+     t:'What users feel: 7.5 times less throughput', a:'One keep-alive client on loopback, 3 s each: 2,072 requests/s spinning, 15,489 fixed.', b:'Across three runs: 1,251 to 2,072, against 12,640 to 19,283.', c:'Each client that hangs up adds one more empty read to every loop.',
+     lk:'LOAD.PY RATE 127.0.0.1 8080 3', r1:'spin:   2,072 requests/s on one connection, slowest 5.71 ms', r2:'fixed: 15,489 requests/s on one connection, slowest 12.41 ms', r3:'',
+     v:'High CPU and low throughput: one bug.', n:''},
+    {text:'The fix: when recv returns 0, unregister and close. The same 500 clients left no CLOSE-WAIT behind, and the idle server used 0% CPU.',
+     active:['f2-s0','f2-s1','f2-s2','f2-s3','f2-s4'], clk:'svc fixed, the same 500 clients',
+     t:'The fix: close on end of file', a:'Unregister and close() when recv returns 0. Ask for EPOLLRDHUP to see half-closes.', b:'After the same 500 clients: no CLOSE-WAIT sockets, 0.00% CPU, no switches.', c:'The chain: never sleeps, many calls, which calls, which sockets, then the code.',
+     lk:'SVC FIXED, AFTER 500 CLIENTS', r1:'%usr 0.00  %system 0.00  %CPU 0.00  cswch/s 0.00', r2:'CLOSE-WAIT sockets on :8080: 0', r3:'',
+     v:'Four counters and one short trace, and no guessing.', n:''}
+    ], []), function(index, s){
+    _g('f2-clk').textContent=s.clk;
+    _g('f2-t').textContent=s.t; _g('f2-1').textContent=s.a; _g('f2-2').textContent=s.b; _g('f2-3').textContent=s.c;
+    _g('f2-lk').textContent=s.r1?s.lk:''; _g('f2-r1').textContent=s.r1; _g('f2-r2').textContent=s.r2; _g('f2-r3').textContent=s.r3;
+    _g('f2-v').textContent=s.v; _g('f2-n').textContent=s.n;
+  });
+
+  /* FIG 4: five ways a connection ended, packet by packet (times seen at the client) */
+  var F4=[
+    {text:'Port 8081 has no listener. The server\'s TCP answers the SYN with RST 6.7 ms later, and the client reports ECONNREFUSED: refused in one round trip.',
+     head:'PORT 8081 · NOTHING LISTENING · §07, experiment 3', fw:false,
+     pk:[['>','SYN','0.0 ms'],['<r','RST, ACK','6.7 ms']],
+     t:'Refused: the server\'s TCP answers the SYN with a reset', a:'The host is up and reachable, but nothing listens on 8081, so its kernel sends RST.', b:'One round trip, 6.7 ms on the wire: the fastest failure there is.', c:'Look on the server with ss -ltn: wrong port, process down, or bound to 127.0.0.1 (L21).',
+     curl:'curl: exit 7 after 0.013802 s: Failed to connect … Could not connect to server', py:'python: ConnectionRefusedError, errno 111 ECONNREFUSED after 0.020 s'},
+    {text:'Port 8082 is blocked by an iptables REJECT rule. The answer is an ICMP port-unreachable message, and the client reports the same ECONNREFUSED in the same 13 ms.',
+     head:'PORT 8082 · IPTABLES REJECT · §07, experiment 3', fw:true,
+     pk:[['>|','SYN','0.0 ms'],['<i','ICMP port unreachable','6.9 ms']],
+     t:'Also refused: a firewall answers with ICMP instead', a:'iptables REJECT sends ICMP port unreachable, and Linux reports the same ECONNREFUSED.', b:'Same errno, same exit code, same 13 ms. Only the capture shows who answered.', c:'Look at the rules and their counters: iptables -nvL, nft list ruleset, security groups.',
+     curl:'curl: exit 7 after 0.012928 s: Failed to connect … Could not connect to server', py:'python: ConnectionRefusedError, errno 111 ECONNREFUSED after 0.015 s'},
+    {text:'Port 8083 is dropped. No reply ever comes; the client sends six SYNs one second apart and fails with ETIMEDOUT after 7.2 s, with tcp_syn_retries set to 2.',
+     head:'PORT 8083 · IPTABLES DROP, tcp_syn_retries 2 · §07, experiment 3', fw:true,
+     pk:[['>x','SYN','0.00 s'],['>x','SYN, retry 1','1.02 s'],['>x','SYN, retry 2','2.05 s'],['>x','SYN, retry 3','3.07 s'],['>x','SYN, retry 4','4.10 s'],['>x','SYN, retry 5','5.12 s'],['.','gives up: ETIMEDOUT','7.17 s']],
+     t:'Timed out: silence, and SYNs one second apart', a:'iptables DROP discards every SYN, so the client retransmits until it gives up.', b:'Six SYNs a second apart, the linear backoff since Linux 6.5; ETIMEDOUT at 7.2 s.', c:'Defaults: 67 s to the last SYN and failure at 131 s. Set a connect timeout in clients.',
+     curl:'curl: exit 28 after 7.165503 s: Failed to connect … Could not connect to server', py:'python: TimeoutError, errno 110 ETIMEDOUT after 7.181 s'},
+    {text:'Port 8084 accepts, then closes without reading the request. With data still unread, its kernel sends RST instead of FIN, and the client gets ECONNRESET.',
+     head:'PORT 8084 · SERVER CLOSES WITHOUT READING · §07, experiment 3', fw:false,
+     pk:[['>','SYN','0.0 ms'],['<','SYN, ACK','6.7 ms'],['>','ACK','13.2 ms'],['>','GET / (the request)','13.2 ms'],['<','ACK','20.1 ms'],['<r','RST, ACK','122.0 ms']],
+     t:'Reset: the server closed with the request unread', a:'The handshake and the request went through; the server closed without reading it.', b:'Unread data at close, so its kernel sent RST, as RFC 9293 says it should.', c:'Other sources: SO_LINGER 0, a NAT or load balancer that forgot an idle flow.',
+     curl:'curl: exit 56 after 0.128518 s: Recv failure: Connection reset by peer', py:'python: ConnectionResetError, errno 104 ECONNRESET after 0.132 s'},
+    {text:'Port 8085 reads the request and is killed by SIGKILL. Nothing was unread, so its kernel closes normally with FIN, and the client sees an empty reply, not a reset.',
+     head:'PORT 8085 · SERVER KILLED AFTER READING · §07, experiment 3', fw:false,
+     pk:[['>','SYN','0.0 ms'],['<','SYN, ACK','6.6 ms'],['>','ACK','12.4 ms'],['>','GET / (the request)','12.4 ms'],['<','ACK','18.6 ms'],['<','FIN, ACK: the process died','22.4 ms'],['>','FIN, ACK','29.2 ms'],['<','ACK','36.4 ms']],
+     t:'A crash is a FIN, not a reset', a:'The server read the request, then died from SIGKILL before it replied.', b:'Nothing was left unread, so its kernel closed the socket normally: FIN, ACK.', c:'The client sees end of file, an empty reply. Look for crashes, OOM kills, restarts.',
+     curl:'curl: exit 52 after 0.029104 s: Empty reply from server', py:'python: recv returned 0 bytes (EOF: the peer closed) after 0.026 s'},
+    {text:'Five endings, sorted by what came back: an answer in one round trip, silence and retries, a reset mid-request, and an orderly close that nobody expected.',
+     head:'THE FIVE ENDINGS · sorted by what came back', fw:false,
+     rows:[['PORT','CAUSE','ON THE WIRE','ERRNO','CURL'],
+           ['8081','nothing listening','RST, 6.7 ms','ECONNREFUSED','7'],
+           ['8082','firewall REJECT','ICMP, 6.9 ms','ECONNREFUSED','7'],
+           ['8083','firewall DROP','6 SYNs, no reply','ETIMEDOUT','28'],
+           ['8084','closed unread','RST after request','ECONNRESET','56'],
+           ['8085','killed after read','FIN after request','none: EOF','52']],
+     t:'Sort by what came back, not by the message', a:'An answer in one round trip: refused. Silence and retries: timed out.', b:'An RST after the request: reset. A FIN with no reply: the peer closed, or died.', c:'Read the errno or exit code and the time to fail; capture SYN, RST, FIN and ICMP.',
+     curl:'', py:''}
+  ];
+  var CX=236, SX=508, FX=468;
+  makeStepper(_g('fig-end'), F4, function(index, s){
+    var w=_g('f4-wire'); while(w.firstChild) w.removeChild(w.firstChild);
+    _g('f4-head').textContent=s.head;
+    _g('f4-t').textContent=s.t; _g('f4-1').textContent=s.a; _g('f4-2').textContent=s.b; _g('f4-3').textContent=s.c;
+    _g('f4-c').textContent=s.curl; _g('f4-p').textContent=s.py;
+    _g('f4-life').style.display=s.rows?'none':'';
+    if(s.fw){
+      w.appendChild(_el('line',{x1:FX+6,y1:52,x2:FX+6,y2:300,stroke:'#B0532F','stroke-width':1.5,'stroke-dasharray':'5 4'}));
+      w.appendChild(_el('text',{'class':'lbl-xs t-rust',x:FX+10,y:66},'firewall'));
+    }
+    if(s.rows){
+      s.rows.forEach(function(r, k){
+        var y=78+k*30, cls=k===0?'lbl-xs':'wire-mono', xs=[40,100,250,400,560];
+        if(k>0) w.appendChild(_el('rect',{x:30,y:y-17,width:620,height:24,rx:5,fill:k%2?'#FDFBF6':'#F7F3EB',stroke:'#E3DBCB'}));
+        r.forEach(function(c, j){ w.appendChild(_el('text',{'class':cls,x:xs[j],y:y},c)); });
+      });
+      return;
+    }
+    s.pk.forEach(function(p, k){
+      var y=72+k*30, d=p[0], x1, x2, cls, mk;
+      w.appendChild(_el('text',{'class':'wire-mono',x:CX-14,y:y+8,'text-anchor':'end'},p[2]));
+      if(d==='.'){ w.appendChild(_el('text',{'class':'lbl-sm t-rust',x:CX+10,y:y+8},p[1])); return; }
+      if(d==='>'){x1=CX;x2=SX;cls='flow';mk='arrow';}
+      else if(d==='>|'||d==='>x'){x1=CX;x2=FX;cls='flow';mk='arrow';}
+      else if(d==='<'){x1=SX;x2=CX;cls='flow-g';mk='arrow-g';}
+      else if(d==='<r'){x1=SX;x2=CX;cls='flow-r';mk='arrow-r';}
+      else {x1=FX;x2=CX;cls='flow-o';mk='arrow-o';}
+      w.appendChild(_el('path',{'class':cls,d:'M'+x1+' '+y+' L'+x2+' '+(y+12),'marker-end':'url(#'+mk+')'}));
+      w.appendChild(_el('text',{'class':'lbl-xs',x:(CX+(x2>x1?x2:x1))/2,y:y-2,'text-anchor':'middle'},p[1]));
+      if(d==='>x'){
+        w.appendChild(_el('path',{d:'M'+(FX+2)+' '+(y+6)+' l10 10 M'+(FX+12)+' '+(y+6)+' l-10 10',stroke:'#B0532F','stroke-width':2}));
+      }
+    });
+  });
+</script></body></html>

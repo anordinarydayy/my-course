@@ -78,8 +78,8 @@ prep, hosted as static HTML on GitHub Pages.
   concurrency & synchronization, virtual memory, files, the page cache & `epoll`/`io_uring`,
   network foundations (layers, IP & CIDR, routing & NAT), TCP and congestion control, DNS,
   HTTP/2, TLS 1.3, QUIC & HTTP/3, load balancers & CDNs, WebSockets & gRPC streaming,
-  containers & Kubernetes networking, production debugging, and an interview capstone. Thirty-five
-  lessons are live and interactive (35 of 37): all four Phase 0 lessons — why OS & networking
+  containers & Kubernetes networking, production debugging, and an interview capstone. Thirty-six
+  lessons are live and interactive (36 of 37): all four Phase 0 lessons — why OS & networking
   matter to a backend engineer, the kernel boundary (user space, kernel space & system calls),
   the latency ladder (what every operation costs), and a hands-on lab watching one request
   with `strace`, `ss` & `tcpdump` — then all four Phase 1 lessons, processes (`fork`,
@@ -168,15 +168,23 @@ prep, hosted as static HTML on GitHub Pages.
   folded stacks, a linear scan replaced for 3.09× the throughput, an off-CPU profile in
   `bpftrace` that charges a futex wait and journal commits inside `fdatasync` to their stacks,
   `runqlat` at 4 and 32 threads on 8 CPUs, and a million system calls counted at 37 ns each by
-  eBPF against 376× slower under `strace`) — and the first interview-capstone lesson, a build lab on what
+  eBPF against 376× slower under `strace`) — and the first two interview-capstone lessons: a build lab on what
   happens when you type a URL, end to end (one request followed through a client, a NAT router,
   a name server and nginx in front of an app: `getaddrinfo`, `nsswitch.conf` and parallel A/AAAA
   queries, the route and ARP, a non-blocking `connect`, the TCP and TLS 1.3 handshakes decrypted
   packet by packet with the hybrid post-quantum key share, ALPN and the HTTP/2 preface, NAT seen
   through conntrack, nginx's edge-triggered `epoll` loop, upstream keep-alive and
   `X-Forwarded-For`, `curl -w` stages and the four round trips of a cold request, connection
-  reuse and slow start, HTTP/3 saving one round trip, and how to structure the interview answer).
-  The rest are mapped.
+  reuse and slow start, HTTP/3 saving one round trip, and how to structure the interview answer),
+  and a build lab of production debugging scenarios (five tickets reproduced on one server, one
+  client and five memory-capped containers: a server at 100% CPU with zero voluntary context
+  switches, 1.47 million system calls a second and 500 `CLOSE-WAIT` sockets from a level-triggered
+  `epoll` loop that never closed on end of file, "too many open files" traced to 1,018 descriptors
+  on one log and the `accept` spin after the wall, refused vs reset vs timed out sorted by what came
+  back on the wire — an RST, an ICMP error, linear SYN backoff, and a crash that sends a FIN —
+  `EADDRNOTAVAIL` after 199 new connections on 200 ports held in `TIME-WAIT`, and exit code 137
+  read against `memory.events`, `OOMKilled` and clean vs dirty page cache).
+  The last lesson is mapped.
 
 ## How to use
 
