@@ -78,8 +78,8 @@ prep, hosted as static HTML on GitHub Pages.
   concurrency & synchronization, virtual memory, files, the page cache & `epoll`/`io_uring`,
   network foundations (layers, IP & CIDR, routing & NAT), TCP and congestion control, DNS,
   HTTP/2, TLS 1.3, QUIC & HTTP/3, load balancers & CDNs, WebSockets & gRPC streaming,
-  containers & Kubernetes networking, production debugging, and an interview capstone. Thirty-six
-  lessons are live and interactive (36 of 37): all four Phase 0 lessons — why OS & networking
+  containers & Kubernetes networking, production debugging, and an interview capstone. All thirty-seven
+  lessons are live and interactive (37 of 37): all four Phase 0 lessons — why OS & networking
   matter to a backend engineer, the kernel boundary (user space, kernel space & system calls),
   the latency ladder (what every operation costs), and a hands-on lab watching one request
   with `strace`, `ss` & `tcpdump` — then all four Phase 1 lessons, processes (`fork`,
@@ -168,7 +168,7 @@ prep, hosted as static HTML on GitHub Pages.
   folded stacks, a linear scan replaced for 3.09× the throughput, an off-CPU profile in
   `bpftrace` that charges a futex wait and journal commits inside `fdatasync` to their stacks,
   `runqlat` at 4 and 32 threads on 8 CPUs, and a million system calls counted at 37 ns each by
-  eBPF against 376× slower under `strace`) — and the first two interview-capstone lessons: a build lab on what
+  eBPF against 376× slower under `strace`) — and all three interview-capstone lessons: a build lab on what
   happens when you type a URL, end to end (one request followed through a client, a NAT router,
   a name server and nginx in front of an app: `getaddrinfo`, `nsswitch.conf` and parallel A/AAAA
   queries, the route and ARP, a non-blocking `connect`, the TCP and TLS 1.3 handshakes decrypted
@@ -183,8 +183,14 @@ prep, hosted as static HTML on GitHub Pages.
   on one log and the `accept` spin after the wall, refused vs reset vs timed out sorted by what came
   back on the wire — an RST, an ICMP error, linear SYN backoff, and a crash that sends a FIN —
   `EADDRNOTAVAIL` after 199 new connections on 200 ports held in `TIME-WAIT`, and exit code 137
-  read against `memory.events`, `OOMKilled` and clean vs dirty page cache).
-  The last lesson is mapped.
+  read against `memory.events`, `OOMKilled` and clean vs dirty page cache), and the interview
+  question bank (the five probes an answer has to survive — define, mechanism, cost, failure,
+  boundary — walked through for process vs thread; current answers with their boundaries for
+  the machine and the wire; HTTP/1.1 vs HTTP/2 vs HTTP/3 under one lost packet; a dated register
+  of answers that went stale, from `tcp_tw_recycle` and the 128 backlog to CFS, two-round-trip TLS
+  and cgroup v1; wording to avoid; and a script that reads the defaults from a running kernel,
+  where `listen(8192)` got 4,096, `TIME-WAIT` kept 57 s with `tcp_fin_timeout` at 10, and `epoll`
+  refused a regular file with `EPERM`).
 
 ## How to use
 
